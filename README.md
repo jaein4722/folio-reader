@@ -1,12 +1,11 @@
 <a id="readme-top"></a>
 
 <div align="center">
-  <h1>Snowlit</h1>
-  <p><b>Read papers by a light you choose.</b><br>
-  A local AI paper reader with exact BibTeX, for researchers who write in LaTeX.</p>
+  <img src="assets/banner.jpg" alt="Snowlit: read papers by a light you choose. A scholar reads by snowlight under the moon, with fireflies around.">
+  <p>A local AI paper reader with exact BibTeX, for researchers who write in LaTeX.</p>
   <p>
     <a href="https://github.com/jaein4722/snowlit/releases"><img src="https://img.shields.io/github/v/release/jaein4722/snowlit?include_prereleases&style=flat-square" alt="Release"></a>
-    <a href="https://github.com/jaein4722/snowlit/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/jaein4722/snowlit/release.yml?style=flat-square&label=release" alt="Release build"></a>
+    <a href="https://github.com/jaein4722/snowlit/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/jaein4722/snowlit/release.yml?style=flat-square&label=build" alt="Build"></a>
     <img src="https://img.shields.io/badge/python-3.10%2B-111111?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
     <img src="https://img.shields.io/badge/macOS-tested-111111?style=flat-square&logo=apple" alt="macOS tested">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat-square" alt="AGPL-3.0-or-later"></a>

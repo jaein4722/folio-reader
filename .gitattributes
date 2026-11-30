@@ -1,0 +1,2 @@
+# The built UI is committed so `pip install` works without Node.js; it is generated from frontend/.
+backend/snowlit/web/** linguist-generated=true

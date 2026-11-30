@@ -1,12 +1,11 @@
 <a id="readme-top"></a>
 
 <div align="center">
-  <h1>Snowlit</h1>
-  <p><b>눈빛 아래서 읽던 옛 학자처럼, 내가 고른 AI의 빛으로 논문을 읽는다.</b><br>
-  LaTeX로 논문을 쓰는 연구자를 위한, 내 컴퓨터에서 도는 AI 논문 리더와 정확한 BibTeX 라이브러리.</p>
+  <img src="assets/banner.jpg" alt="Snowlit: 달빛 아래 눈빛으로 책을 읽는 학자와 반딧불이">
+  <p>LaTeX로 논문을 쓰는 연구자를 위한, 내 컴퓨터에서 도는 AI 논문 리더와 정확한 BibTeX 라이브러리.</p>
   <p>
     <a href="https://github.com/jaein4722/snowlit/releases"><img src="https://img.shields.io/github/v/release/jaein4722/snowlit?include_prereleases&style=flat-square" alt="Release"></a>
-    <a href="https://github.com/jaein4722/snowlit/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/jaein4722/snowlit/release.yml?style=flat-square&label=release" alt="Release build"></a>
+    <a href="https://github.com/jaein4722/snowlit/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/jaein4722/snowlit/release.yml?style=flat-square&label=build" alt="Build"></a>
     <img src="https://img.shields.io/badge/python-3.10%2B-111111?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
     <img src="https://img.shields.io/badge/macOS-tested-111111?style=flat-square&logo=apple" alt="macOS tested">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat-square" alt="AGPL-3.0-or-later"></a>
