@@ -261,7 +261,7 @@ def test_server_endpoints(tmp_path, monkeypatch):
     p = L.create_paper({"title": "Segment Anything", "folders": [f["id"]]}, make_pdf())
     assert len(tc.get(f"/api/papers?folder={f['id']}").json()) == 1
     assert tc.get(f"/api/papers/{p['id']}/pdf").content[:4] == b"%PDF"
-    r = tc.put(f"/api/papers/{p['id']}/bib", json={"raw": DBLP_SAM, "keep_key": False}).json()
+    r = tc.put(f"/api/papers/{p['id']}/bib", json={"raw": DBLP_SAM}).json()
     assert r["bib"]["status"] == "manual" and r["bib"]["key"] == "kirillov2023segment"
     assert "kirillov2023segment" in tc.get(f"/api/export.bib?folder={f['id']}").text
     s3 = tc.post(f"/api/papers/{p['id']}/ai/summary3").json()
@@ -318,3 +318,70 @@ def test_jev_payloads():
     assert set(seen[0]["questions"]["same_work"]["criteria"]) == {"true", "false"}
     c2 = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     assert run(jev.route(cfg, "what is x", "T", client=c2)) == "light"
+
+
+# ---------------- P0: citation keys are pinned ----------------
+SAM2_CORR = """@article{DBLP:journals/corr/abs-2408-00714,
+  author       = {Nikhila Ravi and Valentin Gabeur},
+  title        = {SAM 2: Segment Anything in Images and Videos},
+  journal      = {CoRR},
+  volume       = {abs/2408.00714},
+  year         = {2024}
+}"""
+SAM2_ICLR = """@inproceedings{DBLP:conf/iclr/RaviGHHMKRRGMPC25,
+  author       = {Nikhila Ravi and Valentin Gabeur},
+  title        = {SAM 2: Segment Anything in Images and Videos},
+  booktitle    = {The Thirteenth International Conference on Learning Representations, {ICLR} 2025},
+  year         = {2025}
+}"""
+
+
+def test_upgrade_keeps_citation_key_and_history(tmp_path):
+    """Acceptance: after the published version replaces the preprint, the manuscript's
+    \\cite key still works, and the replaced arXiv record is kept."""
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "SAM 2"}, None)
+    service.apply_bib(L, CFG, p, SAM2_CORR, "dblp", "u1", True); L.save_meta(p)
+    assert p["bib"]["key"] == "ravi2024sam"
+    c = mock_client({"rec/conf/iclr/RaviGHHMKRRGMPC25.bib": SAM2_ICLR})
+    m = run(service.apply_dblp_key(L, CFG, p["id"], "conf/iclr/RaviGHHMKRRGMPC25", client=c))
+    assert m["bib"]["key"] == "ravi2024sam"          # NOT ravi2025sam
+    assert m["year"] == "2025" and not m["bib"]["is_preprint"]
+    assert "@inproceedings{ravi2024sam," in service.export_bib(L)
+    assert m["bib"]["history"][-1]["raw"].startswith("@article{ravi2024sam")
+    # re-resolving later also keeps the key
+    c2 = mock_client({
+        "search/publ/api": dblp_hits({"key": "conf/iclr/RaviGHHMKRRGMPC25", "title": "SAM 2: Segment Anything in Images and Videos.", "venue": "ICLR", "type": "Conference and Workshop Papers"}),
+        "rec/conf/iclr/RaviGHHMKRRGMPC25.bib": SAM2_ICLR})
+    m2 = run(service.resolve_bib(L, CFG, p["id"], client=c2))
+    assert m2["bib"]["key"] == "ravi2024sam"
+
+
+def test_manual_paste_key_policy_and_rename(tmp_path):
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "x"}, None)
+    service.apply_bib(L, CFG, p, DBLP_SAM, "dblp"); L.save_meta(p)
+    # paste without "use pasted key": current key stays
+    service.apply_bib(L, CFG, p, set_key(DBLP_SAM, "mykey"), "manual"); L.save_meta(p)
+    assert p["bib"]["key"] == "kirillov2023segment"
+    # paste with "use pasted key"
+    service.apply_bib(L, CFG, p, set_key(DBLP_SAM, "sam_iccv"), "manual", key_from_raw=True); L.save_meta(p)
+    assert p["bib"]["key"] == "sam_iccv"
+    # explicit rename, uniqueness and charset are enforced
+    q = L.create_paper({"title": "y"}, None)
+    service.apply_bib(L, CFG, q, SAM2_CORR, "dblp"); L.save_meta(q)
+    with pytest.raises(ValueError):
+        service.rename_key(L, q["id"], "sam_iccv")
+    with pytest.raises(ValueError):
+        service.rename_key(L, q["id"], "bad key")
+    r = service.rename_key(L, q["id"], "sam2")
+    assert r["bib"]["key"] == "sam2" and r["bib"]["raw"].startswith("@article{sam2,")
+    assert r["bib"]["key_history"][-1] == {"from": "ravi2024sam", "to": "sam2", "at": r["bib"]["key_history"][-1]["at"]}
+
+
+def test_validation_rejects_incomplete_entries(tmp_path):
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "x"}, None)
+    with pytest.raises(ValueError, match="booktitle"):
+        service.apply_bib(L, CFG, p, "@inproceedings{k, author={A}, title={T}, year={2020}}", "manual")
+    assert p["bib"]["raw"] == ""  # nothing stored

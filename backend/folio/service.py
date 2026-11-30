@@ -38,15 +38,30 @@ def unique_key(lib: Library, key: str, pid: str) -> str:
 
 
 def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_url: str = "",
-              is_preprint: bool = False, keep_key: bool = False) -> dict:
-    """Store `raw` verbatim (key + title braces are the only edits) and refresh display fields."""
+              is_preprint: bool = False, key_from_raw: bool = False) -> dict:
+    """Store `raw` verbatim (key + title braces are the only edits) and refresh display fields.
+
+    Citation-key policy (protects existing LaTeX manuscripts):
+      * a paper that already has a key KEEPS it on every refresh / upgrade / re-resolve;
+      * a new paper gets a key from the pattern (made unique);
+      * key_from_raw=True uses the key written in `raw` (manual paste, user's choice).
+    Keys only ever change through rename_key().
+    """
     e = parse_entry(raw)
     if not e:
         raise ValueError("BibTeX를 해석할 수 없습니다.")
+    validate_entry(e)
     if cfg.get("protect_title", True) and status != "manual":
         raw = protect_title(raw)
-    if not keep_key:
-        raw = set_key(raw, unique_key(lib, make_key(e, cfg.get("citekey_pattern") or "{auth}{year}{title}"), meta["id"]))
+    old = meta.get("bib") or {}
+    current = old.get("key", "")
+    if key_from_raw:
+        key = unique_key(lib, e.key, meta["id"]) if e.key else current
+    elif current:
+        key = current
+    else:
+        key = unique_key(lib, make_key(e, cfg.get("citekey_pattern") or "{auth}{year}{title}"), meta["id"])
+    raw = set_key(raw, key)
     e = parse_entry(raw)
     f = e.fields
     meta["title"] = strip_latex(f.get("title", "")) or meta.get("title", "")
@@ -57,9 +72,54 @@ def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source
     meta["venue"] = strip_latex(venue)
     if f.get("doi") and not meta.get("doi"):
         meta["doi"] = f["doi"]
+    # keep every previous record (e.g. the arXiv version after upgrading to the published one)
+    history = list(old.get("history") or [])
+    if old.get("raw") and old.get("raw") != raw:
+        history.append({k: old.get(k) for k in ("raw", "status", "source_url", "is_preprint", "checked_at")}
+                       | {"replaced_at": time.time()})
     meta["bib"] = {"raw": raw, "status": status, "source_url": source_url, "is_preprint": is_preprint,
-                   "checked_at": time.time(), "candidate": None, "upgrade": None, "key": e.key}
+                   "checked_at": time.time(), "candidate": None, "upgrade": None, "key": e.key,
+                   "history": history[-10:]}
     return meta
+
+
+REQUIRED = {
+    "article": ["author", "title", "journal", "year"],
+    "inproceedings": ["author", "title", "booktitle", "year"],
+    "incollection": ["author", "title", "booktitle", "year"],
+    "book": ["title", "year"],
+    "misc": ["title"],
+}
+
+
+def validate_entry(e) -> None:
+    """Code-level checks; raises ValueError so nothing broken is stored."""
+    missing = [f for f in REQUIRED.get(e.type, ["title"]) if not e.fields.get(f, "").strip()]
+    if e.type == "book" and not (e.fields.get("author") or e.fields.get("editor")):
+        missing.append("author/editor")
+    if missing:
+        raise ValueError(f"@{e.type} 항목에 필수 필드가 없습니다: {', '.join(missing)}")
+
+
+_KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
+
+
+def rename_key(lib: Library, pid: str, new_key: str) -> dict:
+    new_key = new_key.strip()
+    if not _KEY_RE.match(new_key):
+        raise ValueError("인용 키에는 영문, 숫자, _ : - . / + 만 쓸 수 있습니다.")
+    if unique_key(lib, new_key, pid) != new_key:
+        raise ValueError(f"'{new_key}' 키는 다른 논문이 이미 쓰고 있습니다.")
+    meta = lib.get(pid)
+    b = meta.get("bib") or {}
+    if not b.get("raw"):
+        raise ValueError("BibTeX가 없는 논문입니다.")
+    old_key = b.get("key", "")
+    b["raw"] = set_key(b["raw"], new_key)
+    b["key"] = new_key
+    b.setdefault("key_history", []).append({"from": old_key, "to": new_key, "at": time.time()})
+    meta["bib"] = b
+    return lib.save_meta(meta)
 
 
 async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClient | None = None) -> dict:

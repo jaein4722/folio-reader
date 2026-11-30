@@ -240,7 +240,11 @@ async def bib_resolve(pid: str):
 
 class BibIn(BaseModel):
     raw: str
-    keep_key: bool = True
+    use_raw_key: bool = False  # True: take the key written in the pasted BibTeX
+
+
+class KeyIn(BaseModel):
+    key: str
 
 
 @app.put("/api/papers/{pid}/bib")
@@ -248,8 +252,16 @@ def bib_put(pid: str, body: BibIn):
     L = lib()
     try:
         meta = L.get(pid)
-        service.apply_bib(L, cfg(), meta, body.raw.strip(), "manual", "", False, keep_key=body.keep_key)
+        service.apply_bib(L, cfg(), meta, body.raw.strip(), "manual", "", False, key_from_raw=body.use_raw_key)
         return L.save_meta(meta)
+    except Exception as e:
+        _err(e)
+
+
+@app.put("/api/papers/{pid}/bib/key")
+def bib_rename_key(pid: str, body: KeyIn):
+    try:
+        return service.rename_key(lib(), pid, body.key)
     except Exception as e:
         _err(e)
 

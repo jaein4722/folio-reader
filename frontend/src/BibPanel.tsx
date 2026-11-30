@@ -34,7 +34,8 @@ function HitCard({ hit, action, onAccept, busy }: { hit: DblpHit; action: string
 export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
   const [raw, setRaw] = useState(paper.bib.raw);
   const [editing, setEditing] = useState(false);
-  const [keepKey, setKeepKey] = useState(true);
+  const [useRawKey, setUseRawKey] = useState(false);
+  const [showHist, setShowHist] = useState(false);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
@@ -68,9 +69,9 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
       {editing ? (
         <>
           <textarea className="bibedit" value={raw} onChange={(e) => setRaw(e.target.value)} spellCheck={false} />
-          <label className="check"><input type="checkbox" checked={keepKey} onChange={(e) => setKeepKey(e.target.checked)} /> 입력한 인용 키 유지</label>
+          <label className="check"><input type="checkbox" checked={useRawKey} onChange={(e) => setUseRawKey(e.target.checked)} /> 붙여넣은 BibTeX의 인용 키 사용 {b.key && <small className="muted">(해제하면 현재 키 <code>{b.key}</code> 유지)</small>}</label>
           <div className="row">
-            <button onClick={() => run("저장 중…", () => api.putBib(paper.id, raw, keepKey)).then(() => setEditing(false))} disabled={!!busy}>저장</button>
+            <button onClick={() => run("저장 중…", () => api.putBib(paper.id, raw, useRawKey)).then(() => setEditing(false))} disabled={!!busy}>저장</button>
             <button className="ghost" onClick={() => { setRaw(b.raw); setEditing(false); }}>취소</button>
           </div>
         </>
@@ -80,11 +81,26 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
       <div className="row wrap">
         {b.raw && <button onClick={async () => { await navigator.clipboard.writeText(b.raw); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>{copied ? "복사됨" : "복사"}</button>}
         {b.key && <button className="ghost" onClick={() => navigator.clipboard.writeText(`\\cite{${b.key}}`)}>\cite 복사</button>}
+        {b.key && <button className="ghost" onClick={() => {
+          const k = prompt(`새 인용 키를 입력하세요.\n\n주의: 원고에서 \\cite{${b.key}}를 쓰고 있다면 직접 바꿔야 합니다. 서지를 다시 찾거나 출판본으로 바꿀 때는 키가 바뀌지 않습니다.`, b.key);
+          if (k && k !== b.key) run("키 변경 중…", () => api.renameKey(paper.id, k));
+        }}>키 변경</button>}
         <button className="ghost" onClick={() => run("서지 정보를 찾는 중…", () => api.resolveBib(paper.id))} disabled={!!busy}>다시 찾기</button>
         {b.is_preprint && <button className="ghost" onClick={() => run("출판본 확인 중…", () => api.checkUpgrade(paper.id))} disabled={!!busy}>출판본 확인</button>}
         {!editing && <button className="ghost" onClick={() => setEditing(true)}>직접 편집</button>}
       </div>
       {(busy || err) && <div className={"notice" + (err ? " warn" : "")}>{busy && <span className="spin" />} {busy || err}</div>}
+
+      {!!(b.history?.length || b.key_history?.length) && <>
+        <button className="link" onClick={() => setShowHist(!showHist)}>이전 기록 {showHist ? "숨기기" : `보기 (${(b.history?.length || 0) + (b.key_history?.length || 0)})`}</button>
+        {showHist && <div className="history">
+          {b.key_history?.slice().reverse().map((h, i) => <div key={"k" + i} className="hint">{new Date(h.at * 1000).toLocaleString()} · 키 변경 <code>{h.from}</code> → <code>{h.to}</code></div>)}
+          {b.history?.slice().reverse().map((h, i) => (
+            <details key={i}><summary className="hint">{new Date(h.replaced_at * 1000).toLocaleString()} 교체됨 · {LABEL[h.status]?.[0] || h.status}</summary>
+              <pre className="bibraw">{h.raw}</pre></details>
+          ))}
+        </div>}
+      </>}
 
       <MetaEditor paper={paper} onChange={onChange} />
     </div>

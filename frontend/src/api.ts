@@ -12,7 +12,9 @@ export type DblpHit = { key: string; title: string; venue: string; year: string;
 export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" | "has_upgrade" | "has_candidate"> & {
   abstract: string; url: string;
   bib: { raw: string; status: PaperSummary["bib_status"]; source_url: string; is_preprint: boolean;
-         key?: string; candidate?: DblpHit | null; upgrade?: DblpHit | null; checked_at: number };
+         key?: string; candidate?: DblpHit | null; upgrade?: DblpHit | null; checked_at: number;
+         history?: { raw: string; status: string; source_url: string; replaced_at: number }[];
+         key_history?: { from: string; to: string; at: number }[] };
 };
 export type AIText = { text: string; provider: string; at?: number };
 export type Highlight = { id: string; text: string; category: string; page: number; color?: string; note?: string; mine?: boolean };
@@ -75,7 +77,8 @@ export const api = {
   attachPdf: (id: string, file: File) => { const fd = new FormData(); fd.append("file", file); return req<Paper>("POST", `/api/papers/${id}/pdf`, fd); },
   pdfUrl: (id: string) => withToken(`/api/papers/${id}/pdf`),
   resolveBib: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/resolve`),
-  putBib: (id: string, raw: string, keep_key: boolean) => req<Paper>("PUT", `/api/papers/${id}/bib`, { raw, keep_key }),
+  putBib: (id: string, raw: string, use_raw_key: boolean) => req<Paper>("PUT", `/api/papers/${id}/bib`, { raw, use_raw_key }),
+  renameKey: (id: string, key: string) => req<Paper>("PUT", `/api/papers/${id}/bib/key`, { key }),
   checkUpgrade: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/check-upgrade`),
   acceptDblp: (id: string, key: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-dblp`, { key }),
   checkAllUpgrades: () => req<{ checked: number }>("POST", "/api/bib/check-upgrades"),
