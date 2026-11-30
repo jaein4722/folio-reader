@@ -32,7 +32,18 @@ BIB_FILE, ID_FILE = "bib.json", "identity.json"
 BIB_CORE = ("raw", "status", "source_url", "is_preprint", "key", "record", "generated", "history", "key_history",
             "render_warnings")
 BIB_IDENTIFIERS = ("arxiv_id", "doi")
-RESERVED_BLOBS = {"bib", "identity", "meta"}
+RESERVED_BLOBS = {"bib", "identity", "meta", "trashed"}
+TRASH_DAYS = 30  # deleted papers stay restorable this long (the folder syncs: a delete reaches every device)
+
+
+def _rmtree(path: Path) -> None:
+    def unlock(fn, p, _exc):  # read-only bib files (Windows refuses to delete them)
+        try:
+            os.chmod(p, 0o600)
+            fn(p)
+        except OSError:
+            pass
+    shutil.rmtree(path, onerror=unlock) if path.exists() else None
 # On-disk layout version, kept in <library>/library.json. 1 = everything in meta.json; 2 = bibliographic data in
 # bib.json / identity.json. A Folio that finds a newer format than it knows opens the library read-only, so an
 # old copy on another device can never write the old way into a library that has moved on.
@@ -264,10 +275,51 @@ class Library:
         meta["has_pdf"] = True
         return self.save_meta(meta)
 
-    def delete_paper(self, pid: str) -> None:
+    def delete_paper(self, pid: str, permanent: bool = False) -> None:
+        """Move a paper to <library>/trash (restorable for TRASH_DAYS), or remove it for good."""
         self.check_writable()
-        shutil.rmtree(self.pdir(pid), ignore_errors=True)
-        self._cache.pop(pid, None)
+        src = self.pdir(pid)
+        if permanent:
+            _rmtree(src)
+        elif src.exists():
+            dst = self.root / "trash" / check_id(pid)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            _rmtree(dst)
+            atomic_write_json(src / "trashed.json", {"at": _now()})
+            shutil.move(str(src), str(dst))
+        self.forget(pid)
+
+    def trashed(self) -> list[dict]:
+        out = []
+        for d in sorted((self.root / "trash").glob("p_*")):
+            meta = self._compose(d) if d.is_dir() else None
+            if meta:
+                meta["trashed_at"] = (read_json(d / "trashed.json") or {}).get("at", 0)
+                out.append(meta)
+        return sorted(out, key=lambda m: -m["trashed_at"])
+
+    def restore_paper(self, pid: str) -> dict:
+        self.check_writable()
+        src, dst = self.root / "trash" / check_id(pid), self.pdir(pid)
+        if not src.exists():
+            raise KeyError(pid)
+        if dst.exists():
+            raise ValueError(tr("library.restoreExists"))
+        shutil.move(str(src), str(dst))
+        (dst / "trashed.json").unlink(missing_ok=True)
+        self.forget(pid)
+        return self.get(pid)
+
+    def purge_trash(self, pid: str | None = None, days: int = TRASH_DAYS) -> int:
+        """Remove one trashed paper now, or every one trashed more than `days` ago."""
+        self.check_writable()
+        gone = 0
+        for d in (self.root / "trash").glob("p_*"):
+            at = (read_json(d / "trashed.json") or {}).get("at", 0)
+            if (pid and d.name == pid) or (not pid and time.time() - at > days * 86400):
+                _rmtree(d)
+                gone += 1
+        return gone
 
     def pdf_path(self, pid: str) -> Path:
         return self.pdir(pid) / "paper.pdf"

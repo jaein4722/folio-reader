@@ -276,7 +276,8 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
               <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{t(l)}</button>)}
           </nav>
           <div className="tabbody">
-            {err && <div className="notice warn">{err} <button className="link" onClick={() => setErr("")}>{t("common.close")}</button></div>}
+            {err && <div className="notice warn">{err} <button className="link" onClick={onSettings}>{t("reader.openAISettings")}</button>
+              <button className="link" onClick={() => setErr("")}>{t("common.close")}</button></div>}
 
             {tab === "summary" && <>
               <AIBlock title={t("reader.summary3")} data={s3} loading={!!busy.s3} live={live.s3} cta={t("reader.summary3Cta")} onPage={toPage}

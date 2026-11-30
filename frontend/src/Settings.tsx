@@ -43,21 +43,14 @@ export default function Settings({ onClose }: { onClose: () => void }) {
       <div className="modal">
         <div className="row between"><h2>{t("common.settings")}</h2><button className="ghost" onClick={onClose}>✕</button></div>
 
-        <h3>{t("settings.connection")}</h3>
-        <label>{t("settings.serverUrl")} <small>{t("settings.serverUrlHint")}</small>
-          <input value={server} onChange={(e) => setServer(e.target.value)} placeholder={t("settings.serverUrlPlaceholder")} /></label>
-        <label>{t("settings.token")} <small>{t("settings.tokenHint")}</small>
-          <input value={token} onChange={(e) => setToken(e.target.value)} type="password" /></label>
-
         {err && <div className="notice warn">{err}</div>}
         {s && <>
+          <AISettings s={s} setS={setS} />
+
           <h3>{t("settings.library")}</h3>
           <label>{t("settings.libraryDir")} <small>{t("settings.libraryDirHint")}</small>
             <input value={s.library_dir} onChange={(e) => set(["library_dir"], e.target.value)} /></label>
           <div className="grid2">
-            <label>{t("settings.citekey")} <small>{"{auth} {year} {title} {Title}"}</small>
-              <input value={s.citekey_pattern} onChange={(e) => set(["citekey_pattern"], e.target.value)} /></label>
-            <label className="check"><input type="checkbox" checked={s.protect_title} onChange={(e) => set(["protect_title"], e.target.checked)} /> {t("settings.protectTitle")}</label>
             <label>{t("settings.translateTo")}<input value={s.translate_to} onChange={(e) => set(["translate_to"], e.target.value)} /></label>
             <label>{t("settings.answerLanguage")}<input value={s.answer_language} onChange={(e) => set(["answer_language"], e.target.value)} /></label>
           </div>
@@ -72,26 +65,40 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             </div>}
             <label className="check"><input type="checkbox" checked={(s.bib_unicode || "latex") === "latex"} onChange={(e) => set(["bib_unicode"], e.target.checked ? "latex" : "utf8")} /> {t("settings.bibUnicode")}</label>
           </div>
-
-          <AISettings s={s} setS={setS} />
-
-          <h3>{t("settings.jev")}</h3>
-          <label className="check"><input type="checkbox" checked={s.jev.enabled} onChange={(e) => set(["jev", "enabled"], e.target.checked)} /> {t("settings.jevEnabled")}</label>
-          <div className="grid2">
-            <label>{t("settings.jevKey")}<input type="password" value={s.jev.api_key} onChange={(e) => set(["jev", "api_key"], e.target.value)} /></label>
-            <label>{t("common.model")}<input value={s.jev.model} onChange={(e) => set(["jev", "model"], e.target.value)} /></label>
-            <label className="check"><input type="checkbox" checked={s.jev.verify_bib} onChange={(e) => set(["jev", "verify_bib"], e.target.checked)} /> {t("settings.jevVerify")}</label>
-            <label>{t("settings.jevThreshold")}<input type="number" step="0.01" min="0.5" max="1" value={s.jev.accept_threshold} onChange={(e) => set(["jev", "accept_threshold"], +e.target.value)} /></label>
-            <label className="check"><input type="checkbox" checked={s.jev.route_chat} onChange={(e) => set(["jev", "route_chat"], e.target.checked)} /> {t("settings.jevRoute")}</label>
-            <span />
-            <label>{t("settings.jevLight")}<select value={s.jev.light} onChange={(e) => set(["jev", "light"], e.target.value)}>{providerNames.map((n) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>)}</select></label>
-            <label>{t("settings.jevStrong")}<select value={s.jev.strong} onChange={(e) => set(["jev", "strong"], e.target.value)}>{providerNames.map((n) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>)}</select></label>
-          </div>
-
-          <h3>{t("settings.serverToken")}</h3>
-          <label>{t("common.token")} <small>{t("settings.serverTokenHint")}</small>
-            <input type="password" value={s.server.token} onChange={(e) => set(["server", "token"], e.target.value)} /></label>
         </>}
+
+        <details className="advanced" open={!s}>
+          <summary>{t("settings.advanced")}</summary>
+          <h3>{t("settings.connection")}</h3>
+          <label>{t("settings.serverUrl")} <small>{t("settings.serverUrlHint")}</small>
+            <input value={server} onChange={(e) => setServer(e.target.value)} placeholder={t("settings.serverUrlPlaceholder")} /></label>
+          <label>{t("settings.token")} <small>{t("settings.tokenHint")}</small>
+            <input value={token} onChange={(e) => setToken(e.target.value)} type="password" /></label>
+          {s && <>
+            <div className="grid2">
+              <label>{t("settings.citekey")} <small>{"{auth} {year} {title} {Title}"}</small>
+                <input value={s.citekey_pattern} onChange={(e) => set(["citekey_pattern"], e.target.value)} /></label>
+              <label className="check"><input type="checkbox" checked={s.protect_title} onChange={(e) => set(["protect_title"], e.target.checked)} /> {t("settings.protectTitle")}</label>
+            </div>
+
+            <h3>{t("settings.jev")}</h3>
+            <label className="check"><input type="checkbox" checked={s.jev.enabled} onChange={(e) => set(["jev", "enabled"], e.target.checked)} /> {t("settings.jevEnabled")}</label>
+            <div className="grid2">
+              <label>{t("settings.jevKey")}<input type="password" value={s.jev.api_key} onChange={(e) => set(["jev", "api_key"], e.target.value)} /></label>
+              <label>{t("common.model")}<input value={s.jev.model} onChange={(e) => set(["jev", "model"], e.target.value)} /></label>
+              <label className="check"><input type="checkbox" checked={s.jev.verify_bib} onChange={(e) => set(["jev", "verify_bib"], e.target.checked)} /> {t("settings.jevVerify")}</label>
+              <label>{t("settings.jevThreshold")}<input type="number" step="0.01" min="0.5" max="1" value={s.jev.accept_threshold} onChange={(e) => set(["jev", "accept_threshold"], +e.target.value)} /></label>
+              <label className="check"><input type="checkbox" checked={s.jev.route_chat} onChange={(e) => set(["jev", "route_chat"], e.target.checked)} /> {t("settings.jevRoute")}</label>
+              <span />
+              <label>{t("settings.jevLight")}<select value={s.jev.light} onChange={(e) => set(["jev", "light"], e.target.value)}>{providerNames.map((n) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>)}</select></label>
+              <label>{t("settings.jevStrong")}<select value={s.jev.strong} onChange={(e) => set(["jev", "strong"], e.target.value)}>{providerNames.map((n) => <option key={n} value={n}>{n} · {typeLabel(s.providers[n])}</option>)}</select></label>
+            </div>
+
+            <h3>{t("settings.serverToken")}</h3>
+            <label>{t("common.token")} <small>{t("settings.serverTokenHint")}</small>
+              <input type="password" value={s.server.token} onChange={(e) => set(["server", "token"], e.target.value)} /></label>
+          </>}
+        </details>
         <div className="row end">
           {msg && <span className="ok">{msg}</span>}
           <button className="ghost" onClick={onClose}>{t("common.close")}</button>

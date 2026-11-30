@@ -173,7 +173,7 @@ async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = N
     s = sniff(lib.pdf_path(meta["id"]))
     dup = lib.find_duplicate(arxiv_id=s["arxiv_id"], doi=s["doi"], norm=norm_title(s["title"]))
     if dup and dup["id"] != meta["id"]:
-        lib.delete_paper(meta["id"])
+        lib.delete_paper(meta["id"], permanent=True)  # the copy we just made, not the user's paper
         if not dup.get("has_pdf"):
             lib.attach_pdf(dup["id"], pdf)
         return _file_into(lib, lib.get(dup["id"]), folder) | {"duplicate": True}

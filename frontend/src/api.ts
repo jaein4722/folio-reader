@@ -8,6 +8,7 @@ export type PaperSummary = {
   arxiv_id: string; doi: string; folders: string[]; tags: string[]; added_at: number; has_pdf: boolean;
   bib_status: "dblp" | "doi" | "arxiv" | "manual" | "unresolved"; bib_key: string;
   is_preprint: boolean; has_upgrade: boolean; has_candidate: boolean;
+  venue_short?: string; trashed_at?: number;
 };
 export type DblpHit = { key: string; title: string; venue: string; year: string; score?: number; jev_p?: number };
 export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" | "has_upgrade" | "has_candidate"> & {
@@ -43,13 +44,19 @@ export function withToken(path: string) {
   return conn.token ? u + (u.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(conn.token) : u;
 }
 
+/** fetch, with "the server can't be reached" said in the user's language instead of "Failed to fetch". */
+async function reach(input: string, init: RequestInit): Promise<Response> {
+  try { return await fetch(input, init); }
+  catch { throw Object.assign(new Error(t("api.unreachable")), { status: 0 }); }
+}
+
 async function req<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
   const headers: Record<string, string> = {};
   if (conn.token) headers["x-folio-token"] = conn.token;
   let b: BodyInit | undefined;
   if (body instanceof FormData) b = body;
   else if (body !== undefined) { headers["content-type"] = "application/json"; b = JSON.stringify(body); }
-  const r = await fetch(url(path), { method, headers, body: b });
+  const r = await reach(url(path), { method, headers, body: b });
   if (!r.ok) {
     let msg = `${r.status}`;
     try { const j = await r.json(); msg = j.detail || msg; } catch { /* ignore */ }
@@ -79,7 +86,7 @@ export type StreamHandlers ={ onDelta?: (text: string, full: string) => void; on
 async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (conn.token) headers["x-folio-token"] = conn.token;
-  const r = await fetch(url(path), { method: "POST", headers, body: JSON.stringify(body ?? {}) });
+  const r = await reach(url(path), { method: "POST", headers, body: JSON.stringify(body ?? {}) });
   if (!r.ok || !r.body) {
     let msg = `${r.status}`;
     try { msg = (await r.json()).detail || msg; } catch { /* ignore */ }
@@ -137,6 +144,9 @@ export const api = {
   paper: (id: string) => req<Paper>("GET", `/api/papers/${id}`),
   patchPaper: (id: string, patch: Partial<Paper>) => req<Paper>("PATCH", `/api/papers/${id}`, patch),
   deletePaper: (id: string) => req("DELETE", `/api/papers/${id}`),
+  trash: () => req<PaperSummary[]>("GET", "/api/trash"),
+  restorePaper: (id: string) => req<PaperSummary>("POST", `/api/trash/${id}/restore`),
+  purgePaper: (id: string) => req("DELETE", `/api/trash/${id}`),
   importQuery: (query: string, folder: string | null) => req<Paper & { duplicate?: boolean }>("POST", "/api/import", { query, folder }),
   upload: (file: File, folder: string | null) => {
     const fd = new FormData(); fd.append("file", file); if (folder) fd.append("folder", folder);

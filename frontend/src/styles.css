@@ -224,3 +224,16 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .outline-panel ul { list-style: none; margin: 4px 0; padding-left: 12px; } .outline-panel > div > ul { padding-left: 0; }
 .outline-panel a { color: var(--ink); text-decoration: none; display: block; padding: 2px 0; cursor: pointer; }
 .outline-panel a:hover { color: var(--acc); }
+.fcount { margin-left: auto; color: var(--ink2); font-size: 11px; }
+.prow.trashed .ptitle { color: var(--ink2); }
+.welcome { max-width: 560px; margin: 48px auto; padding: 22px 26px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.welcome h3 { margin: 0 0 14px; font-size: 17px; }
+.welcome ol { margin: 0; padding-left: 20px; display: grid; gap: 14px; }
+.welcome li { line-height: 1.5; }
+.welcome li b { display: block; margin-bottom: 2px; }
+.welcome li span { color: var(--ink2); font-size: 13px; }
+.welcome li .ok { color: var(--acc); }
+.welcome li button { margin-left: 6px; }
+.welcome code { font-size: 12px; word-break: break-all; }
+.advanced { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 10px; }
+.advanced > summary { cursor: pointer; color: var(--ink2); font-size: 13px; padding: 4px 0; }

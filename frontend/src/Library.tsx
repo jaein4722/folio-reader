@@ -5,7 +5,7 @@ import { BibBadge } from "./BibPanel";
 import { copyText } from "./clipboard";
 import { t } from "./i18n";
 
-type Sel = { kind: "all" } | { kind: "unfiled" } | { kind: "folder"; id: string };
+type Sel = { kind: "all" } | { kind: "unfiled" } | { kind: "trash" } | { kind: "folder"; id: string };
 
 function FolderNode({ f, all, sel, setSel, depth, onDropPaper, reload }: {
   f: Folder; all: Folder[]; sel: Sel; setSel: (s: Sel) => void; depth: number;
@@ -57,6 +57,12 @@ function FolderNode({ f, all, sel, setSel, depth, onDropPaper, reload }: {
   );
 }
 
+/** "ICML 2015" rather than the full proceedings title (shown on hover). */
+function venueLine(p: PaperSummary) {
+  const v = (p.venue_short || "").replace(/\s*\([^)]*\)\s*$/, "") || p.venue || "";  // "ECCV (1)" → "ECCV"
+  return v && p.year && !v.includes(p.year) ? `${v} ${p.year}` : v || p.year;
+}
+
 export default function Library({ onSettings }: { onSettings: () => void }) {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [papers, setPapers] = useState<PaperSummary[]>([]);
@@ -67,14 +73,31 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [conn, setConn] = useState<"ok" | "down" | "?">("?");
+  const [libPath, setLibPath] = useState("");
+  const [ai, setAi] = useState<{ name: string; ready: boolean } | null>(null);
+  const [trashCount, setTrashCount] = useState(0);
+  const [undo, setUndo] = useState<PaperSummary | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const curFolder = sel.kind === "folder" ? sel.id : null;
 
   const loadFolders = () => api.folders().then(setFolders);
-  const loadPapers = () => api.papers({ folder: curFolder, q, unfiled: sel.kind === "unfiled" }).then(setPapers);
+  const loadPapers = () => {
+    api.trash().then((ts) => setTrashCount(ts.length)).catch(() => {});
+    if (sel.kind === "trash") return api.trash().then(setPapers);
+    return api.papers({ folder: curFolder, q, unfiled: sel.kind === "unfiled" }).then(setPapers);
+  };
   const reload = () => { loadFolders(); loadPapers(); };
 
-  useEffect(() => { api.health().then(() => setConn("ok")).catch(() => setConn("down")); loadFolders(); }, []);
+  useEffect(() => {
+    api.health().then((h) => { setConn("ok"); setLibPath(h.library); }).catch(() => setConn("down"));
+    loadFolders();
+    // Is the AI for summaries connected? (first-run guidance)
+    api.settings().then(async (s) => {
+      const name = s.features?.summary || "codex";
+      const st = await api.providerStatus({ [name]: s.providers?.[name] || {} });
+      setAi({ name, ready: !!st[name]?.ready });
+    }).catch(() => {});
+  }, []);
   useEffect(() => { loadPapers().catch((e) => setErr(e.message)); }, [JSON.stringify(sel), q]);
 
   const roots = useMemo(() => folders.filter((f) => !f.parent || !folders.some((x) => x.id === f.parent)).sort((a, b) => a.name.localeCompare(b.name)), [folders]);
@@ -110,10 +133,14 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
     await api.patchPaper(p.id, { folders: p.folders.filter((f) => f !== curFolder) });
     reload();
   };
-  const deletePaper = async (p: PaperSummary) => {
-    if (confirm(t("lib.deleteConfirm", { title: p.title || t("common.untitled") }))) {
-      await api.deletePaper(p.id); reload();
-    }
+  const deletePaper = async (p: PaperSummary) => {  // to the trash: no question, an undo instead
+    try { await api.deletePaper(p.id); setUndo(p); setErr(""); reload(); } catch (e: any) { setErr(e.message); }
+  };
+  const restore = async (p: PaperSummary) => {
+    try { await api.restorePaper(p.id); if (undo?.id === p.id) setUndo(null); reload(); } catch (e: any) { setErr(e.message); }
+  };
+  const purge = async (p: PaperSummary) => {
+    if (confirm(t("lib.purgeConfirm", { title: p.title || t("common.untitled") }))) { await api.purgePaper(p.id); reload(); }
   };
   const copyBib = async () => {
     const text = api.exportText(curFolder);
@@ -124,7 +151,9 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
     } catch (e: any) { setErr(t("lib.exportFailed", { message: e.message })); }
   };
 
-  const title = sel.kind === "all" ? t("lib.all") : sel.kind === "unfiled" ? t("lib.unfiled") : folderName(sel.id) || "";
+  const inTrash = sel.kind === "trash";
+  const title = sel.kind === "all" ? t("lib.all") : sel.kind === "unfiled" ? t("lib.unfiled") : inTrash ? t("lib.trash") : folderName(sel.id) || "";
+  const firstRun = sel.kind === "all" && !q && !papers.length;
   const counts = {
     unresolved: papers.filter((p) => p.bib_status === "unresolved").length,
     preprint: papers.filter((p) => p.is_preprint).length,
@@ -138,6 +167,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
         <div className="brand"><span className="logo">F</span> Folio</div>
         <div className={"folder" + (sel.kind === "all" ? " active" : "")} onClick={() => setSel({ kind: "all" })}><span className="twisty">◎</span>{t("lib.all")}</div>
         <div className={"folder" + (sel.kind === "unfiled" ? " active" : "")} onClick={() => setSel({ kind: "unfiled" })}><span className="twisty">◌</span>{t("lib.unfiled")}</div>
+        <div className={"folder" + (inTrash ? " active" : "")} onClick={() => setSel({ kind: "trash" })}><span className="twisty">⌫</span>{t("lib.trash")}{trashCount > 0 && <small className="fcount">{trashCount}</small>}</div>
         <div className="side-h">{t("common.folders")} <button onClick={async () => { const n = prompt(t("lib.newFolderName")); if (n) { await api.createFolder(n, null); loadFolders(); } }}>＋</button></div>
         <div className="tree"
           onDragOver={(e) => { if (e.dataTransfer.types.includes("folio/folder")) e.preventDefault(); }}
@@ -161,12 +191,23 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
         </div>
         <div className="list-head">
           <h2>{title} <small>{t("lib.count", { count: papers.length })}</small></h2>
-          <input className="search" placeholder={t("lib.searchPlaceholder")} value={q} onChange={(e) => setQ(e.target.value)} />
-          <a className="btn" href={api.exportUrl(curFolder)} download>{t("lib.exportBib")}</a>
-          <button onClick={copyBib}>{t("common.copyBibtex")}</button>
+          {!inTrash && <input className="search" placeholder={t("lib.searchPlaceholder")} value={q} onChange={(e) => setQ(e.target.value)} />}
+          {!inTrash && (papers.length
+            ? <a className="btn" href={api.exportUrl(curFolder)} download>{t("lib.exportBib")}</a>
+            : <button disabled>{t("lib.exportBib")}</button>)}
+          {!inTrash && <button onClick={copyBib} disabled={!papers.length}>{t("common.copyBibtex")}</button>}
         </div>
+        {ai && !ai.ready && !firstRun && (
+          <div className="notice soft">{t("lib.aiMissing")} <button className="link" onClick={onSettings}>{t("lib.connectAI")}</button></div>
+        )}
+        {undo && !inTrash && (
+          <div className="notice">{t("lib.movedToTrash", { title: undo.title || t("common.untitled") })}{" "}
+            <button className="link" onClick={() => restore(undo)}>{t("lib.undo")}</button>
+            <button className="link" onClick={() => setUndo(null)}>{t("common.close")}</button></div>
+        )}
+        {inTrash && papers.length > 0 && <div className="notice soft">{t("lib.trashHint")}</div>}
         {(busy || err) && <div className={"notice" + (err ? " warn" : "")}>{busy && <span className="spin" />} {busy || err}</div>}
-        {(counts.unresolved > 0 || counts.preprint > 0) && (
+        {!inTrash && (counts.unresolved > 0 || counts.preprint > 0) && (
           <div className="notice soft">
             {counts.unresolved > 0 && <>{t("lib.unresolvedCount", { count: counts.unresolved })} · </>}
             {counts.preprint > 0 && <>{t("lib.preprintCount", { count: counts.preprint })} </>}
@@ -175,13 +216,14 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
         )}
         <div className="plist">
           {papers.map((p) => (
-            <div key={p.id} className="prow" draggable onDragStart={(e) => e.dataTransfer.setData("folio/paper", p.id)}
-              onDoubleClick={() => go(`/paper/${p.id}`)}>
-              <div className="pmain" onClick={() => go(`/paper/${p.id}`)}>
+            <div key={p.id} className={"prow" + (inTrash ? " trashed" : "")} draggable={!inTrash}
+              onDragStart={(e) => e.dataTransfer.setData("folio/paper", p.id)}
+              onDoubleClick={() => !inTrash && go(`/paper/${p.id}`)}>
+              <div className="pmain" onClick={() => !inTrash && go(`/paper/${p.id}`)}>
                 <div className="ptitle">{p.title || <i>{t("common.untitled")}</i>}</div>
                 <div className="pmeta">
                   {p.authors.length > 4 ? t("common.etAl", { authors: p.authors.slice(0, 4).join(", ") }) : p.authors.join(", ")}
-                  {(p.venue || p.year) && <> · <span className="venue">{p.venue}{p.venue && p.year ? " " : ""}{p.venue?.includes(p.year) ? "" : p.year}</span></>}
+                  {(p.venue || p.year) && <> · <span className="venue" title={p.venue}>{venueLine(p)}</span></>}
                 </div>
                 <div className="ptags">
                   <BibBadge status={p.bib_status} preprint={p.is_preprint} />
@@ -193,14 +235,31 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
                 </div>
               </div>
               <div className="pactions">
-                {curFolder && <button className="ghost" title={t("lib.removeFromFolderTitle")} onClick={() => removeFromFolder(p)}>{t("lib.removeFromFolder")}</button>}
-                <button className="ghost danger" title={t("common.delete")} onClick={() => deletePaper(p)}>{t("common.delete")}</button>
+                {inTrash ? <>
+                  <button className="ghost" onClick={() => restore(p)}>{t("lib.restore")}</button>
+                  <button className="ghost danger" onClick={() => purge(p)}>{t("lib.purge")}</button>
+                </> : <>
+                  {curFolder && <button className="ghost" title={t("lib.removeFromFolderTitle")} onClick={() => removeFromFolder(p)}>{t("lib.removeFromFolder")}</button>}
+                  <button className="ghost danger" title={t("lib.toTrashTitle")} onClick={() => deletePaper(p)}>{t("common.delete")}</button>
+                </>}
               </div>
             </div>
           ))}
-          {!papers.length && <div className="empty">
-            <p>{t("lib.empty")}</p>
-            <p className="hint">{t("lib.emptyHint")}</p>
+          {firstRun && <div className="welcome">
+            <h3>{t("lib.welcomeTitle")}</h3>
+            <ol>
+              <li className={ai?.ready ? "done" : ""}>
+                <b>{t("lib.stepAI")}</b>
+                {ai?.ready ? <span className="ok">{t("lib.stepAIDone", { name: ai.name })}</span>
+                  : <><span>{t("lib.stepAIHint")}</span> <button onClick={onSettings}>{t("lib.connectAI")}</button></>}
+              </li>
+              <li><b>{t("lib.stepImport")}</b><span>{t("lib.emptyHint")}</span></li>
+              <li><b>{t("lib.stepWhere")}</b><span>{t("lib.stepWhereHint")} <code>{libPath}</code></span></li>
+            </ol>
+          </div>}
+          {!papers.length && !firstRun && <div className="empty">
+            <p>{t(inTrash ? "lib.trashEmpty" : "lib.empty")}</p>
+            {!inTrash && <p className="hint">{t("lib.emptyHint")}</p>}
           </div>}
         </div>
       </main>

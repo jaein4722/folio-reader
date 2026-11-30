@@ -49,6 +49,10 @@ def lib() -> Library:
         from .bib import bib_store
         bib_store.READ_ONLY = bool(cfg().get("bib_readonly_files", True))
         bib_store.migrate(_state["lib"])  # bibliographic data out of meta.json (backed up first; once)
+        try:
+            _state["lib"].purge_trash()  # papers trashed more than 30 days ago
+        except Exception:
+            pass
         try:  # stored entries follow the current renderer and settings (keys unchanged)
             service.rerender_all(_state["lib"], cfg())
         except Exception:
@@ -154,7 +158,9 @@ def _summary(p: dict) -> dict:
                                  "tags", "added_at", "has_pdf")} | {
         "bib_status": b.get("status", "unresolved"), "bib_key": b.get("key", ""),
         "is_preprint": b.get("is_preprint", False), "has_upgrade": bool(b.get("upgrade")),
-        "has_candidate": bool(b.get("candidate"))}
+        "has_candidate": bool(b.get("candidate")),
+        # short venue for lists ("ICML", "NeurIPS"), from the dblp record; the full name stays in "venue"
+        "venue_short": ((b.get("record") or {}).get("venue_short") or ("arXiv" if b.get("is_preprint") else ""))}
 
 
 @app.get("/api/papers")
@@ -202,7 +208,33 @@ async def patch_paper(pid: str, request: Request):
 
 @app.delete("/api/papers/{pid}")
 def delete_paper(pid: str):
-    lib().delete_paper(pid)
+    """To the trash (restorable for 30 days)."""
+    try:
+        lib().delete_paper(pid)
+    except Exception as e:
+        _err(e)
+    return {"ok": True}
+
+
+@app.get("/api/trash")
+def trash_list():
+    return [_summary(p) | {"trashed_at": p["trashed_at"]} for p in lib().trashed()]
+
+
+@app.post("/api/trash/{pid}/restore")
+def trash_restore(pid: str):
+    try:
+        return _summary(lib().restore_paper(pid))
+    except Exception as e:
+        _err(e)
+
+
+@app.delete("/api/trash/{pid}")
+def trash_purge(pid: str):
+    try:
+        lib().purge_trash(pid)
+    except Exception as e:
+        _err(e)
     return {"ok": True}
 
 
