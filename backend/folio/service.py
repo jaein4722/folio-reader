@@ -372,6 +372,18 @@ def references(lib: Library, pid: str) -> dict:
     return data
 
 
+def equations(lib: Library, pid: str) -> dict:
+    """Where the display equations are (for the reader's fx buttons), found from the PDF's fonts once and cached."""
+    from . import equations as eq
+    cached = lib.read_blob(pid, "equations")
+    if cached and cached.get("version") == eq.VERSION:
+        return cached
+    path = lib.pdf_path(pid)
+    data = eq.detect(path) if path.exists() else {"version": eq.VERSION, "pages": {}}
+    lib.write_blob(pid, "equations", data)
+    return data
+
+
 def _in_library(lib: Library, record: dict | None, ids: dict, title: str | None) -> str | None:
     rec = record or {}
     dup = lib.find_duplicate(arxiv_id=rec.get("eprint") or ids.get("arxiv") or "", doi=rec.get("doi") or ids.get("doi") or "",

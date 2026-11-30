@@ -19,6 +19,8 @@ export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" 
          key_history?: { from: string; to: string; at: number }[] };
 };
 export type AIText = { text: string; provider: string; at?: number };
+/** A display equation found from the PDF's fonts: rect = [x, y, w, h] as page fractions. */
+export type EqRegion = { rect: number[]; number: string | null; text: string };
 export type Highlight = { id: string; text: string; category: string; page: number; color?: string; note?: string; mine?: boolean };
 export type ChatMsg = { role: "user" | "assistant"; content: string; provider?: string; routed?: string | null; has_image?: boolean };
 export type Chat = { id: string; title: string; messages: ChatMsg[] };
@@ -143,6 +145,7 @@ export const api = {
   pdfUrl: (id: string) => withToken(`/api/papers/${id}/pdf`),
   resolveBib: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/resolve`),
   putBib: (id: string, raw: string, use_raw_key: boolean) => req<Paper>("PUT", `/api/papers/${id}/bib`, { raw, use_raw_key }),
+  equations: (id: string) => req<{ pages: Record<string, EqRegion[]> }>("GET", `/api/papers/${id}/equations`),
   references: (id: string) => req<{ page?: number; style?: string; entries: RefEntry[] }>("GET", `/api/papers/${id}/references`),
   lookupReference: (id: string, i: number) => req<RefLookup>("POST", `/api/papers/${id}/references/${i}/lookup`),
   addReference: (id: string, i: number) => req<Paper & { duplicate?: boolean }>("POST", `/api/papers/${id}/references/${i}/add`),

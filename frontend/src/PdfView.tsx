@@ -2,17 +2,18 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { Document, Outline, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
-import type { Highlight } from "./api";
+import type { EqRegion, Highlight } from "./api";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
 export type PdfHandle = { scrollToPage: (n: number, text?: string, y?: number) => void };
 /** Where an internal link or a printed citation points: page and position as page fractions. */
-export type LinkTarget = { page: number; x: number | null; y: number; clientX: number; clientY: number };
+/** name: the named destination (e.g. "cite.brown2020language"), when the link has one. */
+export type LinkTarget = { page: number; x: number | null; y: number; clientX: number; clientY: number; name?: string };
 export type CiteClick = { number: number; page: number; clientX: number; clientY: number };
 export type Selection = { text: string; page: number; rect: DOMRect };
 /** frac = [x, y, w, h] as fractions of the page: a stable key for the same region at any zoom. */
-export type Capture = { image: string; page: number; rect: DOMRect; frac: number[] };
+export type Capture = { image: string; page: number; rect: DOMRect; frac: number[]; label?: string };
 
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -63,14 +64,29 @@ function renderItem(str: string, ranges: Range[] | undefined) {
   return out + esc(str.slice(cur));
 }
 
-function PdfPage({ n, width, visible, highlights, aspect, onAspect }: {
+/** The display equation under the pointer (page fractions), with room on the left for its fx button
+ * (the left of a display is white space; the equation number sits on the right). */
+function eqUnder(eqs: EqRegion[], el: HTMLElement, e: React.PointerEvent) {
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  const padX = 34 / r.width, padY = 4 / r.height;
+  return eqs.findIndex(({ rect: [ex, ey, ew, eh] }) => x >= ex - padX && x <= ex + ew + padY && y >= ey - padY && y <= ey + eh + padY);
+}
+
+function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, onEquation }: {
   n: number; width: number; visible: boolean; highlights: Highlight[]; aspect: number; onAspect: (n: number, a: number) => void;
+  equations?: EqRegion[]; onEquation?: (eq: EqRegion, button: DOMRect) => void;
 }) {
   const [items, setItems] = useState<string[]>([]);
+  const [hoverEq, setHoverEq] = useState(-1);
   const ranges = useMemo(() => computeRanges(items, highlights), [items, highlights]);
   const renderer = useCallback(({ str, itemIndex }: { str: string; itemIndex: number }) => renderItem(str, ranges.get(itemIndex)), [ranges]);
+  useEffect(() => setHoverEq(-1), [equations]);
+  const eq = equations?.[hoverEq];
   return (
-    <div className="pdf-page" data-page={n} style={{ width, minHeight: Math.round(width * aspect) }}>
+    <div className="pdf-page" data-page={n} style={{ width, minHeight: Math.round(width * aspect) }}
+      onPointerMove={equations?.length ? (e) => { const i = eqUnder(equations, e.currentTarget, e); if (i !== hoverEq) setHoverEq(i); } : undefined}
+      onPointerLeave={() => setHoverEq(-1)}>
       {visible ? (
         <Page
           pageNumber={n}
@@ -83,6 +99,16 @@ function PdfPage({ n, width, visible, highlights, aspect, onAspect }: {
           loading={<div className="page-loading" style={{ height: Math.round(width * aspect) }} />}
         />
       ) : <div className="page-loading" style={{ height: Math.round(width * aspect) }}>{n}</div>}
+      {visible && eq && onEquation && (
+        <>
+          <div className="eq-zone" style={{ left: `${eq.rect[0] * 100}%`, top: `${eq.rect[1] * 100}%`,
+            width: `${eq.rect[2] * 100}%`, height: `${eq.rect[3] * 100}%` }} />
+          <button className="eq-fx" title="수식을 LaTeX로 보기·편집" aria-label={`수식 ${eq.number ? `(${eq.number}) ` : ""}LaTeX로 보기`}
+            style={{ left: `${eq.rect[0] * 100}%`, top: `${(eq.rect[1] + eq.rect[3] / 2) * 100}%` }}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => onEquation(eq, e.currentTarget.getBoundingClientRect())}>fx</button>
+        </>
+      )}
       <div className="page-num">{n}</div>
     </div>
   );
@@ -99,7 +125,9 @@ const PdfView = forwardRef<PdfHandle, {
   showOutline?: boolean; onCloseOutline?: () => void;
   /** page to open at (restored reading position) */
   initialPage?: number;
-}>(function PdfView({ url, zoom, highlights, captureMode, onPage, onNumPages, onSelect, onCapture, onCaptureEnd, onLink, onCite, previewText, showOutline, onCloseOutline, initialPage }, ref) {
+  /** display equations per page ("1": [...]) and what to do with one, rendered sharp */
+  equations?: Record<string, EqRegion[]>; onEquation?: (c: Capture) => void;
+}>(function PdfView({ url, zoom, highlights, captureMode, onPage, onNumPages, onSelect, onCapture, onCaptureEnd, onLink, onCite, previewText, showOutline, onCloseOutline, initialPage, equations, onEquation }, ref) {
   const [hasOutline, setHasOutline] = useState<boolean | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const pdfDoc = useRef<any>(null);
@@ -205,7 +233,8 @@ const PdfView = forwardRef<PdfHandle, {
 
   // Where a PDF destination lands: page + position (fractions), from the page's own coordinates.
   const locate = async (dest: any, pageNumber: number): Promise<LinkTarget> => {
-    const base = { page: pageNumber, x: null as number | null, y: 0, clientX: pointer.current.x, clientY: pointer.current.y };
+    const base = { page: pageNumber, x: null as number | null, y: 0, clientX: pointer.current.x, clientY: pointer.current.y,
+                   name: typeof dest === "string" ? dest : undefined };
     try {
       const d = typeof dest === "string" ? await pdfDoc.current?.getDestination(dest) : dest;
       if (!Array.isArray(d) || !pdfDoc.current) return base;
@@ -232,7 +261,7 @@ const PdfView = forwardRef<PdfHandle, {
     const d = typeof a.dest === "string" ? await pdfDoc.current.getDestination(a.dest) : a.dest;
     if (!Array.isArray(d)) return null;
     const target = typeof d[0] === "number" ? d[0] + 1 : (await pdfDoc.current.getPageIndex(d[0])) + 1;
-    return { dest: d, page: target };
+    return { dest: d, page: target, name: typeof a.dest === "string" ? a.dest as string : undefined };
   };
   const pageShot = (n: number) => {  // the target page rendered off screen, 3 kept
     if (!shots.current.has(n)) {
@@ -261,7 +290,7 @@ const PdfView = forwardRef<PdfHandle, {
     if (!section || !pageEl || !pdfDoc.current) return;
     const hit = await destOf(+pageEl.dataset.page!, section.dataset.annotationId!);
     if (!hit) return;
-    const t = await locate(hit.dest, hit.page);
+    const t = { ...(await locate(hit.dest, hit.page)), name: hit.name };
     const text = previewText ? await previewText(t) : null;
     if (text) { setPreview({ x, y, text }); return; }
     // a figure caption sits under its figure: show up to half a page above it, ending just below it
@@ -336,6 +365,21 @@ const PdfView = forwardRef<PdfHandle, {
     }, 10);
   };
 
+  // An equation region rendered from the PDF itself (sharper than the page canvas at any zoom).
+  const openEquation = async (n: number, eq: EqRegion, button: DOMRect) => {
+    if (!pdfDoc.current || !onEquation) return;
+    const page = await pdfDoc.current.getPage(n);
+    const base = page.getViewport({ scale: 1 });
+    const [x, y, w, h] = eq.rect;
+    const vp = page.getViewport({ scale: Math.min(4, Math.max(2, 900 / (w * base.width))) });
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(w * vp.width); c.height = Math.ceil(h * vp.height);
+    await page.render({ canvasContext: c.getContext("2d")!, viewport: vp,
+      transform: [1, 0, 0, 1, -x * vp.width, -y * vp.height] }).promise;
+    onEquation({ image: c.toDataURL("image/png").split(",")[1], page: n, rect: button, frac: eq.rect,
+      label: eq.number ? `(${eq.number})` : undefined });
+  };
+
   // region capture (figures / tables / equations)
   const pt = (e: React.MouseEvent) => ({ x: e.clientX, y: e.clientY });
   const finishCapture = () => {
@@ -381,7 +425,9 @@ const PdfView = forwardRef<PdfHandle, {
         {Array.from({ length: num }, (_, i) => i + 1).map((n) => (
           <PdfPage key={n} n={n} width={width} visible={visible.has(n)} aspect={aspects[n] || defAspect}
             highlights={highlights.filter((h) => h.page === n)}
-            onAspect={(k, a) => setAspects((o) => (o[k] === a ? o : { ...o, [k]: a }))} />
+            onAspect={(k, a) => setAspects((o) => (o[k] === a ? o : { ...o, [k]: a }))}
+            equations={captureMode ? undefined : equations?.[String(n)]}
+            onEquation={onEquation && ((eq, b) => { openEquation(n, eq, b).catch(() => {}); })} />
         ))}
       </Document>
       {preview && (

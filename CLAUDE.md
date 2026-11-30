@@ -26,6 +26,7 @@ backend/folio/
   server.py          FastAPI app: REST + NDJSON streaming endpoints, auth guard, serves the built UI
   service.py         import (arXiv/DOI/PDF URL/upload), BibTeX resolve/apply, citation-key policy, export
   references.py      the open paper's bibliography read from its PDF (no network) + entry title/author guesses
+  equations.py       display-equation regions from the PDF's math fonts (no AI): rows, figures/tables skipped
   netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
   config.py          per-machine settings in ~/.config/folio/config.json (secrets live here, never in the library)

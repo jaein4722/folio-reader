@@ -67,7 +67,9 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 14. Import existing `.bib` and merge: preserve keys, custom fields, case braces, LaTeX escapes; show a diff
     and affected `\cite{…}` (optionally scan a `.tex`) before applying.
 15. Shortcuts: `E` explain, `T` translate, `Cmd/Ctrl+drag` region capture.
-16. ~~Equation region → LaTeX~~ (done); next: auto-detect equations so a click is enough.
+16. ~~Equation region → LaTeX~~ and ~~auto-detected equations with an fx button~~ (done; `equations.py`, font-based,
+    checked on 13 papers). Gaps: adjacent displays with no text between can merge into one box; algorithm
+    boxes without step numbers are sometimes offered; Word/scanned PDFs have no math fonts (use ⬚ 영역).
 17. Per-paper Markdown notes; export highlights + notes to Markdown.
 18. Tag UI (field exists).
 19. README: Chrome "Allow access to file URLs" for local PDFs.

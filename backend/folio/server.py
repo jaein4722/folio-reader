@@ -576,6 +576,14 @@ def paper_references(pid: str):
         _err(e)
 
 
+@app.get("/api/papers/{pid}/equations")
+def paper_equations(pid: str):
+    try:
+        return service.equations(lib(), pid)
+    except Exception as e:
+        _err(e)
+
+
 @app.post("/api/papers/{pid}/references/{i}/lookup")
 async def reference_lookup(pid: str, i: int):
     try:

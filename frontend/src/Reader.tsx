@@ -7,7 +7,7 @@ import BibPanel, { CopyBibButton } from "./BibPanel";
 import { copyText } from "./clipboard";
 import EquationDialog from "./Equation";
 import CitationCard, { entryAt } from "./Citation";
-import type { RefEntry } from "./api";
+import type { EqRegion, RefEntry } from "./api";
 import type { CiteClick, LinkTarget } from "./PdfView";
 
 type Tab = "summary" | "chat" | "highlights" | "translate" | "bib";
@@ -62,11 +62,12 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [sel, setSel] = useState<Selection | null>(null);
   const [cap, setCap] = useState<Capture | null>(null);
   const [eqCap, setEqCap] = useState<Capture | null>(null);
+  const [eqs, setEqs] = useState<Record<string, EqRegion[]>>({});
   const [cite, setCite] = useState<{ entry: RefEntry; x: number; y: number } | null>(null);
   const refs = useRef<Promise<RefEntry[]> | null>(null);
   const references = () => (refs.current ??= api.references(id).then((r) => r.entries).catch(() => { refs.current = null; return []; }));
   const onLink = async (t: LinkTarget) => {
-    const e = entryAt(await references(), t.page, t.x, t.y);
+    const e = entryAt(await references(), t.page, t.x, t.y, t.name);
     if (!e) return false;
     setCite({ entry: e, x: t.clientX, y: t.clientY });
     return true;
@@ -99,7 +100,11 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     api.folders().then(setFolders);
     api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); });
     api.annotations(id).then((a) => setMyHl(a.items || []));
+    setEqs({});
+    let alive = true;
+    api.equations(id).then((r) => alive && setEqs(r.pages || {})).catch(() => {});
     api.chats(id).then((cs) => { setChats(cs); setChatId(cs[0]?.id || null); });
+    return () => { alive = false; };
   }, [id]);
   useEffect(() => { localStorage.setItem("folio.tab", tab); }, [tab]);
   useEffect(() => { try { localStorage.setItem("folio.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
@@ -207,8 +212,9 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
             <PdfView ref={pdf} url={api.pdfUrl(id)} zoom={zoom} highlights={shownHl} captureMode={captureMode}
               onPage={setPage} onNumPages={setNumPages} onSelect={setSel}
               onCapture={(c) => setCap(c)} onCaptureEnd={() => setCaptureMode(false)} onLink={onLink} onCite={onCite}
-              previewText={async (t) => entryAt(await references(), t.page, t.x, t.y)?.text ?? null}
-              showOutline={showOutline} onCloseOutline={() => setShowOutline(false)} initialPage={saved?.page} />
+              previewText={async (t) => entryAt(await references(), t.page, t.x, t.y, t.name)?.text ?? null}
+              showOutline={showOutline} onCloseOutline={() => setShowOutline(false)} initialPage={saved?.page}
+              equations={eqs} onEquation={(c) => { setSel(null); setCap(null); setEqCap(c); }} />
           ) : (
             <div className="center-msg">
               <p>이 논문에는 PDF가 없습니다.</p>

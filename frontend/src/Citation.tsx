@@ -7,18 +7,32 @@ import { copyText } from "./clipboard";
 
 const cache = new Map<string, Promise<RefLookup>>();
 
-/** The entry printed at a link target (page + position), or null when the target is not in the list. */
-export function entryAt(entries: RefEntry[], page: number, x: number | null, y: number): RefEntry | null {
-  let best: RefEntry | null = null, dist = Infinity;
-  for (const e of entries) {
-    if (e.page !== page) continue;
+const letters = (s: string) => s.normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase();
+
+/** The entry printed at a link target (page + position), or null when the target is not in the list.
+ * hyperref puts a \bibitem anchor a little above the entry's first line, often inside the gap after the
+ * previous entry, so the first entry starting at (or just below) the target wins, unless the target is on
+ * another entry's first line; an entry that merely contains the target is the fallback.
+ * `name` ("cite.brown2020language") breaks ties when the target has no x (two columns side by side):
+ * entries whose text contains the key's leading word are preferred. */
+export function entryAt(entries: RefEntry[], page: number, x: number | null, y: number, name?: string): RefEntry | null {
+  const pool = entries.filter((e) => e.page === page);
+  const word = letters(/^cite\.([A-Za-z]{3,})/.exec(name || "")?.[1] || "");
+  const named = word ? pool.filter((e) => letters(e.text).includes(word)) : [];
+  return (named.length ? nearest(named, x, y) : null) ?? nearest(pool, x, y);
+}
+
+function nearest(pool: RefEntry[], x: number | null, y: number): RefEntry | null {
+  let below: RefEntry | null = null, gap = Infinity, around: RefEntry | null = null;
+  for (const e of pool) {
     const [ex, ey, ew, eh] = e.rect;
-    if (ey + eh < y - 0.004) continue;                       // entry ends above the target
     if (x !== null && (x < ex - 0.06 || x > ex + ew + 0.02)) continue;  // other column
-    const d = Math.max(0, ey - y);
-    if (d < 0.06 && d < dist) { best = e; dist = d; }
+    if (ey >= y - 0.006) {
+      if (ey - y < 0.06 && ey - y < gap) { below = e; gap = ey - y; }
+    } else if (y <= ey + eh + 0.004) around = e;
   }
-  return best;
+  if (around && y - around.rect[1] < 0.012) return around;  // the target is on its first line
+  return below ?? around;
 }
 
 export default function CitationCard({ paperId, entry, at, onClose, onJump, onOpen }: {

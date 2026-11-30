@@ -41,7 +41,7 @@ export default function EquationDialog({ paperId, cap, onClose }: { paperId: str
   return (
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal eqdialog">
-        <div className="row between"><b>{cap.page}쪽 수식 → LaTeX</b><button className="ghost" onClick={onClose}>✕</button></div>
+        <div className="row between"><b>{cap.page}쪽 수식{cap.label ? ` ${cap.label}` : ""} → LaTeX</b><button className="ghost" onClick={onClose}>✕</button></div>
         <img className="eq-src" src={"data:image/png;base64," + cap.image} alt="선택한 수식" />
         <label>LaTeX <small>고친 내용은 복사할 때 저장돼요</small>
           <textarea value={latex} spellCheck={false} rows={4} disabled={busy}

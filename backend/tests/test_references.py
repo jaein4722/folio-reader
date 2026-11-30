@@ -95,3 +95,46 @@ def test_lookup_and_add_reference(tmp_path):
     assert added["bib"]["status"] == "dblp" and added["folders"] == [f["id"]] and added["title"] == "Segment Anything"
     again = asyncio.run(service.lookup_reference(L, CFG, p["id"], 0, client=client(fake, routes)))
     assert again["in_library"] == added["id"]
+
+
+def test_surname_initials_style_running_header_and_table_float(tmp_path):
+    header = (72, 40, "A Very Long Running Title Of This Paper That Repeats On Every Page Here", 9, False)
+    p1 = body() + [header, (72, 140, "References", 12, True)] + [(82 if t.startswith("   ") else 72, 160 + i * 12, t.strip(), 9, False) for i, t in enumerate([
+        "Abadi, M., Barham, P., Chen, J., and Zheng, X. Tensorflow: A system for", "   large-scale machine learning. In OSDI, 2016.",
+        "Alcorn, M. A., Li, Q., Ku, W.- S., and Nguyen, A. Strike (with) a", "   pose: Neural networks are easily fooled. In CVPR, 2019.",
+        "Ha, D., Dai, A., and Le, Q. V. Hypernetworks. arXiv preprint", "   arXiv:1609.09106, 2016.",
+        "Sohn, K. Improved deep metric learning with multi-class n-pair loss", "   objective. In NeurIPS, 2016."])]
+    p2 = [header, (72, 90, "Base LR LR decay Weight decay Dropout", 9, False),   # a table float before the appendix
+          (72, 102, "8 10 linear 0.1 0.0", 9, False), (72, 140, "A Appendix", 12, True)]
+    p2 = [(x, y, t, s, b) for x, y, t, s, b in p2]
+    r = R.extract(pdf(tmp_path / "e.pdf", [p1, p2]))
+    titles = [R.title_guess(e["text"]) for e in r["entries"]]
+    assert titles == ["Tensorflow: A system for large-scale machine learning",
+                      "Strike (with) a pose: Neural networks are easily fooled", "Hypernetworks",
+                      "Improved deep metric learning with multi-class n-pair loss objective"]
+    assert R.authors_guess(r["entries"][1]["text"])[:3] == ["M. A. Alcorn", "Q. Li", "W.-S. Ku"]
+    assert not any("Running Title" in e["text"] or "decay" in e["text"] for e in r["entries"])
+
+
+def test_hyphens_ligatures_surnames_and_split_lines(tmp_path):
+    vocab = {"occlusion", "self-attention"}
+    assert R._clean("robust to occlu- sion and self- attention", vocab) == "robust to occlusion and self-attention"
+    assert R._clean("multi- view tracking with discrimi- native models", set()) == "multi-view tracking with discriminative models"
+    assert R.title_guess("Van Der Maaten, L., Jabri, A., and Vasilache, N. Learning visual features from large "
+                         "weakly supervised data. In ECCV, 2016.") == "Learning visual features from large weakly supervised data"
+    # a printed line that PyMuPDF returns as two pieces at slightly different heights stays in reading order,
+    # and ligatures come back as letters
+    lines = [(72, 140, "References", 12, True),
+             (72, 160, "Ann Author and Bob Writer. 2015. Aligning books and movies: Towards", 9, False),
+             (72, 172, "story-like explanations by watching movies and reading books.", 9, False),
+             (330, 171.4, "In ICCV.", 9, False),
+             (72, 196, "Cat Coder. 2016. Distributed systems for large-scale machine learning.", 9, False),
+             (72, 208, "In OSDI.", 9, False)]
+    r = R.extract(pdf(tmp_path / "f.pdf", [body() + lines]))
+    texts = [e["text"] for e in r["entries"]]
+    assert len(texts) == 2 and texts[0].endswith("reading books. In ICCV.")
+    # ligatures (as PDFs set "fl") are normalised before searching dblp
+    from folio.bib.dblp import Dblp
+    fake = FakeDblp({})
+    asyncio.run(Dblp(client(fake)).search("Tensorﬂow: A system for large-scale machine learning"))
+    assert 'contains-word "tensorflow system for large scale machine learning"' in fake.queries[-1]

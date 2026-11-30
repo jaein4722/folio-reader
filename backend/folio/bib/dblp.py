@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import unicodedata
 from urllib.parse import quote
 
 import httpx
@@ -85,9 +86,11 @@ class Dblp:
         exact=True: only titles equal to `title` ignoring case and a final period (finds "Deep Learning"
         even when thousands of titles contain those words). loose=True: only the distinctive words, as
         prefixes ("videos" -> "vide*"), so near-identical titles still come back for scoring."""
+        title = unicodedata.normalize("NFKC", title)  # ligatures (ﬂ) would split words
         toks = re.findall(r"[a-z0-9]+", title.lower())
         if loose:
-            toks = sorted({t for t in toks if len(t) >= 4 and t not in _STOP}, key=len, reverse=True)[:5]
+            # the three most distinctive words only, so one misquoted word in a citation still finds it
+            toks = sorted({t for t in toks if len(t) >= 4 and t not in _STOP}, key=len, reverse=True)[:3]
             words = " ".join(t[:max(4, len(t) - 2)] + "*" for t in toks)
         else:
             words = " ".join(w for w in toks if len(w) >= 2)
