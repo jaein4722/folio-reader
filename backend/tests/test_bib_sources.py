@@ -5,13 +5,13 @@ import asyncio
 import httpx
 import pytest
 
-from folio.bib import bib_store
-from folio import service
-from folio.bib.bibtex import parse_entry
-from folio.bib.dblp import SourceUnavailable
-from folio.bib.render import render
-from folio.bib.resolver import Resolver
-from folio.storage import Library
+from snowlit.bib import bib_store
+from snowlit import service
+from snowlit.bib.bibtex import parse_entry
+from snowlit.bib.dblp import SourceUnavailable
+from snowlit.bib.render import render
+from snowlit.bib.resolver import Resolver
+from snowlit.storage import Library
 from tests.dblp_fake import FakeDblp, client, replay
 
 CFG = {"citekey_pattern": "{auth}{year}{title}", "protect_title": True, "jev": {"enabled": False}}
@@ -145,10 +145,10 @@ def test_field_options_and_rerender_on_settings(tmp_path, monkeypatch):
     full = parse_entry(render(res.record, "k", "custom", ["pages", "volume", "doi", "publisher", "url"]))
     assert {"pages", "doi", "publisher", "url"} <= set(full.fields)
 
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
-    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
     from fastapi.testclient import TestClient
-    from folio import server
+    from snowlit import server
     server._state.clear()
     L = server.lib()
     p = L.create_paper({"title": "MITracker"}, None)
@@ -268,7 +268,7 @@ def test_presets_lncs_series_and_accents():
 
 
 def test_preprint_follows_arxiv_export_form():
-    from folio.bib.render import latexify
+    from snowlit.bib.render import latexify
     rec = {"type": "misc", "title": "Some Preprint", "authors": ["Roman Rädle", "Chloé Rolland", "José Ñúñez"],
            "year": "2024", "eprint": "2408.00714", "primaryclass": "cs.CV", "url": "https://arxiv.org/abs/2408.00714"}
     out = render(rec, "k", "compact")
@@ -304,7 +304,7 @@ def test_latex_mode_keeps_display_fields_key_and_reresolve(tmp_path):
     assert r"Garc{\'{\i}}a" in m["bib"]["raw"] and r"Wei{\ss}" in m["bib"]["raw"]
     m2 = run(service.resolve_bib(L, CFG, p["id"], client=client(f)))  # authors now come from the stored meta
     assert m2["bib"]["status"] == "dblp" and m2["bib"]["key"] == "garcia2023lodz" and not m2["bib"].get("candidate")
-    from folio.bib.bibtex import strip_latex
+    from snowlit.bib.bibtex import strip_latex
     assert strip_latex(r"Garc{\'{\i}}a Wei{\ss} {\L}ukasz Bj{\o}rn") == "García Weiss Lukasz Bjorn".replace("í", "i")
 
 
@@ -318,7 +318,7 @@ def test_repeated_surnames_still_agree():
 
 def test_stacked_accents_nfd_and_dot_below():
     """#3 #5 and the dot-below part of #4."""
-    from folio.bib.render import latexify
+    from snowlit.bib.render import latexify
     assert latexify("Nguyễn Trần")[0] == r"Nguy{\~{\^{e}}}n Tr{\`{\^{a}}}n"
     assert latexify("Rädle") == (r'R{\"a}dle', [])          # decomposed input
     assert latexify("ạ")[0] == r"{\d{a}}" and latexify("ặ")[0] == r"{\d{\u{a}}}" and latexify("Đ") == ("Đ", ["Đ"])
@@ -364,8 +364,8 @@ def test_unbalanced_braces_keep_accent_commands():
 def test_old_custom_field_list_migrates_to_custom_preset(tmp_path, monkeypatch):
     """#10"""
     import json as _json
-    from folio import config
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "c.json"))
+    from snowlit import config
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "c.json"))
     (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume"]}))
     c = config.load()
     assert c["bib_preset"] == "custom" and c["bib_fields"] == ["pages", "volume"]

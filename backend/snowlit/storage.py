@@ -45,7 +45,7 @@ def _rmtree(path: Path) -> None:
             pass
     shutil.rmtree(path, onerror=unlock) if path.exists() else None
 # On-disk layout version, kept in <library>/library.json. 1 = everything in meta.json; 2 = bibliographic data in
-# bib.json / identity.json. A Folio that finds a newer format than it knows opens the library read-only, so an
+# bib.json / identity.json. A Snowlit that finds a newer format than it knows opens the library read-only, so an
 # old copy on another device can never write the old way into a library that has moved on.
 FORMAT = 2
 

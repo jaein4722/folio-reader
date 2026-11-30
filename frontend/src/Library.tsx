@@ -32,17 +32,17 @@ function FolderNode({ f, all, sel, setSel, depth, onDropPaper, reload }: {
         className={"folder" + (active ? " active" : "") + (over ? " over" : "")}
         style={{ paddingLeft: 10 + depth * 14 }}
         onClick={() => setSel({ kind: "folder", id: f.id })}
-        onDragOver={(e) => { if (e.dataTransfer.types.includes("folio/paper") || e.dataTransfer.types.includes("folio/folder")) { e.preventDefault(); setOver(true); } }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes("snowlit/paper") || e.dataTransfer.types.includes("snowlit/folder")) { e.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
         onDrop={async (e) => {
           setOver(false);
-          const pid = e.dataTransfer.getData("folio/paper");
-          const fid = e.dataTransfer.getData("folio/folder");
+          const pid = e.dataTransfer.getData("snowlit/paper");
+          const fid = e.dataTransfer.getData("snowlit/folder");
           if (pid) onDropPaper(pid, f.id);
           if (fid && fid !== f.id) { try { await api.updateFolder(fid, { parent: f.id }); reload(); } catch (err: any) { alert(err.message); } }
         }}
         draggable
-        onDragStart={(e) => e.dataTransfer.setData("folio/folder", f.id)}
+        onDragStart={(e) => e.dataTransfer.setData("snowlit/folder", f.id)}
       >
         <span className="twisty" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>{kids.length ? (open ? "▾" : "▸") : "·"}</span>
         <span className="fname">{f.name}</span>
@@ -66,8 +66,8 @@ function venueLine(p: PaperSummary) {
 export default function Library({ onSettings }: { onSettings: () => void }) {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [papers, setPapers] = useState<PaperSummary[]>([]);
-  const [sel, setSelRaw] = useState<Sel>(() => { try { return JSON.parse(sessionStorage.getItem("folio.sel") || "") } catch { return { kind: "all" } } });
-  const setSel = (s: Sel) => { sessionStorage.setItem("folio.sel", JSON.stringify(s)); setSelRaw(s); };
+  const [sel, setSelRaw] = useState<Sel>(() => { try { return JSON.parse(sessionStorage.getItem("snowlit.sel") || "") } catch { return { kind: "all" } } });
+  const setSel = (s: Sel) => { sessionStorage.setItem("snowlit.sel", JSON.stringify(s)); setSelRaw(s); };
   const [q, setQ] = useState("");
   const [imp, setImp] = useState("");
   const [busy, setBusy] = useState("");
@@ -164,14 +164,14 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); doUpload(e.dataTransfer.files); } }}>
       <aside className="sidebar">
-        <div className="brand"><span className="logo">F</span> Folio</div>
+        <div className="brand"><span className="logo">S</span> Snowlit</div>
         <div className={"folder" + (sel.kind === "all" ? " active" : "")} onClick={() => setSel({ kind: "all" })}><span className="twisty">◎</span>{t("lib.all")}</div>
         <div className={"folder" + (sel.kind === "unfiled" ? " active" : "")} onClick={() => setSel({ kind: "unfiled" })}><span className="twisty">◌</span>{t("lib.unfiled")}</div>
         <div className={"folder" + (inTrash ? " active" : "")} onClick={() => setSel({ kind: "trash" })}><span className="twisty">⌫</span>{t("lib.trash")}{trashCount > 0 && <small className="fcount">{trashCount}</small>}</div>
         <div className="side-h">{t("common.folders")} <button onClick={async () => { const n = prompt(t("lib.newFolderName")); if (n) { await api.createFolder(n, null); loadFolders(); } }}>＋</button></div>
         <div className="tree"
-          onDragOver={(e) => { if (e.dataTransfer.types.includes("folio/folder")) e.preventDefault(); }}
-          onDrop={async (e) => { const fid = e.dataTransfer.getData("folio/folder"); if (fid && e.target === e.currentTarget) { await api.updateFolder(fid, { parent: null }); loadFolders(); } }}>
+          onDragOver={(e) => { if (e.dataTransfer.types.includes("snowlit/folder")) e.preventDefault(); }}
+          onDrop={async (e) => { const fid = e.dataTransfer.getData("snowlit/folder"); if (fid && e.target === e.currentTarget) { await api.updateFolder(fid, { parent: null }); loadFolders(); } }}>
           {roots.map((f) => <FolderNode key={f.id} f={f} all={folders} sel={sel} setSel={setSel} depth={0} onDropPaper={dropPaper} reload={reload} />)}
           {!roots.length && <p className="hint">{t("lib.emptyTree")}</p>}
         </div>
@@ -217,7 +217,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
         <div className="plist">
           {papers.map((p) => (
             <div key={p.id} className={"prow" + (inTrash ? " trashed" : "")} draggable={!inTrash}
-              onDragStart={(e) => e.dataTransfer.setData("folio/paper", p.id)}
+              onDragStart={(e) => e.dataTransfer.setData("snowlit/paper", p.id)}
               onDoubleClick={() => !inTrash && go(`/paper/${p.id}`)}>
               <div className="pmain" onClick={() => !inTrash && go(`/paper/${p.id}`)}>
                 <div className="ptitle">{p.title || <i>{t("common.untitled")}</i>}</div>

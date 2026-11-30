@@ -7,7 +7,7 @@ export async function getConf() {
 
 async function call(conf, method, path, body) {
   const headers = {};
-  if (conf.token) headers["x-folio-token"] = conf.token;
+  if (conf.token) headers["x-snowlit-token"] = conf.token;
   let b = body;
   if (body && !(body instanceof FormData)) { headers["content-type"] = "application/json"; b = JSON.stringify(body); }
   const r = await fetch(conf.server + path, { method, headers, body: b });

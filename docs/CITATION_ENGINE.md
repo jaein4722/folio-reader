@@ -1,8 +1,8 @@
-# Folio — Citation Engine: research findings and development handoff
+# Snowlit — Citation Engine: research findings and development handoff
 
 - Date: 2026-11-30
 - Status: pre-development design draft (v0.1, candidate spec)
-- Audience: Folio development agent
+- Audience: Snowlit development agent
 - Scope: source-backed BibTeX lookup, normalization and copy inside the PDF Reader
 - Labels: **Decided** marks the product owner's requirements, **Proposed** an implementation policy derived from the research, and **Needs verification** an item that needs real testing or further checking. These three labels are used consistently throughout this document.
 
@@ -18,13 +18,13 @@ This document is the product owner's design draft, and its body is left as writt
 
 **Decisions (owner)**
 - Output presets: Compact / Standard (default) / Extended **+ Custom** (fields chosen by the user).
-- Where a standard exists, follow it; where none exists, define a Folio rule and write it down in this document.
+- Where a standard exists, follow it; where none exists, define a Snowlit rule and write it down in this document.
   - arXiv: the official arXiv fields (`eprint`/`archivePrefix`/`primaryClass`) **+ `howpublished = {arXiv preprint arXiv:ID}`**. Compiling showed that the classic styles do not print `eprint`, so with the official form alone the arXiv number never appeared in the references (0 times in all 5 styles). With `howpublished` added it is printed exactly once, with no duplication (the §7.3 proposal was right).
   - Non-ASCII characters: converted to standard Classic BibTeX notation (`{\"a}`, `{\'e}`, `{\ss}`, etc.). Characters that cannot be represented are left as they are, with a warning.
   - Field order: the §7.6 order (title, author, booktitle/journal, year, pages, volume, number, doi, url, …).
 
 **Implemented**
-- Presets Compact / Standard (default) / Extended / Custom, §7.6 field order, the same values in every preset. Rules (defined by Folio):
+- Presets Compact / Standard (default) / Extended / Custom, §7.6 field order, the same values in every preset. Rules (defined by Snowlit):
   - Compact: title, author, booktitle/journal, year, pages, volume/number, arXiv identifier. If the venue + pages/volume does not pin the paper down, add the DOI (or the URL if there is none).
   - Standard: Compact + DOI; the official URL if there is no DOI; series + volume if there is a series (LNCS etc.); publisher for books and chapters.
   - Extended: every verified field (URL, publisher, series, editor, ISBN). Being identical to Standard when there is no extra data is normal.
@@ -41,16 +41,16 @@ This document is the product owner's design draft, and its body is left as writt
 - Compile matrix: 4 presets × 5 styles (plain, unsrt, plainnat, abbrvnat, IEEEtran; TeX Live 2026, pdfLaTeX + T1) = 20 runs, 9 entries (NeurIPS, ICLR, CVPR, ECCV/LNCS, TPAMI, Crossref journal, arXiv, accents and Vietnamese names, broken braces + acronyms). All compiled; 0 BibTeX warnings, 0 errors; accents (including Vietnamese double accents), acronym protection and arXiv numbers checked in the PDF text and images.
 - Conference-specific `.bst` files (CVPR `ieee_fullname`, ACL `acl_natbib`, ICML) are not verified yet (the templates need to be downloaded).
 - 11 findings from an independent code review fixed: LaTeX conversion corrupting display names and citation keys (García → garca, author mismatch on re-lookup), author comparison failing on repeated family names (Kim, Lee), the order of double accents, decomposed characters and below-accents, warnings for unconvertible characters, acronym protection for accented capitals, LNCS volume/series pairing, Compact's identifier and `@book` publisher, broken braces, settings migration. Each has a regression test.
-- Folio rule added: below-accents (`\d`, `\c`, `\b`, `\k`) go outermost (`{\d{\u{a}}}`) — in the reverse order pdfLaTeX detaches the upper accent. Characters with no Classic BibTeX notation (`Đ`, CJK, etc.) are left as they are, with a warning in the 서지 (bibliography) tab.
+- Snowlit rule added: below-accents (`\d`, `\c`, `\b`, `\k`) go outermost (`{\d{\u{a}}}`) — in the reverse order pdfLaTeX detaches the upper accent. Characters with no Classic BibTeX notation (`Đ`, CJK, etc.) are left as they are, with a warning in the 서지 (bibliography) tab.
 
 **Remaining work (corresponds to §11 of this document)**
 - Venue Registry (official name per venue; for now dblp's proceedings title), author "Last, First" policy (dblp names are not split), filling fields within the same published version (DOI → Crossref), marking retracted papers, `.bst` compile tests, regression corpus and threshold calibration, review of TheRightBibTeX (after checking its license).
 
 ## 0. Key summary
 
-Folio is not a reference manager but a **local-first PDF Reader for researchers**. It started from the idea of an experience similar to Moonlight, or a fork of it; originality of the product or of individual features is not the goal. Solving the problems the developer runs into while reading and writing papers comes first. Whether the actual Moonlight code was forked, and its license, were not checked in this document.
+Snowlit is not a reference manager but a **local-first PDF Reader for researchers**. It started from the idea of an experience similar to Moonlight, or a fork of it; originality of the product or of individual features is not the goal. Solving the problems the developer runs into while reading and writing papers comes first. Whether the actual Moonlight code was forked, and its license, were not checked in this document.
 
-Even with existing PDF readers and Zotero, field order, author format, venue name, citation key and so on differ from one BibTeX entry to the next, so manual fixes are frequent; needed information is missing, or arXiv is cited instead of the published version. Folio fixes this.
+Even with existing PDF readers and Zotero, field order, author format, venue name, citation key and so on differ from one BibTeX entry to the next, so manual fixes are frequent; needed information is missing, or arXiv is cited instead of the published version. Snowlit fixes this.
 
 **Target UX: open PDF → Copy BibTeX → paste it as is into the `.bib` on Overleaf.**
 
@@ -59,7 +59,7 @@ Even with existing PDF readers and Zotero, field order, author format, venue nam
 - Normalization and BibTeX output are done by deterministic code. No LLM generates or guesses bibliographic data.
 - Jev (TypeSafe AI) is an optional connection that may only help rate existing candidates when rule-based matching is ambiguous. The core features must work fully without Jev.
 - The output presets are **Compact / Standard / Extended**. Standard is proposed as the default. The three presets are equally accurate; they differ only in how detailed the included fields are.
-- Where there is no single worldwide standard BibTeX format, Folio defines and documents its own rules. It does not claim they are an international standard.
+- Where there is no single worldwide standard BibTeX format, Snowlit defines and documents its own rules. It does not claim they are an international standard.
 
 Product message candidates: `Read. Copy. Cite.` / `Consistent, source-backed, Overleaf-ready BibTeX.`
 
@@ -84,14 +84,14 @@ BibTeX provides the structure of bibliographic data and the entry types; the sor
 
 The same paper is offered in different formats by DBLP, Crossref, Google Scholar and the official publisher. A published version and a preprint must be treated as different bibliographic records. Copying the official BibTeX as is does not guarantee consistency.
 
-So Folio solves **factual accuracy of the data, verification of the same published version, and consistency of the output format** separately.
+So Snowlit solves **factual accuracy of the data, verification of the same published version, and consistency of the output format** separately.
 
 ### 2.2 Venue guidelines and official templates
 
 | Venue/ecosystem | Findings and how they apply |
 | --- | --- |
 | CVPR/ICCV | The CVPR 2026 guidelines recommend checking whether arXiv work was later published at a peer-reviewed venue and citing that version. Use the official template. |
-| NeurIPS | Match the official template's bibliography style, but Folio does not enforce the final Reference rendering. |
+| NeurIPS | Match the official template's bibliography style, but Snowlit does not enforce the final Reference rendering. |
 | ICML | Use the official LaTeX style. The PMLR Proceedings are the published record. Keep verifiable publication data such as pages. |
 | ICLR | Distinguish the official published version on public OpenReview from a mere submission. Test with the official template. |
 | ACL/EMNLP/ARR | Accurate authors, title, year and identifiers; official sources first. Recommends checking automatically extracted results and avoiding generative AI for converting Reference formats. Cite the refereed publication that supersedes an earlier preprint, alongside it or instead of it. |
@@ -190,7 +190,7 @@ BibTeXValidator              # parse / mandatory fields / escaping / key checks
 CitationStore                # records, provenance, selected version, cached results
 ```
 
-First get to know the existing Folio repository structure, tech stack, PDF handling, local storage and UI patterns. The names above are design examples; do not force a new language, server or runtime.
+First get to know the existing Snowlit repository structure, tech stack, PDF handling, local storage and UI patterns. The names above are design examples; do not force a new language, server or runtime.
 
 ### 4.2 Canonical data model
 
@@ -220,7 +220,7 @@ type PublicationStatus =
 
 A paper record keeps the title, authors in order, publication type/status, year and dates (online/issue/first release/revision kept apart), venue id/name/track, pages, article number, volume, issue, series, publisher, editor, DOI, URL, arXiv ID/version/category, OpenReview/DBLP ID, relations, evidence, and conflict and missing states. Internal field names are kept separate from BibTeX field names.
 
-Store provenance (source) for each field. Keep the original response or the evidence needed, and keep normalized values apart from user edits. CSL-JSON is useful as an interoperability reference, but the Folio-specific fields needed for sources and version relations are managed separately.
+Store provenance (source) for each field. Keep the original response or the evidence needed, and keep normalized values apart from user edits. CSL-JSON is useful as an interoperability reference, but the Snowlit-specific fields needed for sources and version relations are managed separately.
 
 ## 5. Paper identification and published-version decision
 
@@ -293,7 +293,7 @@ Postcondition: hard conflicts cannot be overridden; require supporting evidence
 
 Use a swappable `SemanticResolver` interface, and decide whether to adopt it after comparing against a deterministic-only baseline. Model version, cost, API schema, confidence calibration and sensitivity to candidate order are to be checked by experiment. The initial research found no directly similar Jev-based BibTeX tool, but that is no basis for claiming a first implementation. Prices change, so they are not fixed in the spec.
 
-## 7. Folio BibTeX spec candidate (Folio Citation Standard v0.1)
+## 7. Snowlit BibTeX spec candidate (Snowlit Citation Standard v0.1)
 
 ### 7.1 Compatibility and the three presets
 
@@ -329,11 +329,11 @@ In Classic BibTeX, support for `eid`/article-number varies by `.bst`, so it must
 | Book / chapter | `@book` / `@incollection` |
 | Website / software, etc. | `@misc` (later scope) |
 
-Required fields per type also apply. For example, `@inproceedings` needs author/title/booktitle/year, `@article` author/title/journal/year, `@techreport` institution, a thesis school, and so on. Even though classic BibTeX has no required fields for `@misc`, Folio requires title/author/year/verifiable identifying evidence for paper citations. If any is missing, show a warning or an unconfirmed state.
+Required fields per type also apply. For example, `@inproceedings` needs author/title/booktitle/year, `@article` author/title/journal/year, `@techreport` institution, a thesis school, and so on. Even though classic BibTeX has no required fields for `@misc`, Snowlit requires title/author/year/verifiable identifying evidence for paper citations. If any is missing, show a warning or an unconfirmed state.
 
 ### 7.3 arXiv handling in detail
 
-In AI, `@article` + `journal = {arXiv preprint arXiv:...}` is widely used, but arXiv itself is not a journal. arXiv's official export gives `@misc` + `eprint`, `archivePrefix`, `primaryClass`, URL. Folio's own default policy is proposed as **`@misc` + `howpublished`**, to make it more likely that existing `.bst` files show the identifier. `eprint` and the like are kept internally but left out of the default output for fear of duplicate display. The final decision comes after testing the major templates.
+In AI, `@article` + `journal = {arXiv preprint arXiv:...}` is widely used, but arXiv itself is not a journal. arXiv's official export gives `@misc` + `eprint`, `archivePrefix`, `primaryClass`, URL. Snowlit's own default policy is proposed as **`@misc` + `howpublished`**, to make it more likely that existing `.bst` files show the identifier. `eprint` and the like are kept internally but left out of the default output for fear of duplicate display. The final decision comes after testing the major templates.
 
 Standard example (a fictional preprint; only illustrates the output format for real data):
 
@@ -477,9 +477,9 @@ Competing on originality is not the goal. That similar projects already exist is
 
 Further candidates to look at: [SimBiber](https://github.com/MLNLP-World/SimBiber), [BibTeX Updater](https://github.com/rpatrik96/bibtexupdater), [BibTeX Cleaning Agent](https://github.com/tohoku-nlp/bibtex-cleaning-agent). The implementation details of these three projects were not rechecked for this handoff; review them before use.
 
-**The development agent's first target is TheRightBibTeX.** According to its README it already implements many of the design items in this document. In particular, check `engine.py`, `sources/`, `bibtex.py`, `venues.py`, `query.py`, `pdfinfo.py`, `tests/`. Look at its internals and test quality directly, and decide whether reuse, porting or reference suits Folio. Also look at BibCleaner/Rebiber's venue mapping and published-version updating, and Better BibTeX's key/escaping logic.
+**The development agent's first target is TheRightBibTeX.** According to its README it already implements many of the design items in this document. In particular, check `engine.py`, `sources/`, `bibtex.py`, `venues.py`, `query.py`, `pdfinfo.py`, `tests/`. Look at its internals and test quality directly, and decide whether reuse, porting or reference suits Snowlit. Also look at BibCleaner/Rebiber's venue mapping and published-version updating, and Better BibTeX's key/escaping logic.
 
-The actual code of existing libraries, license compatibility, bundled data and the redistribution terms of dependencies have not been audited yet. Check them before copying code or forking. A project being public does not mean every part of its code and data can be redistributed. Whether to make the whole product depend on an existing project or to bring in a new Python runtime is decided by comparison with the existing Folio structure.
+The actual code of existing libraries, license compatibility, bundled data and the redistribution terms of dependencies have not been audited yet. Check them before copying code or forking. A project being public does not mean every part of its code and data can be redistributed. Whether to make the whole product depend on an existing project or to bring in a new Python runtime is decided by comparison with the existing Snowlit structure.
 
 ## 9. UX and failure handling
 
@@ -528,7 +528,7 @@ Proposed: start with a smoke test of 50–100 papers, mostly representative AI/C
 
 Required cases: only a published version exists, latest arXiv only, arXiv→conference, title changed, authors added, year changed, workshop/main/Findings, conference→extended journal version, public OpenReview submission vs official acceptance, papers without pages, article numbers, Unicode/TeX in names, corporate authors and very large author lists, titles with math and proper nouns, wrong DOI, similar titles, retracted papers, all APIs failing, key collisions with an external `.bib`.
 
-Ground truth is built by directly verifying official publication records and arXiv version data. Using DBLP results as ground truth as is would bias toward DBLP-based methods, so avoid it. Baselines to consider: Zotero default export, Zotero+Better BibTeX, DBLP alone, DOI/Crossref alone, TheRightBibTeX, Folio deterministic-only, Folio+optional Jev.
+Ground truth is built by directly verifying official publication records and arXiv version data. Using DBLP results as ground truth as is would bias toward DBLP-based methods, so avoid it. Baselines to consider: Zotero default export, Zotero+Better BibTeX, DBLP alone, DOI/Crossref alone, TheRightBibTeX, Snowlit deterministic-only, Snowlit+optional Jev.
 
 | Metric | Definition / target |
 | --- | --- |
@@ -548,7 +548,7 @@ Jev evaluation covers precision/coverage on the subset of ambiguous candidates, 
 
 ## 11. Implementation order (Proposed, for the development agent)
 
-- [ ] First survey the existing Folio repo's PDF extraction, storage, UI and language/dependencies, and list the integration points that fit the design.
+- [ ] First survey the existing Snowlit repo's PDF extraction, storage, UI and language/dependencies, and list the integration points that fit the design.
 - [ ] Check the code/license/data of TheRightBibTeX and other related projects, and choose a reuse strategy.
 - [ ] Pick a BibTeX parser/serializer that fits the existing tech stack; define the canonical metadata and provenance model.
 - [ ] Implement the P0 Providers (DBLP, Crossref/DOI, arXiv) and build offline fixtures. Decide whether OpenReview is part of initial ICLR support.
@@ -567,7 +567,7 @@ Rather than sticking rigidly to the order above, the development agent should fi
 
 **Proposed, so not decided yet:** Standard as the default, Classic BibTeX first, Compact's conditional identifiers, `@misc` + `howpublished`, the first-arXiv-year policy, the key algorithm, the venue registry representation, article-number mapping, Unicode/LaTeX conversion, the P0/P1 split, UI placement, performance targets and the implementation schedule. These may change based on venue requirements and real compile results.
 
-**Research limits:** public documents and repo descriptions were reviewed, but the internal code of the Folio repo itself was not read. Competing tools were not installed or run, and the APIs' full coverage/accuracy and rate limits were not measured. No real BibTeX compile suite or Jev matching benchmark was run either. So avoid claims such as perfect accuracy, compatibility with every venue, Zero Error or first implementation. Being able to remove the generative-AI path for bibliographic data is not the same as having zero data/matching errors.
+**Research limits:** public documents and repo descriptions were reviewed, but the internal code of the Snowlit repo itself was not read. Competing tools were not installed or run, and the APIs' full coverage/accuracy and rate limits were not measured. No real BibTeX compile suite or Jev matching benchmark was run either. So avoid claims such as perfect accuracy, compatibility with every venue, Zero Error or first implementation. Being able to remove the generative-AI path for bibliographic data is not the same as having zero data/matching errors.
 
 ## 13. Official sources and links
 
@@ -620,4 +620,4 @@ The links below are sources to recheck during development. [Rechecked] marks pag
 
 ---
 
-**Development direction in one sentence:** Folio is a PDF Reader that spares researchers who read papers from opening other sites or programs to fix citation data, and the Citation Engine is the tool that compares and verifies trusted external bibliographic data and outputs it as consistent Classic BibTeX.
+**Development direction in one sentence:** Snowlit is a PDF Reader that spares researchers who read papers from opening other sites or programs to fix citation data, and the Citation Engine is the tool that compares and verifies trusted external bibliographic data and outputs it as consistent Classic BibTeX.

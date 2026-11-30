@@ -264,7 +264,7 @@ async def _lookup_reference(lib: Library, cfg: dict, pid: str, i: int, client=No
     out = {"i": i, "entry": entry, "title_guess": title, "ids": ids, "notes": r.notes,
            "candidate": r.candidate, "found": bool(res)}
     if res:
-        raw, warn = render_full(res.record, "folio", **bib_style(cfg))
+        raw, warn = render_full(res.record, "snowlit", **bib_style(cfg))
         rec = res.record
         out.update({"record": rec, "status": res.status, "is_preprint": res.is_preprint, "source_url": res.source_url,
                     "bibtex": set_key(raw, make_key(parse_entry(render(rec, "x", "extended", unicode="utf8")),

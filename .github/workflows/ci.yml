@@ -64,9 +64,9 @@ jobs:
         run: npm run build
       - name: Built UI is committed and up to date
         run: |
-          if [ -n "$(git status --porcelain -- backend/folio/web)" ]; then
-            git status --short -- backend/folio/web
-            echo "::error::backend/folio/web is out of date. Run 'cd frontend && npm run build' and commit the result."
+          if [ -n "$(git status --porcelain -- backend/snowlit/web)" ]; then
+            git status --short -- backend/snowlit/web
+            echo "::error::backend/snowlit/web is out of date. Run 'cd frontend && npm run build' and commit the result."
             exit 1
           fi
 

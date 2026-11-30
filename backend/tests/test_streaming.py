@@ -9,8 +9,8 @@ import sys
 import httpx
 import pytest
 
-from folio.ai import providers as P
-from folio.ai.providers import Msg, ProviderError, make_provider, preview
+from snowlit.ai import providers as P
+from snowlit.ai.providers import Msg, ProviderError, make_provider, preview
 
 FAKE_CLAUDE = r'''#!PYTHON
 import json, os, sys
@@ -114,10 +114,10 @@ def test_openai_and_anthropic_sse(monkeypatch):
 
 
 def test_stream_endpoints(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
-    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
     from fastapi.testclient import TestClient
-    from folio import config, server
+    from snowlit import config, server
     from tests.test_core import make_pdf
     server._state.clear()
     c = config.load()
@@ -147,10 +147,10 @@ def test_stream_endpoints(tmp_path, monkeypatch):
     # preview + test endpoints
     assert "claude -p" in tc.post("/api/providers/preview", json={"type": "claude_cli"}).json()["command"]
     st = tc.post("/api/providers/status", json={"providers": {
-        "e": {"type": "echo"}, "k": {"type": "anthropic", "api_key": "env:FOLIO_TEST_UNSET_KEY"},
+        "e": {"type": "echo"}, "k": {"type": "anthropic", "api_key": "env:SNOWLIT_TEST_UNSET_KEY"},
         "l": {"type": "openai", "base_url": "http://127.0.0.1:11434/v1"}, "bad": {"type": "nope"}}}).json()
     assert st["e"]["ready"] and st["l"]["ready"] and not st["bad"]["ready"]
-    assert st["k"] == {"ready": False, "note": "환경 변수 FOLIO_TEST_UNSET_KEY 없음"}
+    assert st["k"] == {"ready": False, "note": "환경 변수 SNOWLIT_TEST_UNSET_KEY 없음"}
     t = tc.post("/api/providers/test", json={"type": "echo"}).json()
     assert t["ok"] and t["first_token_seconds"] is not None
     server._state.clear()

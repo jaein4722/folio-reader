@@ -31,7 +31,7 @@ async def decide(cfg: dict, state, questions: dict, client: httpx.AsyncClient | 
     try:
         r = await client.post(URL, json=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json",
-            "HTTP-Referer": "http://localhost/folio", "X-Title": "Folio"})
+            "HTTP-Referer": "http://localhost/snowlit", "X-Title": "Snowlit"})
     finally:
         if own:
             await client.aclose()

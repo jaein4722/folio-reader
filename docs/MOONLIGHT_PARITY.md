@@ -1,6 +1,6 @@
 # Feature parity with Moonlight (surveyed 2026-11-30)
 
-Goal: give Folio most of Moonlight's features, and on top of that make document information management stronger for BibTeX users.
+Goal: give Snowlit most of Moonlight's features, and on top of that make document information management stronger for BibTeX users.
 
 Sources are Moonlight's homepage, pricing page, blog, Chrome Web Store listing and its own guide PDF (themoonlight.io). The help center needs a login, so it was not checked; some items (⚠) were confirmed only from UI strings found in the homepage. Features are built to work similarly, but Moonlight's code, design sources and branding are not used.
 
@@ -8,9 +8,9 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## 1. Reading screen
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
-| The extension becomes Chrome's default PDF viewer and opens papers straight in the Moonlight screen | The extension only does "가져와서 열기" (import and open) | 🟡 | Detecting PDF tabs and showing an "Open in Folio" banner is realistic |
+| The extension becomes Chrome's default PDF viewer and opens papers straight in the Moonlight screen | The extension only does "가져와서 열기" (import and open) | 🟡 | Detecting PDF tabs and showing an "Open in Snowlit" banner is realistic |
 | Local PDFs (file URL permission) | Upload, drag and drop | 🟡 | ROADMAP #19 |
 | AI-generated outline for papers without one | PDF outline panel | 🟡 | Generation for PDFs without an outline remains |
 | Hover previews for section, figure, table and reference links in the text | Have | ✅ | Figures show the whole figure above the caption |
@@ -20,7 +20,7 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## 2. Summaries
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
 | Keyword glossary (term explanations) | None | ❌ | Generate together with the summary and cache. Can also become tags |
 | 3-line summary / full summary | 3-line / detailed summary | ✅ | |
@@ -28,7 +28,7 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## 3. Explain and translate
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
 | Explain a selected sentence + follow-up questions | Explanation card; questions go to chat | ✅ | |
 | Automatic detection of figures, tables and equations (box on hover) + explanation | Capture by dragging with ⬚ 영역 (region capture) | 🟡 | Start auto-detection from PDF image objects and caption positions |
@@ -40,7 +40,7 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## 4. Chat
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
 | Chat about a selection / about the whole paper | 질문 (Q&A) tab (attach quotes, [p.N]) | ✅ | |
 | Suggested questions | None | ❌ | Cheap if generated together with the summary |
@@ -49,7 +49,7 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## 5. Highlights, notes, stats
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
 | AI auto-highlights | Have (sentences not found in the text are dropped) | ✅ | |
 | Color highlights | 4 colors | ✅ | |
@@ -59,7 +59,7 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## 6. Citations and references (closest to BibTeX)
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
 | Smart citations: click `[12]` in the text → card (title, authors, abstract) | Citation card: verified bibliography, BibTeX 복사 (Copy BibTeX), 라이브러리에 추가 (add to library) | ✅ | No abstract or citation count yet |
 | BibTeX on citation cards, "Keep It" → bulk .bib export | Citation card copies BibTeX and adds the cited paper to the library; the library export makes the .bib | 🟡 | Bulk "keep" list not yet; add to library + folder export works |
@@ -68,14 +68,14 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## 7. Discovery and recommendations
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
 | Folder-based paper recommendations (Scholar Deep Search) | None | ❌ | Semantic Scholar recommendations API |
 | Conference collection pages, public review pages | None | 🚫 | Features that need a hosted service |
 
 ## 8. Library
 
-| Moonlight | Folio now | Status | Notes |
+| Moonlight | Snowlit now | Status | Notes |
 |---|---|---|---|
 | Bookmarks, automatic metadata | Import + verified bibliography | ✅ | |
 | Subfolders, sorting | Subfolders, drag to organize | ✅ | |
@@ -93,9 +93,9 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 |---|---|---|
 | Share links with highlights, team plans | 🚫 | Out of scope for a local app |
 | iOS and Android apps | 🚫 | Mobile is covered by a home server + browser |
-| UI in 8 languages | 🟡 | Folio has a Korean UI. Answer and translation languages are configurable |
+| UI in 8 languages | 🟡 | Snowlit has a Korean UI. Answer and translation languages are configurable |
 
-## 10. Folio's own strengths (keep these)
+## 10. Snowlit's own strengths (keep these)
 
 - Bibliographic data: consistently formatted BibTeX generated from verified sources (no LLM), status badges, preprint → published version swap, choice of conference/journal version, pinned citation keys and rename history
 - Uses my own AI as is: ChatGPT plan, Claude CLI, API keys, local models. Assigned differently per feature
@@ -103,13 +103,13 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 
 ## Proposed: next steps
 
-1. ~~**Smart citations + citation card → add to library**~~ (#21, done). The same feature as in Moonlight, and the one that shows Folio's BibTeX strength best.
+1. ~~**Smart citations + citation card → add to library**~~ (#21, done). The same feature as in Moonlight, and the one that shows Snowlit's BibTeX strength best.
 2. **Library management bundle**: tag UI (#18), trash, table view and sorting, recently opened papers, .bib/Zotero import (#14).
 3. **Reading-aid bundle**: ~~link previews~~ (#22, done), ~~outline~~ (PDF outline, done), keyword glossary + suggested questions (generated in one pass with the summary), Cmd/Ctrl+drag (#15).
 4. ~~Copy equation as LaTeX~~ (#16, fx button done), automatic figure and table detection.
 5. **Citation styles** (CSL: APA etc.) and layout-preserving translation.
 
-Where Folio can go further than Moonlight on BibTeX:
+Where Snowlit can go further than Moonlight on BibTeX:
 - Scan a `.tex` and find keys used in `\cite{}` that are missing from the library or have changed
 - Export each folder's `.bib` automatically to a chosen file path (an Overleaf Git repository, etc.)
 - Detect duplicate papers (same DOI/arXiv, preprint and published version)

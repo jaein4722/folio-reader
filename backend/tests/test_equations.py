@@ -1,8 +1,8 @@
 """Display-equation regions found from the PDF's fonts (equations.detect) and their cache."""
 import pymupdf
 
-from folio import equations as E, service
-from folio.storage import Library
+from snowlit import equations as E, service
+from snowlit.storage import Library
 
 PROSE = "Body text of the paper continues here with ordinary words in it."
 

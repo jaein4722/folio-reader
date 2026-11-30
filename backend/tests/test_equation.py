@@ -3,7 +3,7 @@ import base64
 import pymupdf
 import pytest
 
-from folio.ai.features import clean_latex
+from snowlit.ai.features import clean_latex
 
 
 def png() -> bytes:
@@ -19,11 +19,11 @@ def test_clean_latex(raw, out):
 
 
 def test_equation_endpoint_caches_and_saves(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
-    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
     from fastapi.testclient import TestClient
-    from folio import config, server
-    from folio.ai import providers as P
+    from snowlit import config, server
+    from snowlit.ai import providers as P
     calls = []
 
     class Fake(P.Provider):

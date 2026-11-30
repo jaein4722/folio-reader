@@ -44,12 +44,12 @@ jobs:
           python -m build backend --outdir dist
 
       - name: Package the Chrome extension
-        run: cd extension && zip -r "../dist/folio-extension-$VERSION.zip" . -x '.*'
+        run: cd extension && zip -r "../dist/snowlit-extension-$VERSION.zip" . -x '.*'
 
       - name: Release notes from CHANGELOG.md
         run: |
           {
-            printf '%s\n\n' 'Folio is a local AI paper reader for researchers who write in LaTeX: exact BibTeX from dblp, Crossref and arXiv, and reading help from your own AI.'
+            printf '%s\n\n' 'Snowlit is a local AI paper reader for researchers who write in LaTeX: exact BibTeX from dblp, Crossref and arXiv, and reading help from your own AI.'
             awk -v v="$VERSION" '
               $0 ~ "^## " v "( |$)" { on = 1; next }
               on && /^## / { exit }
@@ -61,7 +61,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
-          name: folio-${{ env.VERSION }}
+          name: snowlit-${{ env.VERSION }}
           path: dist/
 
       - name: Publish the release
@@ -70,4 +70,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pre=""; case "$VERSION" in 0.*) pre="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Folio $VERSION" --notes-file "$NOTES_PATH" $pre
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Snowlit $VERSION" --notes-file "$NOTES_PATH" $pre

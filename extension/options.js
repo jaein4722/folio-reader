@@ -4,7 +4,7 @@ $("save").onclick = async () => {
   const server = $("server").value.trim().replace(/\/$/, ""), token = $("token").value.trim();
   await chrome.storage.sync.set({ server, token });
   try {
-    const r = await fetch(server + "/api/health", { headers: token ? { "x-folio-token": token } : {} });
+    const r = await fetch(server + "/api/health", { headers: token ? { "x-snowlit-token": token } : {} });
     $("msg").textContent = r.ok ? chrome.i18n.getMessage("optionsSavedOk") : chrome.i18n.getMessage("optionsSavedFail", [String(r.status)]);
   } catch (e) { $("msg").textContent = chrome.i18n.getMessage("optionsSavedOffline"); }
 };

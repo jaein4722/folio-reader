@@ -42,7 +42,7 @@ RESOURCE = API_BASE
 SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
 PLAN_SCOPE = "chatgpt.tokens.use.direct"
 REGISTER_CLIENT_ID = "dynamic_agent_client"  # first-registration entrypoint only; never saved
-APP_NAME = "Folio"
+APP_NAME = "Snowlit"
 CALLBACK_PATH = "/auth/callback"
 CALLBACK_PORT = 1455  # documented example port; another free port is used if it is taken
 USAGE_URL = "https://chatgpt.com/settings/usage"
@@ -87,7 +87,7 @@ class ChatGPTAuth:
         self._models: tuple[float, str, list] | None = None
 
     # ------------------------------------------------------------ storage
-    def _path(self) -> Path:  # not cached: FOLIO_CONFIG may change (tests)
+    def _path(self) -> Path:  # not cached: SNOWLIT_CONFIG may change (tests)
         return config.auth_dir() / "chatgpt.json"
 
     def _load(self) -> dict:

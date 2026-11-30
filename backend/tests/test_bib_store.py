@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from folio.bib import bib_store
-from folio.bib.resolver import Resolved
-from folio.storage import Library, atomic_write_json
+from snowlit.bib import bib_store
+from snowlit.bib.resolver import Resolved
+from snowlit.storage import Library, atomic_write_json
 from tests.test_core import DBLP_SAM
 
-FOLIO = Path(__file__).resolve().parents[1] / "folio"
+PKG = Path(__file__).resolve().parents[1] / "snowlit"
 CFG = {"citekey_pattern": "{auth}{year}{title}", "protect_title": True, "jev": {"enabled": False}}
 REC = {"type": "inproceedings", "title": "Segment Anything", "authors": ["Alexander Kirillov", "Eric Mintun"],
        "booktitle": "ICCV", "year": "2023", "pages": "3992--4003", "dblp_key": "conf/iccv/KirillovMRMRGXW23"}
@@ -24,8 +24,8 @@ def resolved(rec=REC):
 
 def test_only_bib_store_writes_bibliographic_files():
     hits = []
-    for path in FOLIO.rglob("*.py"):
-        rel = path.relative_to(FOLIO).as_posix()
+    for path in PKG.rglob("*.py"):
+        rel = path.relative_to(PKG).as_posix()
         text = path.read_text(encoding="utf-8")
         if rel == "bib/bib_store.py":
             continue
@@ -83,7 +83,7 @@ def test_typed_inputs_only():
         bib_store.apply_paste(None, CFG, {}, "@misc{x, title={y}}")  # a bare string
 
 
-def test_files_are_read_only_but_folio_can_still_replace_them(tmp_path):
+def test_files_are_read_only_but_snowlit_can_still_replace_them(tmp_path):
     L = Library(tmp_path)
     p = L.create_paper({"title": "Segment Anything"}, None)
     bib_store.apply_resolved(L, CFG, p, resolved())
@@ -121,8 +121,8 @@ def test_mcp_tools_take_no_bibliographic_content():
 
     import httpx
 
-    from folio import mcp_server as M
-    tools = asyncio.run(M.build(M.Folio(httpx.AsyncClient(base_url="http://localhost"))).list_tools())
+    from snowlit import mcp_server as M
+    tools = asyncio.run(M.build(M.Snowlit(httpx.AsyncClient(base_url="http://localhost"))).list_tools())
     params = {p for t in tools for p in (t.input_schema.get("properties") or {})}
     assert not params & {"raw", "bibtex", "entry", "key", "citation_key", "title", "authors", "year", "venue",
                          "doi", "arxiv_id", "record", "fields"}

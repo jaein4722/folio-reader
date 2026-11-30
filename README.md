@@ -1,29 +1,42 @@
-# Folio — 내 AI로 돌리는 논문 리더 + 정확한 BibTeX 라이브러리
+# Snowlit — 내 AI로 돌리는 논문 리더 + 정확한 BibTeX 라이브러리
 
 Moonlight처럼 읽기 편한 논문 리더예요. AI는 내가 가진 걸 연결해서 써요(ChatGPT 요금제 로그인, Claude Code CLI, Anthropic API, OpenRouter, 로컬 모델). 참고문헌은 **검증된 출처(DBLP·Crossref·arXiv)의 정보로, 항상 같은 형식의 BibTeX**를 만들어요.
 
 ```
-folio/
-  backend/     Python 서버 (FastAPI). 빌드된 웹 UI가 backend/folio/web 에 들어 있음
+snowlit/
+  backend/     Python 서버 (FastAPI). 빌드된 웹 UI가 backend/snowlit/web 에 들어 있음
   frontend/    웹 UI 소스 (React + PDF.js). 고칠 때만 필요
   extension/   Chrome 확장 프로그램
 ```
+
+## 이름에 대해
+
+**Snowlit**은 snow(눈)와 lit(빛을 받아 밝혀진)을 합친 말로, "눈빛에 비친"이라는 뜻이에요. 스스로 빛나는 게 아니라 다른 빛을 받아 환해진 상태를 말해요.
+
+이름은 형설지공(螢雪之功)에서 왔어요. 가난한 차윤(車胤)은 반딧불이를 주머니에 모아 그 빛으로 책을 읽고(《진서》), 손강(孫康)은 겨울밤 눈에 비친 빛으로 책을 읽었다고 전해져요. Snowlit은 그중 손강의 눈빛에서 왔어요.
+
+- **밤새 논문을 읽는 사람을 위한 도구:** 등잔 기름 대신 눈빛을 빌려 읽던 학자처럼, 오늘의 연구자는 AI의 도움을 빌려 어려운 논문을 읽어요.
+- **빌려 온 빛, 내가 고른 빛:** 눈은 스스로 빛나지 않고 달빛을 받아 밝혀요. Snowlit도 자체 AI가 아니라 내가 고른 AI(ChatGPT, Claude 등)의 빛으로 논문을 비춰요.
+- **조용하고 가벼운 겨울밤:** 내 컴퓨터에서, 내 파일로, 조용히 돌아가는 가벼운 프로그램이에요.
+- **정확함:** 눈빛 아래 글자 하나하나를 짚어 읽듯, 서지 정보는 출처에서 받은 그대로 정확하게 다뤄요.
+
+> 눈빛 아래서 읽던 옛 학자처럼, 내가 고른 AI의 빛으로 논문을 읽는다. *Read papers by a light you choose.*
 
 ## 1. 설치와 실행 (macOS 기준)
 
 ```bash
 git clone https://github.com/jaein4722/folio-reader.git
-cd folio-reader/backend
+cd snowlit/backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install .
-folio                      # → http://localhost:8765 을 브라우저로 열기
+snowlit                      # → http://localhost:8765 을 브라우저로 열기
 ```
 
 - Python 3가 필요해요(3.15에서 확인했어요). 화면은 빌드된 상태로 들어 있어서 Node.js는 필요 없어요.
 - 처음 열면 시작 안내가 나와요: **AI 연결하기**로 ChatGPT에 로그인하고, 위 칸에 arXiv 주소나 DOI를 붙여 넣으면 돼요.
 
-- 라이브러리 폴더 기본값은 `~/FolioLibrary`예요. 다른 곳을 쓰려면 `folio --library ~/경로`로 실행하세요.
-- 설정(API 키 포함)은 `~/.config/folio/config.json`에 저장돼요. 이 파일은 **라이브러리 폴더와 따로 있어서 동기화되지 않아요.**
+- 라이브러리 폴더 기본값은 `~/SnowlitLibrary`예요. 다른 곳을 쓰려면 `snowlit --library ~/경로`로 실행하세요.
+- 설정(API 키 포함)은 `~/.config/snowlit/config.json`에 저장돼요. 이 파일은 **라이브러리 폴더와 따로 있어서 동기화되지 않아요.**
 
 ## 2. AI 연결 (오른쪽 아래 **설정** → AI 연결)
 
@@ -39,9 +52,9 @@ folio                      # → http://localhost:8765 을 브라우저로 열�
 
 ### ChatGPT 로그인
 - OpenAI가 공개한 **Sign in with ChatGPT** 방식이에요(로컬에서 돌리는 개인·오픈소스 앱용). 요청은 공개 Responses API(`api.openai.com/v1/responses`)로 가요.
-- 로그인 정보는 `~/.config/folio/auth/chatgpt.json`에 소유자만 읽을 수 있게 저장돼요. 라이브러리 폴더로는 가지 않아요.
+- 로그인 정보는 `~/.config/snowlit/auth/chatgpt.json`에 소유자만 읽을 수 있게 저장돼요. 라이브러리 폴더로는 가지 않아요.
 - 사용량은 ChatGPT 요금제에서 차감돼요. Plus의 5시간 한도는 다른 앱과 함께 써요. [ChatGPT 설정 → 사용량](https://chatgpt.com/settings/usage)에서 확인하고 앱별 한도를 정할 수 있어요.
-- 브라우저와 Folio 서버가 다른 컴퓨터라면(홈서버 등), 허용한 뒤 뜨는 "연결할 수 없음" 페이지의 주소를 통째로 복사해 설정에 붙여 넣으면 로그인이 끝나요.
+- 브라우저와 Snowlit 서버가 다른 컴퓨터라면(홈서버 등), 허용한 뒤 뜨는 "연결할 수 없음" 페이지의 주소를 통째로 복사해 설정에 붙여 넣으면 로그인이 끝나요.
 - OpenAI는 이 사용 방식을 오픈소스 앱과 로컬에서 돌리는 개인 앱에 열어 두었어요. 원격으로 호스팅하는 앱은 별도 신청 대상이에요.
 
 ### 연결 다듬기 (설정 → AI 연결)
@@ -93,41 +106,41 @@ OpenRouter의 결정 모델이에요. 글을 쓰지 않고 확률만 돌려줘�
 
 ## 5. Chrome 확장 프로그램
 
-1. `chrome://extensions` → 오른쪽 위 **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → `folio/extension` 폴더 선택
-2. 확장 아이콘을 눌러 폴더를 고르고 **가져와서 열기**를 눌러요. 단축키는 `Alt+Shift+F`, 링크 우클릭 메뉴는 **Folio로 가져오기**예요.
+1. `chrome://extensions` → 오른쪽 위 **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → `snowlit/extension` 폴더 선택
+2. 확장 아이콘을 눌러 폴더를 고르고 **가져와서 열기**를 눌러요. 단축키는 `Alt+Shift+F`, 링크 우클릭 메뉴는 **Snowlit로 가져오기**예요.
 3. arXiv와 DOI 링크는 서버가 처리해요. PDF 주소로 가져올 때 서버는 공인 주소만 받아요(내부망 주소, 리디렉션으로 내부망을 가리키는 주소는 거부, 100MB 상한). 그 밖의 PDF(IEEE 등 학교 인증이 필요한 곳)는 **브라우저에서 내 로그인 상태로 받아서** 서버로 올려요.
 4. 서버 주소와 토큰은 확장 프로그램의 **서버 설정**에서 바꿔요.
 
 ## 6. AI 에이전트에서 쓰기 (MCP)
 
-Claude Code·Codex 같은 에이전트가 Folio 라이브러리를 직접 쓰게 할 수 있어요. 논문 검색과 가져오기, 본문 읽기, BibTeX 복사, 요약·하이라이트·질문, 참고문헌 확인, 논문 카드(메타데이터 + BibTeX + 3줄 요약 + 상세 요약 + 하이라이트)를 도구로 제공해요.
+Claude Code·Codex 같은 에이전트가 Snowlit 라이브러리를 직접 쓰게 할 수 있어요. 논문 검색과 가져오기, 본문 읽기, BibTeX 복사, 요약·하이라이트·질문, 참고문헌 확인, 논문 카드(메타데이터 + BibTeX + 3줄 요약 + 상세 요약 + 하이라이트)를 도구로 제공해요.
 
 ```bash
 cd backend && pip install -e ".[mcp]"
 ```
 
-Folio 서버를 켠 상태에서 에이전트에 등록해요(예: Claude Code). `folio`의 전체 경로는 `which folio`로 확인하세요.
+Snowlit 서버를 켠 상태에서 에이전트에 등록해요(예: Claude Code). `snowlit`의 전체 경로는 `which snowlit`로 확인하세요.
 
 ```bash
-claude mcp add folio -- /전체/경로/folio mcp
+claude mcp add snowlit -- /전체/경로/snowlit mcp
 ```
 
-- 서버 주소가 기본값(`http://127.0.0.1:8765`)과 다르면 `folio mcp --url http://127.0.0.1:포트`, 토큰을 쓰면 `--token`을 붙여요.
-- MCP는 실행 중인 Folio에 요청만 보내요. 서버가 꺼져 있으면 "먼저 `folio`를 켜세요"라고 답해요.
+- 서버 주소가 기본값(`http://127.0.0.1:8765`)과 다르면 `snowlit mcp --url http://127.0.0.1:포트`, 토큰을 쓰면 `--token`을 붙여요.
+- MCP는 실행 중인 Snowlit에 요청만 보내요. 서버가 꺼져 있으면 "먼저 `snowlit`를 켜세요"라고 답해요.
 - 서지 정보를 고치거나 논문을 지우는 도구는 없어요. AI를 쓰는 도구(요약, 하이라이트, 질문, 카드 만들기)는 요청할 때만 내 AI 연결로 실행돼요.
 
 ## 7. 여러 기기에서 동기화 (선택)
 
 **A. Google Drive / Dropbox / iCloud 폴더 (가장 간단)**
 ```bash
-folio --library "~/Library/CloudStorage/GoogleDrive-내계정/My Drive/Folio"
+snowlit --library "~/Library/CloudStorage/GoogleDrive-내계정/My Drive/Snowlit"
 ```
 라이브러리는 논문마다 폴더 하나(`meta.json` + `paper.pdf` + AI 결과)로 저장돼서, 기기끼리 서로 다른 논문을 고치면 충돌하지 않아요. 다만 **같은 논문을 두 기기에서 동시에 고치면** 나중에 저장한 쪽이 이겨요.
 
 **B. 자체 서버 (홈서버 등)**
 ```bash
-folio --host 0.0.0.0 --token 긴-임의-문자열
-# 또는 Docker:  cd backend && docker build -t folio . && docker run -d -p 8765:8765 -e FOLIO_TOKEN=... -v ~/folio-library:/data -v ~/folio-config:/config folio
+snowlit --host 0.0.0.0 --token 긴-임의-문자열
+# 또는 Docker:  cd backend && docker build -t snowlit . && docker run -d -p 8765:8765 -e SNOWLIT_TOKEN=... -v ~/snowlit-library:/data -v ~/snowlit-config:/config snowlit
 ```
 - 다른 기기에서는 브라우저로 `http://서버주소:8765`를 열고 토큰을 입력해요. 확장 프로그램에도 같은 주소와 토큰을 넣어요.
 - 인터넷에 직접 노출하지 말고 Tailscale 같은 VPN이나 HTTPS 리버스 프록시 뒤에 두세요.
@@ -141,10 +154,10 @@ folio --host 0.0.0.0 --token 긴-임의-문자열
 ```bash
 cd backend && pip install -e ".[dev]" && pytest          # 서지·저장·API 테스트
 cd frontend && npm install && npm run dev                 # UI 개발 서버 (5173, /api는 8765로 프록시)
-npm run build                                             # backend/folio/web 으로 빌드
+npm run build                                             # backend/snowlit/web 으로 빌드
 ```
 
-- 테스트(GitHub Actions)는 PR과 릴리스 때 돌아요(`main`에 push할 때는 돌지 않아요). Ubuntu·macOS에서 Python 3.10/3.15 테스트, 화면 빌드, 버전 일치를 확인하고, 빌드한 화면(`backend/folio/web`)을 커밋하지 않으면 실패해요.
+- 테스트(GitHub Actions)는 PR과 릴리스 때 돌아요(`main`에 push할 때는 돌지 않아요). Ubuntu·macOS에서 Python 3.10/3.15 테스트, 화면 빌드, 버전 일치를 확인하고, 빌드한 화면(`backend/snowlit/web`)을 커밋하지 않으면 실패해요.
 - 태그가 곧 릴리스예요. 세 곳의 버전(`backend/pyproject.toml`, `frontend/package.json`, `extension/manifest.json`)을 올리고 `CHANGELOG.md`에 `## 0.1.0 - 날짜` 절을 쓴 뒤 `v0.1.0` 태그를 올리면, 테스트를 거쳐 패키지(wheel·sdist)와 확장 프로그램 zip이 붙은 GitHub 릴리스가 만들어져요. Release 워크플로를 수동 실행하면 아무것도 게시하지 않는 시험 빌드예요.
 
 ## 알려진 한계 (v0.1)

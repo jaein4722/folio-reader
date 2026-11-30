@@ -1,4 +1,4 @@
-"""User-facing text: one JSON file per language in folio/locales, looked up by key.
+"""User-facing text: one JSON file per language in snowlit/locales, looked up by key.
 
 Keys are "area.name". Write whole sentences with {name} placeholders; never glue translated pieces
 together in code. ko.json is the reference language and the fallback for missing keys. AI prompts

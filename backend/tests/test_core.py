@@ -5,11 +5,11 @@ import httpx
 import pymupdf
 import pytest
 
-from folio.bib.bibtex import make_key, parse_entry, protect_title, set_key
-from folio.bib.resolver import Resolver, find_arxiv_id, find_doi, pretty
-from folio.storage import Library
-from folio.bib import bib_store
-from folio import service
+from snowlit.bib.bibtex import make_key, parse_entry, protect_title, set_key
+from snowlit.bib.resolver import Resolver, find_arxiv_id, find_doi, pretty
+from snowlit.storage import Library
+from snowlit.bib import bib_store
+from snowlit import service
 from tests.dblp_fake import FakeDblp, client as dclient
 
 DBLP_SAM = """@inproceedings{DBLP:conf/iccv/KirillovMRMRGXW23,
@@ -226,7 +226,7 @@ def test_upload_pdf_sniffs_arxiv(tmp_path):
 
 # ---------------- AI features (echo provider) ----------------
 def test_highlight_anchoring():
-    from folio.ai.features import _anchor, _parse_highlights
+    from snowlit.ai.features import _anchor, _parse_highlights
     pg = ["We introduce the Segment Anything project.\nOur model is promptable.", "Limitations. The model can miss fine structures."]
     txt = json.dumps({"highlights": [
         {"text": "We introduce the Segment Anything project.", "category": "contribution", "page": 9},
@@ -237,10 +237,10 @@ def test_highlight_anchoring():
 
 
 def test_server_endpoints(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
-    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
     from fastapi.testclient import TestClient
-    from folio import config, server
+    from snowlit import config, server
     server._state.clear()
     c = config.load()
     c["providers"]["echo"] = {"type": "echo"}
@@ -280,21 +280,21 @@ def test_server_endpoints(tmp_path, monkeypatch):
 
 
 def test_token_mode(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
-    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
-    monkeypatch.setenv("FOLIO_TOKEN", "s3cret")
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SNOWLIT_TOKEN", "s3cret")
     from fastapi.testclient import TestClient
-    from folio import server
+    from snowlit import server
     server._state.clear()
     tc = TestClient(server.app, base_url="http://homeserver.lan")
     assert tc.get("/api/health").status_code == 401
-    assert tc.get("/api/health", headers={"x-folio-token": "s3cret"}).status_code == 200
+    assert tc.get("/api/health", headers={"x-snowlit-token": "s3cret"}).status_code == 200
     assert tc.get("/api/health?token=s3cret").status_code == 200
     server._state.clear()
 
 
 def test_jev_payloads():
-    from folio.ai import jev
+    from snowlit.ai import jev
     seen = []
 
     def handler(req):
@@ -381,7 +381,7 @@ def test_validation_rejects_incomplete_entries(tmp_path):
 
 
 def test_atomic_write_retries_while_the_file_is_held(tmp_path, monkeypatch):
-    from folio import storage
+    from snowlit import storage
     real, calls = storage.os.replace, []
 
     def held(src, dst):
@@ -400,7 +400,7 @@ def test_atomic_write_retries_while_the_file_is_held(tmp_path, monkeypatch):
 
 def test_atomic_write_gives_up_and_cleans_up(tmp_path, monkeypatch):
     import pytest
-    from folio import storage
+    from snowlit import storage
 
     def held(src, dst):
         raise PermissionError("in use")

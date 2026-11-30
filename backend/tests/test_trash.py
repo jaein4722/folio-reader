@@ -3,9 +3,9 @@ import time
 
 import pytest
 
-from folio.bib import bib_store
-from folio.bib.resolver import Resolved
-from folio.storage import Library, atomic_write_json
+from snowlit.bib import bib_store
+from snowlit.bib.resolver import Resolved
+from snowlit.storage import Library, atomic_write_json
 from tests.test_bib_store import CFG, REC
 
 
@@ -48,10 +48,10 @@ def test_restore_never_overwrites(tmp_path):
 
 
 def test_trash_endpoints(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
-    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
     from fastapi.testclient import TestClient
-    from folio import server
+    from snowlit import server
     server._state.clear()
     tc = TestClient(server.app, base_url="http://localhost")
     pid = server.lib().create_paper({"title": "x"}, None)["id"]

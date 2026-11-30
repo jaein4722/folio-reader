@@ -3,8 +3,8 @@ import asyncio
 import httpx
 import pytest
 
-from folio import netfetch, service
-from folio.storage import Library
+from snowlit import netfetch, service
+from snowlit.storage import Library
 from tests.test_core import make_pdf
 
 PDF = make_pdf()

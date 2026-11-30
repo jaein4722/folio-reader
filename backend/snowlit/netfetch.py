@@ -5,7 +5,7 @@ addresses; redirects are followed by hand so each one is checked. The body is st
 a size cap and has to start like a PDF. arXiv abstract/HTML pages are turned into their PDF.
 
 Known gap: the address is resolved for the check and again by the HTTP client, so a DNS answer
-that changes in between (rebinding) is not caught. Folio only answers localhost or a token
+that changes in between (rebinding) is not caught. Snowlit only answers localhost or a token
 holder, which keeps that window small.
 """
 # Adapted from a colleague's private project (used with permission).

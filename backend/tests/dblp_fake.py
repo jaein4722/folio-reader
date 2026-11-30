@@ -21,7 +21,7 @@ def _norm(s):
 
 
 class FakeDblp:
-    """Answers the four query shapes folio.bib.dblp sends, from a dict of records:
+    """Answers the four query shapes snowlit.bib.dblp sends, from a dict of records:
     key -> {title, type: Inproceedings|Article, year, venue, authors, pages, procTitle, doi, ee, ...}."""
 
     def __init__(self, records: dict | None = None, down: bool = False):

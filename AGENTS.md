@@ -1,4 +1,4 @@
-# Folio (folio-reader)
+# Snowlit (snowlit)
 
 Instructions for anyone — people and coding agents — working on this repository.
 
@@ -25,7 +25,7 @@ These decide trade-offs. When a feature conflicts with one, change the feature.
    An inherently heavy feature is opt-in and says so.
 2. **Easy to learn, hard to master.** Someone who knows nothing uses it at once, with no onboarding effort:
    layout and interactions follow the paper-reader conventions users already know (Moonlight in particular),
-   with Folio's own brand. Power users can change almost everything through settings (AI per feature, prompts,
+   with Snowlit's own brand. Power users can change almost everything through settings (AI per feature, prompts,
    BibTeX presets/fields, shortcuts, behaviour). Good zero-config defaults; basic settings up front, advanced
    ones folded away; customizations survive updates and can be reset.
 3. **Easy to contribute to.** It is open source. One obvious place per concern (providers, features/prompts,
@@ -40,7 +40,7 @@ These decide trade-offs. When a feature conflicts with one, change the feature.
    (see Invariants). AI answers carry evidence: page citations, anchoring to the source text.
 7. **Graceful failure.** The extension, AI, network or sync failing must not break the core. Say why, and keep
    "couldn't ask" distinct from "not found".
-8. **Portable data.** Plain files (JSON, PDF, BibTeX) and easy export; leaving Folio never traps data.
+8. **Portable data.** Plain files (JSON, PDF, BibTeX) and easy export; leaving Snowlit never traps data.
 9. **Respect others' work.** Never solve or evade bot checks; never take other services' code, prompts or
    branding.
 10. **Cross-platform.** macOS, Windows and Linux, including the packaged app. Don't rely on one OS's behaviour
@@ -60,18 +60,18 @@ These decide trade-offs. When a feature conflicts with one, change the feature.
 ## Layout
 
 ```
-backend/folio/
+backend/snowlit/
   server.py          FastAPI app: REST + NDJSON streaming endpoints, auth guard, serves the built UI
   service.py         import (arXiv/DOI/PDF URL/upload), BibTeX resolve/apply, citation-key policy, export
   references.py      the open paper's bibliography read from its PDF (no network) + entry title/author guesses
   equations.py       display-equation regions from the PDF's math fonts (no AI): rows, figures/tables skipped
-  mcp_server.py      `folio mcp`: MCP server (stdio) for agents, a thin client of the running server's HTTP API;
+  mcp_server.py      `snowlit mcp`: MCP server (stdio) for agents, a thin client of the running server's HTTP API;
                      no bib-editing/delete/settings tools; card template in templates/paper_card.md
   netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
   bib/bib_store.py   the only writer of bib.json / identity.json (typed inputs, read-only files, migration)
   ai/guard.py        Layer 0: refuse requests to change bibliographic data before any model call
-  config.py          per-machine settings outside the library (currently ~/.config/folio/config.json on every OS)
+  config.py          per-machine settings outside the library (currently ~/.config/snowlit/config.json on every OS)
   i18n.py            t(key, **values) over locales/<lang>.json (imported as `tr`); locales/ko.json
   pdftext.py         PyMuPDF text extraction + first-page title/arXiv/DOI sniffing
   bib/bibtex.py      lossless BibTeX parse, set_key, protect_title, make_key
@@ -88,7 +88,7 @@ backend/tests/       pytest; network mocked with httpx.MockTransport; fake claud
 frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfView.tsx (pages, links, fx buttons),
                      BibPanel.tsx, Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
                      AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
-extension/           Chrome MV3 extension (optional): import current page/link into Folio
+extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
 docs/                ARCHITECTURE.md, ROADMAP.md, CITATION_ENGINE.md (BibTeX spec), STORAGE_SYNC.md (sync decision),
                      OVERLEAF_COMPANION.md (idea), MOONLIGHT_PARITY.md (feature gap table)
 ```
@@ -98,17 +98,17 @@ docs/                ARCHITECTURE.md, ROADMAP.md, CITATION_ENGINE.md (BibTeX spe
 ```bash
 cd backend && pip install -e ".[dev]"      # once
 cd backend && python -m pytest -q          # must stay green
-cd frontend && npm install && npm run build  # type-checks, then writes backend/folio/web
+cd frontend && npm install && npm run build  # type-checks, then writes backend/snowlit/web
 cd frontend && npm run dev                 # UI on :5173, proxies /api to :8765
-folio --port 8765                          # run (see README for --library, --token, --host)
+snowlit --port 8765                          # run (see README for --library, --token, --host)
 ```
 
-After changing anything in `frontend/src`, run `npm run build` so `backend/folio/web` is up to date
+After changing anything in `frontend/src`, run `npm run build` so `backend/snowlit/web` is up to date
 before committing (the built assets are part of the repo).
 
 Tests (`.github/workflows/ci.yml`) run on pull requests, by hand, and before every release, not on
 pushes to `main`: pytest on Ubuntu (Python 3.10 and 3.15) and macOS (3.15), Windows as a non-blocking job
-until it is supported; `npm ci && npm run build` must leave `backend/folio/web` unchanged (the build is
+until it is supported; `npm ci && npm run build` must leave `backend/snowlit/web` unchanged (the build is
 deterministic with the lockfile); the versions in `backend/pyproject.toml`, `frontend/package.json` and
 `extension/manifest.json` must agree.
 A tag is a release: bump those three versions, add a `## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`,
@@ -145,7 +145,7 @@ artifact, nothing published). Tag and push only when the owner asks.
   fields and `meta.json` alone is never trusted for them; `tests/test_bib_store.py` scans for other writers.
 - **Per-machine settings and secrets stay out of the library folder** (they would sync and mix between
   machines) and are masked in `GET /api/settings`. Their home is the per-machine config location and, for
-  secrets, the OS secret store where one exists (principle 10). Today everything is under `~/.config/folio`
+  secrets, the OS secret store where one exists (principle 10). Today everything is under `~/.config/snowlit`
   on every OS; moving to OS conventions is on the ROADMAP and must keep reading the old location.
 - Without a token the server answers only for localhost Host headers; with `--host` other than
   localhost a token is mandatory.
@@ -153,12 +153,12 @@ artifact, nothing published). Tag and push only when the owner asks.
 - **ChatGPT plan usage only through the documented flow.** Sign in with ChatGPT (dynamic client
   registration, `auth.openai.com/api/accounts/*`) and the public `api.openai.com/v1/responses`. Never reuse
   the Codex CLI's OAuth client ID, never call `chatgpt.com/backend-api`, and don't shell out to `codex`.
-  Tokens are kept apart from `config.json` and never in the library (today `~/.config/folio/auth/`, 0600).
+  Tokens are kept apart from `config.json` and never in the library (today `~/.config/snowlit/auth/`, 0600).
 
 ## Conventions
 
 - BibTeX output rules live in `docs/CITATION_ENGINE.md` (owner's spec + status notes at the top). Follow an
-  existing standard where there is one (arXiv export form, BibTeX accent commands); otherwise define a Folio
+  existing standard where there is one (arXiv export form, BibTeX accent commands); otherwise define a Snowlit
   rule and write it down there. Golden-output tests in `tests/test_bib_sources.py` pin every preset.
 - Code adapted from a colleague's private project carries exactly the comment
   `# Adapted from a colleague's private project (used with permission).` — logic only, never copied code,
@@ -171,11 +171,11 @@ artifact, nothing published). Tag and push only when the owner asks.
 - Providers: implement `stream()`; `complete()` is derived. CLI providers implement `build()` so the
   settings screen can preview the exact command.
 - Keep prompts in `ai/features.py` (`job_*` functions) until they move to editable files (see ROADMAP).
-  Write Folio's own prompts. Prompts are not UI text and do not go into locale files.
+  Write Snowlit's own prompts. Prompts are not UI text and do not go into locale files.
 - User-facing text (principle 3), one place per part, Korean (`ko`) is the reference and the fallback:
   - frontend: `frontend/src/locales/<lang>.json`, read with `t(key, vars)` / `tn(key, nodes)` from
     `frontend/src/i18n.ts`; an unknown key fails the build.
-  - backend (errors, status lines, the ChatGPT sign-in page): `backend/folio/locales/<lang>.json`, read with
+  - backend (errors, status lines, the ChatGPT sign-in page): `backend/snowlit/locales/<lang>.json`, read with
     `from .i18n import t as tr` (`t` is a common local name, so the alias avoids shadowing).
   - extension: Chrome's own `extension/_locales/<lang>/messages.json` (`__MSG_x__`, `chrome.i18n.getMessage`,
     `data-i18n` in HTML); manifest strings can only be localised this way.

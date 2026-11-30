@@ -1,5 +1,5 @@
 [project]
-name = "folio-reader"
+name = "snowlit"
 version = "0.1.0"
 description = "Local AI paper reader with verbatim, verified BibTeX"
 requires-python = ">=3.10"
@@ -19,17 +19,17 @@ mcp = ["mcp>=2,<3"]
 dev = ["pytest>=8", "mcp>=2,<3"]
 
 [project.scripts]
-folio = "folio.server:main"
+snowlit = "snowlit.server:main"
 
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["folio*"]
+include = ["snowlit*"]
 
 [tool.setuptools.package-data]
-folio = ["web/**/*", "locales/*.json", "templates/*.md"]
+snowlit = ["web/**/*", "locales/*.json", "templates/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

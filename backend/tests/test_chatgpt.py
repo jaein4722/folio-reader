@@ -17,9 +17,9 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from folio import config
-from folio.ai import chatgpt as G
-from folio.ai.providers import Msg, ProviderError, make_provider
+from snowlit import config
+from snowlit.ai import chatgpt as G
+from snowlit.ai.providers import Msg, ProviderError, make_provider
 
 ISSUED = "oaiapp_test123"
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -106,7 +106,7 @@ class FakeOpenAI:
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg" / "config.json"))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg" / "config.json"))
     monkeypatch.setattr(G, "_AUTH", G.ChatGPTAuth())
     monkeypatch.setattr(G, "CALLBACK_PORT", 0)  # any free port; never collide with a real login
     f = FakeOpenAI()
@@ -138,7 +138,7 @@ def test_sign_in_registration_and_returning(fake):
     async def go():
         first = await sign_in(fake)
         q = first["query"]
-        assert q["client_id"] == "dynamic_agent_client" and q["agent_name_hint"] == "Folio"
+        assert q["client_id"] == "dynamic_agent_client" and q["agent_name_hint"] == "Snowlit"
         assert q["ext_agent_host_id"].startswith("urn:uuid:")
         assert q["redirect_uri"].startswith("http://127.0.0.1:") and q["redirect_uri"].endswith("/auth/callback")
         assert q["scope"] == "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
@@ -332,7 +332,7 @@ def test_not_signed_in_and_migration(fake, tmp_path):
 
 def test_auth_endpoints(fake):
     from fastapi.testclient import TestClient
-    from folio import server
+    from snowlit import server
     server._state.clear()
     tc = TestClient(server.app, base_url="http://localhost")
     assert tc.get("/api/auth/chatgpt").json()["logged_in"] is False
@@ -348,7 +348,7 @@ def test_auth_endpoints(fake):
 
 def test_light_model_reads_the_catalog_descriptions(monkeypatch):
     import asyncio
-    from folio.ai import chatgpt as C
+    from snowlit.ai import chatgpt as C
 
     catalog = [
         {"slug": "big-1", "display_name": "Big", "description": "Fast, go-to model for coding and everyday work."},
@@ -371,11 +371,11 @@ def test_light_model_reads_the_catalog_descriptions(monkeypatch):
 
 def test_saved_settings_from_before_codex_light_still_run_equations(tmp_path, monkeypatch):
     import json
-    from folio import config
+    from snowlit import config
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt", "model": "", "effort": "medium"}},
                                 "features": {"summary": "codex"}}))
-    monkeypatch.setenv("FOLIO_CONFIG", str(path))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(path))
     cfg = config.load()
     assert cfg["features"]["equation"] == "codex-light"
     assert cfg["providers"]["codex-light"] == {"type": "chatgpt", "model": "@light", "effort": "low"}

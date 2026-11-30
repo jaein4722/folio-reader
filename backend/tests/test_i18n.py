@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from folio import i18n
+from snowlit import i18n
 
-BACKEND = Path(__file__).resolve().parents[1] / "folio"
+BACKEND = Path(__file__).resolve().parents[1] / "snowlit"
 ROOT = BACKEND.parents[1]
 HANGUL = re.compile(r"[가-힣]")
 
@@ -30,7 +30,7 @@ def test_backend_has_no_hard_coded_korean():
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if HANGUL.search(line) and not (rel in ALLOWED and ALLOWED[rel].search(line)):
                 found.append(f"{rel}:{n}: {line.strip()}")
-    assert not found, "move these to folio/locales/ko.json:\n" + "\n".join(found)
+    assert not found, "move these to snowlit/locales/ko.json:\n" + "\n".join(found)
 
 
 def test_backend_keys_exist_and_are_used():

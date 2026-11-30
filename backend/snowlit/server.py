@@ -1,4 +1,4 @@
-"""Folio HTTP API + static reader UI."""
+"""Snowlit HTTP API + static reader UI."""
 from __future__ import annotations
 
 import base64
@@ -23,9 +23,9 @@ from .bib.bibtex import parse_entry
 from .storage import Library
 from .i18n import t as tr
 
-WEB_DIR = Path(os.environ.get("FOLIO_WEB", Path(__file__).resolve().parent / "web"))
+WEB_DIR = Path(config.env("WEB") or Path(__file__).resolve().parent / "web")
 
-app = FastAPI(title="Folio", version="0.1.0")
+app = FastAPI(title="Snowlit", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[0-9a-f\-]+|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
@@ -69,7 +69,8 @@ async def guard(request: Request, call_next):
     if path.startswith("/api") and request.method != "OPTIONS":
         token = cfg()["server"].get("token") or ""
         if token:
-            got = request.headers.get("x-folio-token") or request.query_params.get("token") or ""
+            got = (request.headers.get("x-snowlit-token") or request.headers.get("x-folio-token")  # pre-rename extension
+                   or request.query_params.get("token") or "")
             if not hmac.compare_digest(got, token):
                 return JSONResponse({"detail": tr("server.tokenRequired")}, status_code=401)
         else:
@@ -340,7 +341,7 @@ async def bib_accept(pid: str, body: DblpIn):
 @app.get("/api/export.bib")
 def export(folder: str | None = None, include_sub: bool = True):
     txt = service.export_bib(lib(), folder, include_sub)
-    name = "folio.bib"
+    name = "snowlit.bib"
     if folder:
         f = next((x for x in lib().folders() if x["id"] == folder), None)
         if f:
@@ -528,7 +529,7 @@ async def provider_status(request: Request):
     return out
 
 
-# ---------------- ChatGPT sign-in (server-wide, tokens in ~/.config/folio/auth) ----------------
+# ---------------- ChatGPT sign-in (server-wide, tokens in ~/.config/snowlit/auth) ----------------
 class RedirectIn(BaseModel):
     redirect_url: str
 
@@ -696,18 +697,18 @@ if (WEB_DIR / "index.html").exists():
 else:
     @app.get("/")
     def no_ui():
-        return Response("Folio API is running. Build the web UI (see README).", media_type="text/plain")
+        return Response("Snowlit API is running. Build the web UI (see README).", media_type="text/plain")
 
 
 def main():
     import argparse
     import sys
-    if sys.argv[1:2] == ["mcp"]:  # `folio mcp`: MCP server for AI agents (stdio), talks to a running Folio
+    if sys.argv[1:2] == ["mcp"]:  # `snowlit mcp`: MCP server for AI agents (stdio), talks to a running Snowlit
         from .mcp_server import main as mcp_main
         return mcp_main(sys.argv[2:])
 
     import uvicorn
-    ap = argparse.ArgumentParser(prog="folio", description="Folio paper reader (`folio mcp` for the MCP server)")
+    ap = argparse.ArgumentParser(prog="snowlit", description="Snowlit paper reader (`snowlit mcp` for the MCP server)")
     ap.add_argument("--host")
     ap.add_argument("--port", type=int)
     ap.add_argument("--library", help="library folder (e.g. inside Google Drive)")
@@ -722,7 +723,7 @@ def main():
     if host not in ("127.0.0.1", "localhost") and not c["server"].get("token"):
         raise SystemExit(tr("server.hostNeedsToken"))
     port = a.port or c["server"]["port"]
-    print(f"Folio: http://{'localhost' if host in ('127.0.0.1','0.0.0.0') else host}:{port}  library={Path(c['library_dir']).expanduser()}")
+    print(f"Snowlit: http://{'localhost' if host in ('127.0.0.1','0.0.0.0') else host}:{port}  library={Path(c['library_dir']).expanduser()}")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 

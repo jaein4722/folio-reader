@@ -1,12 +1,12 @@
-# Self-hosted Folio (e.g. a home server / Raspberry Pi 5). Build from the backend/ folder:
-#   docker build -t folio .
-#   docker run -d -p 8765:8765 -e FOLIO_TOKEN=change-me \
-#     -v ~/folio-library:/data -v ~/folio-config:/config folio
+# Self-hosted Snowlit (e.g. a home server / Raspberry Pi 5). Build from the backend/ folder:
+#   docker build -t snowlit .
+#   docker run -d -p 8765:8765 -e SNOWLIT_TOKEN=change-me \
+#     -v ~/snowlit-library:/data -v ~/snowlit-config:/config snowlit
 FROM python:3.12-slim
 WORKDIR /app
 COPY pyproject.toml ./
-COPY folio ./folio
+COPY snowlit ./snowlit
 RUN pip install --no-cache-dir .
-ENV FOLIO_LIBRARY=/data FOLIO_CONFIG=/config/config.json
+ENV SNOWLIT_LIBRARY=/data SNOWLIT_CONFIG=/config/config.json
 EXPOSE 8765
-CMD ["folio", "--host", "0.0.0.0", "--port", "8765"]
+CMD ["snowlit", "--host", "0.0.0.0", "--port", "8765"]

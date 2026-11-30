@@ -3,13 +3,13 @@
 ```
  Chrome extension ──┐                        ┌── dblp SPARQL / Crossref / arXiv  (bibliography, no AI)
                     ▼                        │
- Browser UI (React + PDF.js) ──HTTP/NDJSON──▶ FastAPI (backend/folio) ──┼── AI providers: ChatGPT plan (OAuth →
+ Browser UI (React + PDF.js) ──HTTP/NDJSON──▶ FastAPI (backend/snowlit) ──┼── AI providers: ChatGPT plan (OAuth →
                                              │                         │   api.openai.com Responses), claude CLI,
                                              │                         │   Anthropic, OpenAI-compatible, custom CLI
                                              ▼                         └── OpenRouter Decisions API (Jev, optional)
                                    Library folder (JSON + PDF)
-                                   ~/.config/folio/config.json (per machine, secrets)
-                                   ~/.config/folio/auth/chatgpt.json (ChatGPT sign-in, 0600)
+                                   ~/.config/snowlit/config.json (per machine, secrets)
+                                   ~/.config/snowlit/auth/chatgpt.json (ChatGPT sign-in, 0600)
 ```
 
 ## Library on disk
@@ -101,7 +101,7 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
 - `chatgpt.py`: ChatGPT plan usage via Sign in with ChatGPT, as documented for open-source / locally run apps
   (developers.openai.com/siwc/token-sharing-open-source). No CLI binary.
   - Sign-in: authorize at `auth.openai.com/api/accounts/authorize` with `client_id=dynamic_agent_client`,
-    `agent_name_hint=Folio` and a persistent `ext_agent_host_id` (`urn:uuid:…`) on first registration; the
+    `agent_name_hint=Snowlit` and a persistent `ext_agent_host_id` (`urn:uuid:…`) on first registration; the
     callback returns the issued `client_id` (`oaiapp_…`), reused for later sign-ins (`id_token_hint`,
     `login_hint`). PKCE S256 + `state` + `nonce`; scopes `openid profile email offline_access resource.invoke
     chatgpt.tokens.use.direct`; `resource=https://api.openai.com/v1`.
@@ -152,7 +152,7 @@ POST    /api/providers/preview                exact command line for a (possibly
 GET     /api/papers/{pid}/references          the paper's bibliography (from its PDF, cached)
 POST    /api/papers/{pid}/references/{i}/lookup | add   resolve one entry / add it to the library
 GET     /api/papers/{pid}/equations           display-equation regions per page (from the PDF's fonts, cached)
-GET     /api/papers/{pid}/text?pages=2-5&max_chars=  extracted text by page, capped (agents, `folio mcp`)
+GET     /api/papers/{pid}/text?pages=2-5&max_chars=  extracted text by page, capped (agents, `snowlit mcp`)
 POST    /api/papers/{pid}/ai/equation {image, page, rect}  region -> LaTeX (cached per region)
 POST    /api/providers/status {providers}     readiness per provider (CLI on PATH, key present, ChatGPT signed in)
 GET     /api/auth/chatgpt                     sign-in status (+ pending sign-in)
@@ -162,20 +162,20 @@ POST    /api/auth/chatgpt/cancel | logout | ack          GET /api/auth/chatgpt/m
 POST    /api/providers/test                   tiny prompt; returns time to first token and total
 ```
 
-Auth: if `server.token` is set, every `/api/*` call needs `x-folio-token` (or `?token=` for PDF URLs).
+Auth: if `server.token` is set, every `/api/*` call needs `x-snowlit-token` (or `?token=` for PDF URLs).
 Without a token only localhost Host headers are served (blocks LAN access and DNS rebinding).
 CORS allows localhost origins and browser-extension origins.
 
 ## MCP server (`mcp_server.py`)
 
-`folio mcp` is an MCP server on stdio for AI agents. It is a thin client of the running Folio server over
+`snowlit mcp` is an MCP server on stdio for AI agents. It is a thin client of the running Snowlit server over
 HTTP (that process owns the library, the per-paper locks and the AI sign-ins) and refuses with a clear
 message when the server is down. Tools: search_papers, list_folders, get_paper, import_paper, read_text,
 get_bibtex, export_bibtex, resolve_bibliography, list_references, lookup_reference, add_reference,
 get_ai_results, summarize, generate_highlights, ask_paper (takes and returns chat_id), paper_card
 (`templates/paper_card.md`; cached parts only unless generate=true). No tool edits bibliographic data,
 deletes, or touches settings and sign-in; `tests/test_mcp.py` pins the tool list. The SDK is the optional
-extra `folio-reader[mcp]`.
+extra `snowlit[mcp]`.
 
 ## Frontend
 

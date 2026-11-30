@@ -183,7 +183,7 @@ class ClaudeCLI(CLIProvider):
         return cmd
 
     async def stream(self, system, messages, images=None, max_tokens=4000):
-        with tempfile.TemporaryDirectory(prefix="folio-claude-") as td:
+        with tempfile.TemporaryDirectory(prefix="snowlit-claude-") as td:
             td = Path(td)
             paths = self._write_images(td, images)
             prompt = _flatten(system, messages)
@@ -238,7 +238,7 @@ class CustomCLI(CLIProvider):
     async def stream(self, system, messages, images=None, max_tokens=4000):
         if images:
             yield {"t": "status", "text": tr("ai.noImages")}
-        with tempfile.TemporaryDirectory(prefix="folio-cli-") as td:
+        with tempfile.TemporaryDirectory(prefix="snowlit-cli-") as td:
             got = False
             async for line in self._lines(self.build(Path(td), []), Path(td), _flatten(system, messages)):
                 got = got or bool(line.strip())
@@ -318,8 +318,8 @@ class OpenAICompat(Provider):
         if key:
             headers["authorization"] = f"Bearer {key}"
         if "openrouter.ai" in base:
-            headers["HTTP-Referer"] = "http://localhost/folio"
-            headers["X-Title"] = "Folio"
+            headers["HTTP-Referer"] = "http://localhost/snowlit"
+            headers["X-Title"] = "Snowlit"
             if not key:
                 raise ProviderError(tr("ai.openrouterNoKey"))
         msgs: list[dict] = [{"role": "system", "content": system}]

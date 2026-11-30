@@ -10,7 +10,7 @@ presets change only which verified fields appear, never their values.
   custom    the core plus the groups the user ticked (`fields`)
   always    publisher for books/chapters (required by classic styles); a series whenever its volume is shown
 
-Where a standard exists Folio follows it: arXiv's own export fields for preprints
+Where a standard exists Snowlit follows it: arXiv's own export fields for preprints
 (eprint/archivePrefix/primaryClass) and Classic BibTeX accent commands for
 non-ASCII letters. Classic styles (plain, unsrt, plainnat, abbrvnat, IEEEtran)
 ignore eprint, so an arXiv @misc also gets howpublished = {arXiv preprint
@@ -193,7 +193,7 @@ def record_fields(rec: dict, preset: str = "standard", custom: list[str] | None 
     return etype, out, sorted(set(warn))
 
 
-def render_full(rec: dict, key: str = "folio", preset: str = "standard", custom: list[str] | None = None,
+def render_full(rec: dict, key: str = "snowlit", preset: str = "standard", custom: list[str] | None = None,
                 unicode: str = "latex", protect: bool = False) -> tuple[str, list[str]]:
     """(BibTeX text, characters left as Unicode because Classic BibTeX has no form for them)."""
     etype, f, warn = record_fields(rec, preset, custom, unicode, protect)
@@ -207,6 +207,6 @@ def render_full(rec: dict, key: str = "folio", preset: str = "standard", custom:
     return "\n".join(lines), warn
 
 
-def render(rec: dict, key: str = "folio", preset: str = "standard", custom: list[str] | None = None,
+def render(rec: dict, key: str = "snowlit", preset: str = "standard", custom: list[str] | None = None,
            unicode: str = "latex", protect: bool = False) -> str:
     return render_full(rec, key, preset, custom, unicode, protect)[0]

@@ -4,8 +4,8 @@ Status: idea. Not implemented; verify the items under "To check" below first.
 
 ## Goal
 
-Read and check **my own manuscript** being written in Overleaf with Folio's features (explain, translate, Q&A, summary, citation check) without leaving the editor.
-Overleaf's editor and PDF preview stay as they are; Folio only sits on top of them.
+Read and check **my own manuscript** being written in Overleaf with Snowlit's features (explain, translate, Q&A, summary, citation check) without leaving the editor.
+Overleaf's editor and PDF preview stay as they are; Snowlit only sits on top of them.
 
 - Do not interfere with the editor (editing the source, autocomplete, etc. are out of scope).
 - Keep the features of Overleaf's preview (SyncTeX, auto-refresh, zoom) as they are.
@@ -15,10 +15,10 @@ Overleaf's editor and PDF preview stay as they are; Folio only sits on top of th
 
 | Mode | For | What it does |
 |---|---|---|
-| **Import the compiled PDF** (default) | All users (including free plans) | The extension fetches the PDF that Overleaf compiled, using the existing login, and sends it to Folio. No local TeX needed |
+| **Import the compiled PDF** (default) | All users (including free plans) | The extension fetches the PDF that Overleaf compiled, using the existing login, and sends it to Snowlit. No local TeX needed |
 | **Git integration** (optional) | Users of Overleaf Git | Fetches the project source, compiles it with local TeX, and reads the `.tex`/`.bib` directly for per-key checks. Without TeX it falls back to PDF import |
 
-The Git token is stored only in the config folder (`~/.config/folio/auth/`), like the ChatGPT sign-in.
+The Git token is stored only in the config folder (`~/.config/snowlit/auth/`), like the ChatGPT sign-in.
 
 ## Layout (Overleaf editor screen)
 
@@ -28,14 +28,14 @@ The Git token is stored only in the config folder (`~/.config/folio/auth/`), lik
 - **Right panel:** shows the summary, chat and citation check results. It opens over the preview, and closing it leaves the original screen as it was.
 - **Two entry points:** the toolbar (injected into the page) and the extension icon. Both open the same features.
 - **When things break:** if the toolbar position cannot be found, fall back to a small button in a corner of the screen, and if that fails too, to the extension icon. Buttons and panels are drawn in Shadow DOM so they don't mix with Overleaf's styles, and are reattached when Overleaf re-renders the screen.
-- **Not doing:** no highlights painted directly on Overleaf's viewer (they break on every re-render). Highlights live in the panel list, and clicking one jumps to its page. Overleaf's PDF viewer is not replaced with Folio's viewer either (SyncTeX would be lost).
+- **Not doing:** no highlights painted directly on Overleaf's viewer (they break on every re-render). Highlights live in the panel list, and clicking one jumps to its page. Overleaf's PDF viewer is not replaced with Snowlit's viewer either (SyncTeX would be lost).
 
 ## Automatic PDF hand-off
 
-- **Per-project connection:** the first time the toolbar is used, it asks "Connect this project to Folio?". Only connected projects are sent automatically (protects unpublished manuscripts). It can be turned off from the toolbar.
-- **When:** when a compile finishes and the preview PDF changes, the extension notices and sends the new PDF to Folio.
+- **Per-project connection:** the first time the toolbar is used, it asks "Connect this project to Snowlit?". Only connected projects are sent automatically (protects unpublished manuscripts). It can be turned off from the toolbar.
+- **When:** when a compile finishes and the preview PDF changes, the extension notices and sends the new PDF to Snowlit.
 - **Fewer duplicates:** same content (same hash) creates no new version. On back-to-back compiles, wait briefly and send only the last one.
-- **AI does not run automatically:** the PDF goes only as far as Folio on my computer. AI is called only when the user presses summary, Q&A, etc.
+- **AI does not run automatically:** the PDF goes only as far as Snowlit on my computer. AI is called only when the user presses summary, Q&A, etc.
 
 ## Versions
 
@@ -49,14 +49,14 @@ The Git token is stored only in the config folder (`~/.config/folio/auth/`), lik
 ## Citation check
 
 - **PDF-based (default):** look up each entry of the manuscript's reference list with the bibliography engine (dblp, Crossref, arXiv) and report things like "published version exists but cited as arXiv" or "not in library". A PDF alone does not reveal citation keys, so there is no per-key check.
-- **Git-based (optional):** read the `\cite{}` keys and the `.bib` directly and report, per key, keys missing from the library, entries still pointing to a preprint, and entries that differ from Folio's format.
+- **Git-based (optional):** read the `\cite{}` keys and the `.bib` directly and report, per key, keys missing from the library, entries still pointing to a preprint, and entries that differ from Snowlit's format.
 - When a new version arrives this check runs automatically (bibliography engine only, no AI). The number of issues shows as a badge on the toolbar icon (e.g. "published version available 2").
 - (Later) Commit the fixed `.bib` back through Git. It touches the manuscript, so only after the user confirms, and not in the first version.
 - Finding reference entries uses the same foundation as the citation card feature.
 
 ## Technical notes
 
-- Overleaf is an https page, so requests from inside the page straight to Folio at `http://localhost` may be blocked. Requests go through the extension's background.
+- Overleaf is an https page, so requests from inside the page straight to Snowlit at `http://localhost` may be blocked. Requests go through the extension's background.
 - The extension needs site permission for overleaf.com (a "can read and change your data" warning at install). Limit the permission to Overleaf only and explain why in the description.
 - While compiling or after a compile error, the toolbar says something like "Press again after compiling".
 

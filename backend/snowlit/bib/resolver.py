@@ -24,7 +24,7 @@ from .dblp import Dblp, SourceUnavailable, is_corr
 from .render import render
 from ..i18n import t as tr
 
-UA = "Folio/0.1 (personal paper reader)"
+UA = "Snowlit/0.1 (personal paper reader)"
 ATOM = "{http://www.w3.org/2005/Atom}"
 ARXIV_NS = "{http://arxiv.org/schemas/atom}"
 

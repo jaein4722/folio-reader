@@ -3,7 +3,7 @@
 dblp.org's search API and `.bib` record pages now answer programs with an
 anti-bot challenge page; the SPARQL service is dblp's documented interface for
 programmatic queries (blog.dblp.org, 2024-09-09: public service, rate limited,
-"don't overload"). Folio sends one or two small queries per paper.
+"don't overload"). Snowlit sends one or two small queries per paper.
 
 Everything here is deterministic retrieval. Matching thresholds stay in the
 resolver; a response that is not HTTP 200 + SPARQL JSON is "unavailable", which
@@ -141,7 +141,7 @@ class Dblp:
         return [_val(b, "publ").removeprefix(REC) for b in rows if _val(b, "publ").startswith(REC)]
 
     async def record(self, key: str) -> dict:
-        """Structured record for one dblp key: what Folio renders BibTeX from."""
+        """Structured record for one dblp key: what Snowlit renders BibTeX from."""
         iri = f"<{REC}{check_key(key)}>"
         fields_q = self.query(
             f"SELECT ?title ?type ?year ?pages ?venue ?journal ?volume ?issue ?doi ?ee ?procTitle ?procPub ?pub ?informal "

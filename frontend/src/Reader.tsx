@@ -51,16 +51,16 @@ function AIBlock({ title, data, loading, live, onRun, onPage, cta }: {
 export default function Reader({ id, onSettings }: { id: string; onSettings: () => void }) {
   const [paper, setPaper] = useState<Paper | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("folio.tab") as Tab) || "summary");
+  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("snowlit.tab") as Tab) || "summary");
   // last page and zoom are remembered per paper (falling back to the last zoom used anywhere)
-  const posKey = `folio.pos.${id}`;
+  const posKey = `snowlit.pos.${id}`;
   const saved = (() => { try { return JSON.parse(localStorage.getItem(posKey) || "null"); } catch { return null; } })();
-  const [zoom, setZoom] = useState(() => +(saved?.zoom || localStorage.getItem("folio.zoom") || 1));
+  const [zoom, setZoom] = useState(() => +(saved?.zoom || localStorage.getItem("snowlit.zoom") || 1));
   const [showOutline, setShowOutline] = useState(false);
   const restored = useRef(false);
   const [page, setPage] = useState(1);
   const [numPages, setNumPages] = useState(0);
-  const [panelW, setPanelW] = useState(() => +(localStorage.getItem("folio.panelW") || 420));
+  const [panelW, setPanelW] = useState(() => +(localStorage.getItem("snowlit.panelW") || 420));
   const [sel, setSel] = useState<Selection | null>(null);
   const [cap, setCap] = useState<Capture | null>(null);
   const [eqCap, setEqCap] = useState<Capture | null>(null);
@@ -108,8 +108,8 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     api.chats(id).then((cs) => { setChats(cs); setChatId(cs[0]?.id || null); });
     return () => { alive = false; };
   }, [id]);
-  useEffect(() => { localStorage.setItem("folio.tab", tab); }, [tab]);
-  useEffect(() => { try { localStorage.setItem("folio.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
+  useEffect(() => { localStorage.setItem("snowlit.tab", tab); }, [tab]);
+  useEffect(() => { try { localStorage.setItem("snowlit.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
   useEffect(() => {
     if (!numPages || !restored.current) return;
     try { localStorage.setItem(posKey, JSON.stringify({ page, zoom })); } catch { /* ignore */ }
@@ -266,7 +266,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
         <div className="resizer" onMouseDown={(e) => {
           const x0 = e.clientX, w0 = panelW;
           const mv = (ev: MouseEvent) => setPanelW(Math.min(800, Math.max(300, w0 - (ev.clientX - x0))));
-          const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); localStorage.setItem("folio.panelW", String(panelW)); };
+          const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); localStorage.setItem("snowlit.panelW", String(panelW)); };
           addEventListener("mousemove", mv); addEventListener("mouseup", up);
         }} />
 

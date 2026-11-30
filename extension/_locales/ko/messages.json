@@ -1,26 +1,26 @@
 {
   "extName": {
-    "message": "Folio — 논문 가져오기",
+    "message": "Snowlit — 논문 가져오기",
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "보고 있는 논문(arXiv, DOI, PDF)을 내 Folio 라이브러리로 가져와 엽니다.",
+    "message": "보고 있는 논문(arXiv, DOI, PDF)을 내 Snowlit 라이브러리로 가져와 엽니다.",
     "description": "Store description"
   },
   "actionTitle": {
-    "message": "Folio로 가져오기",
+    "message": "Snowlit로 가져오기",
     "description": "Toolbar button tooltip and link context menu"
   },
   "commandImport": {
-    "message": "현재 페이지를 Folio로 가져오기",
+    "message": "현재 페이지를 Snowlit로 가져오기",
     "description": "Keyboard shortcut description"
   },
   "menuPage": {
-    "message": "이 페이지를 Folio로 가져오기",
+    "message": "이 페이지를 Snowlit로 가져오기",
     "description": "Page context menu"
   },
   "errorTitle": {
-    "message": "Folio 오류: $ERROR$",
+    "message": "Snowlit 오류: $ERROR$",
     "description": "Toolbar tooltip after a failed import",
     "placeholders": {
       "error": {
@@ -73,11 +73,11 @@
     "description": "Fetched page is not a PDF"
   },
   "optionsTitle": {
-    "message": "Folio 설정",
+    "message": "Snowlit 설정",
     "description": "Options page title"
   },
   "optionsHeading": {
-    "message": "Folio 확장 프로그램 설정",
+    "message": "Snowlit 확장 프로그램 설정",
     "description": "Options page heading"
   },
   "optionsServer": {

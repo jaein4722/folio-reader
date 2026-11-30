@@ -2,6 +2,17 @@
 // so the same UI works for a local backend or a self-hosted one.
 import { t } from "./i18n";
 
+// The app was called Folio until 0.1.0: carry this browser's saved server, token, layout and reading
+// positions over to the new key names once.
+try {
+  if (!localStorage.getItem("snowlit.migrated")) {
+    const old = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) || "").filter((k) => k.startsWith("folio."));
+    for (const k of old)
+      if (localStorage.getItem("snowlit." + k.slice(6)) === null) localStorage.setItem("snowlit." + k.slice(6), localStorage.getItem(k)!);
+    localStorage.setItem("snowlit.migrated", "1");
+  }
+} catch { /* storage unavailable */ }
+
 export type Folder = { id: string; name: string; parent: string | null };
 export type PaperSummary = {
   id: string; title: string; authors: string[]; year: string; venue: string;
@@ -27,8 +38,8 @@ export type Highlight = { id: string; text: string; category: string; page: numb
 export type ChatMsg = { role: "user" | "assistant"; content: string; provider?: string; routed?: string | null; has_image?: boolean };
 export type Chat = { id: string; title: string; messages: ChatMsg[] };
 
-const LS_SERVER = "folio.server";
-const LS_TOKEN = "folio.token";
+const LS_SERVER = "snowlit.server";
+const LS_TOKEN = "snowlit.token";
 
 export const conn = {
   get server() { return (localStorage.getItem(LS_SERVER) || "").replace(/\/$/, ""); },
@@ -52,7 +63,7 @@ async function reach(input: string, init: RequestInit): Promise<Response> {
 
 async function req<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
   const headers: Record<string, string> = {};
-  if (conn.token) headers["x-folio-token"] = conn.token;
+  if (conn.token) headers["x-snowlit-token"] = conn.token;
   let b: BodyInit | undefined;
   if (body instanceof FormData) b = body;
   else if (body !== undefined) { headers["content-type"] = "application/json"; b = JSON.stringify(body); }
@@ -85,7 +96,7 @@ export type StreamHandlers ={ onDelta?: (text: string, full: string) => void; on
 /** POST and read an NDJSON event stream: {"t":"delta"|"status"|"done"|"error"}. Resolves with the done result. */
 async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json" };
-  if (conn.token) headers["x-folio-token"] = conn.token;
+  if (conn.token) headers["x-snowlit-token"] = conn.token;
   const r = await reach(url(path), { method: "POST", headers, body: JSON.stringify(body ?? {}) });
   if (!r.ok || !r.body) {
     let msg = `${r.status}`;

@@ -105,7 +105,7 @@ Basic UX only, enough for someone new to use it without help; everything else wa
 24. Config and secrets in OS-conventional places: config dir per OS (macOS Application Support, Windows
     %APPDATA%, Linux XDG), secrets (API keys, ChatGPT tokens) in the OS secret store (Keychain, Credential
     Manager, Secret Service) with a file fallback. Migrate without losing anything: copy, keep reading
-    `~/.config/folio`, never delete the old files automatically.
+    `~/.config/snowlit`, never delete the old files automatically.
 25. Packaged app on the OS webview (no bundled browser), near-zero CPU when idle.
 26. Windows and Linux: run the tests and the app; file permissions (0600 means nothing on Windows), paths,
     shells for CLI providers. Only macOS has been run so far.
@@ -125,7 +125,7 @@ Basic UX only, enough for someone new to use it without help; everything else wa
 
 ## Decisions pending
 
-- Name: candidates Seoan (서안) or Hanji (한지); PyPI `folio` is taken (package is `folio-reader`).
+- Name: candidates Seoan (서안) or Hanji (한지); PyPI `snowlit` is taken (package is `snowlit`).
 - License: **AGPL-3.0** when the project goes public (decided 2026-12-01: it matches PyMuPDF's license and
   keeps modified hosted versions open). Until then the repository stays private.
 - Code marked "Adapted from a colleague's private project (used with permission)": the owner has the

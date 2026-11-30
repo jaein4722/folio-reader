@@ -1,4 +1,4 @@
-// Citation card: what a reference in the open paper points to, resolved with Folio's own
+// Citation card: what a reference in the open paper points to, resolved with Snowlit's own
 // bibliography engine, with copy / add-to-library / jump actions.
 // Adapted from a colleague's private project (used with permission).
 import { useEffect, useState } from "react";

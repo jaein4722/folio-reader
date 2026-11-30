@@ -1,7 +1,7 @@
 import re
 
-from folio.ai.features import paper_context
-from folio.storage import Library
+from snowlit.ai.features import paper_context
+from snowlit.storage import Library
 
 
 def paper(tmp_path, pages):

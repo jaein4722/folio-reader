@@ -2,8 +2,8 @@ import asyncio
 
 import pymupdf
 
-from folio import references as R, service
-from folio.storage import Library
+from snowlit import references as R, service
+from snowlit.storage import Library
 from tests.dblp_fake import FakeDblp, client
 
 CFG = {"citekey_pattern": "{auth}{year}{title}", "protect_title": True, "jev": {"enabled": False}}
@@ -134,7 +134,7 @@ def test_hyphens_ligatures_surnames_and_split_lines(tmp_path):
     texts = [e["text"] for e in r["entries"]]
     assert len(texts) == 2 and texts[0].endswith("reading books. In ICCV.")
     # ligatures (as PDFs set "fl") are normalised before searching dblp
-    from folio.bib.dblp import Dblp
+    from snowlit.bib.dblp import Dblp
     fake = FakeDblp({})
     asyncio.run(Dblp(client(fake)).search("Tensorﬂow: A system for large-scale machine learning"))
     assert 'contains-word "tensorflow system for large scale machine learning"' in fake.queries[-1]

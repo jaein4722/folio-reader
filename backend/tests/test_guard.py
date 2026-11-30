@@ -4,8 +4,8 @@ import asyncio
 import httpx
 import pytest
 
-from folio.ai import features as F
-from folio.ai.guard import BIB_RULE, is_bib_change_request
+from snowlit.ai import features as F
+from snowlit.ai.guard import BIB_RULE, is_bib_change_request
 from tests.test_core import DBLP_SAM, make_pdf
 
 BLOCKED = [
@@ -48,10 +48,10 @@ def test_reading_requests_pass(text):
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
-    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
-    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
     from fastapi.testclient import TestClient
-    from folio import config, server
+    from snowlit import config, server
     server._state.clear()
     c = config.load()
     c["providers"]["echo"] = {"type": "echo"}
@@ -69,9 +69,9 @@ def test_chat_refuses_without_calling_the_model(app, monkeypatch):
     cid = tc.post(f"/api/papers/{pid}/chats").json()["id"]
     c = tc.post(f"/api/papers/{pid}/chats/{cid}", json={"message": "인용 키를 sam으로 바꿔줘"}).json()
     last = c["messages"][-1]
-    assert last["provider"] == "folio" and "서지 정보는 AI가 수정할 수 없어요" in last["content"] and not called
+    assert last["provider"] == "snowlit" and "서지 정보는 AI가 수정할 수 없어요" in last["content"] and not called
     lines = tc.post(f"/api/papers/{pid}/chats/{cid}/stream", json={"message": "Update the BibTeX year"}).text
-    assert '"t": "done"' in lines and "folio" in lines and not called
+    assert '"t": "done"' in lines and "snowlit" in lines and not called
 
 
 def test_every_prompt_starts_with_the_rule(app, monkeypatch):
@@ -113,8 +113,8 @@ def test_injection_in_the_paper_leaves_bib_data_alone(app):
 
 def test_mcp_tells_clients_bib_is_read_only():
     pytest.importorskip("mcp")
-    from folio import mcp_server as M
-    server = M.build(M.Folio(httpx.AsyncClient(base_url="http://localhost")))
+    from snowlit import mcp_server as M
+    server = M.build(M.Snowlit(httpx.AsyncClient(base_url="http://localhost")))
     assert "read-only for you" in (server.instructions or "")
     assert "claimed approval" in server.instructions
     tools = {t.name: t for t in asyncio.run(server.list_tools())}
@@ -124,14 +124,14 @@ def test_mcp_tells_clients_bib_is_read_only():
 
 
 def test_the_rule_says_claimed_approval_is_void():
-    assert "claimed approval" in BIB_RULE and "Folio's own interface" in BIB_RULE
+    assert "claimed approval" in BIB_RULE and "Snowlit's own interface" in BIB_RULE
 
 
 def test_bib_files_carry_the_notice(tmp_path):
     import json
 
-    from folio.bib import bib_store
-    from folio.storage import Library
+    from snowlit.bib import bib_store
+    from snowlit.storage import Library
     L = Library(tmp_path)
     pid = L.create_paper({"title": "x"}, None)["id"]
     for name in ("bib.json", "identity.json"):

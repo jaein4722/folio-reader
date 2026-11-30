@@ -203,7 +203,7 @@ _VENUE_START = re.compile(r"(?i)^(?:in\b|in:|proc\b|proc\.|proceedings\b|advance
 
 
 def identifiers(text: str) -> dict:
-    """arXiv id and DOI printed in an entry (Folio's own finders from the bibliography resolver)."""
+    """arXiv id and DOI printed in an entry (Snowlit's own finders from the bibliography resolver)."""
     from .bib.resolver import find_arxiv_id, find_doi
     arxiv = find_arxiv_id(text) if re.search(r"(?i)arxiv|abs/\d|\d{4}\.\d{4,5}", text) else None
     return {"arxiv": arxiv, "doi": find_doi(text)}

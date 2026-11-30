@@ -4,6 +4,6 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   base: "./",
-  build: { outDir: "../backend/folio/web", emptyOutDir: true, chunkSizeWarningLimit: 4000 },
+  build: { outDir: "../backend/snowlit/web", emptyOutDir: true, chunkSizeWarningLimit: 4000 },
   server: { proxy: { "/api": "http://127.0.0.1:8765" } },
 });

@@ -1,7 +1,7 @@
 """Per-machine settings (provider keys, which library folder to use).
 
 Stored outside the library on purpose: API keys never travel through your
-synced folder. Location: $FOLIO_CONFIG or ~/.config/folio/config.json
+synced folder. Location: $SNOWLIT_CONFIG or ~/.config/snowlit/config.json
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Any
 from .storage import atomic_write_json, read_json
 
 DEFAULT: dict[str, Any] = {
-    "library_dir": "~/FolioLibrary",
+    "library_dir": "~/SnowlitLibrary",
     "server": {"host": "127.0.0.1", "port": 8765, "token": ""},
     "citekey_pattern": "{auth}{year}{title}",
     "protect_title": True,
@@ -58,8 +58,33 @@ DEFAULT: dict[str, Any] = {
 }
 
 
+def env(name: str) -> str:
+    """SNOWLIT_<name>, or FOLIO_<name> from before the rename."""
+    return os.environ.get("SNOWLIT_" + name) or os.environ.get("FOLIO_" + name) or ""
+
+
+OLD_DIR = "~/.config/folio"  # the app was called Folio until 0.1.0
+
+
 def config_path() -> Path:
-    return Path(os.environ.get("FOLIO_CONFIG", "~/.config/folio/config.json")).expanduser()
+    if env("CONFIG"):
+        return Path(env("CONFIG")).expanduser()
+    path = Path("~/.config/snowlit/config.json").expanduser()
+    _adopt_old_config(path.parent)
+    return path
+
+
+def _adopt_old_config(new_dir: Path) -> None:
+    """First run after the rename: copy ~/.config/folio (settings and sign-ins) to the new place, once.
+    The old folder is left as it was."""
+    old = Path(OLD_DIR).expanduser()
+    if new_dir.exists() or not (old / "config.json").exists():
+        return
+    import shutil
+    try:
+        shutil.copytree(old, new_dir, copy_function=shutil.copy2)  # keeps 0600 on the token files
+    except OSError:
+        pass
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -102,10 +127,10 @@ def load() -> dict:
     # Before presets existed, bib_fields alone chose the fields. A customised list means "custom".
     if "bib_fields" in saved and "bib_preset" not in saved and saved["bib_fields"] != ["pages", "volume", "doi", "url"]:
         cfg["bib_preset"] = "custom"
-    if os.environ.get("FOLIO_LIBRARY"):
-        cfg["library_dir"] = os.environ["FOLIO_LIBRARY"]
-    if os.environ.get("FOLIO_TOKEN"):
-        cfg["server"]["token"] = os.environ["FOLIO_TOKEN"]
+    if env("LIBRARY"):
+        cfg["library_dir"] = env("LIBRARY")
+    if env("TOKEN"):
+        cfg["server"]["token"] = env("TOKEN")
     return cfg
 
 

@@ -27,7 +27,7 @@ export const PRESETS: [string, string, Key][] = [
 
 /** Toolbar action: copy this paper's BibTeX in a preset (remembered per browser). */
 export function CopyBibButton({ paper }: { paper: Paper }) {
-  const [preset, setPreset] = useState(() => { try { return localStorage.getItem("folio.copyPreset") || ""; } catch { return ""; } });
+  const [preset, setPreset] = useState(() => { try { return localStorage.getItem("snowlit.copyPreset") || ""; } catch { return ""; } });
   const [done, setDone] = useState("");
   const timer = useRef<number>();
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -44,7 +44,7 @@ export function CopyBibButton({ paper }: { paper: Paper }) {
   return (
     <span className="copybib" title={tip}>
       <button disabled={!b.raw} onClick={copy}>{done || t(b.is_preprint ? "bib.copyPreprint" : "common.copyBibtex")}</button>
-      <select value={preset} onChange={(e) => { setPreset(e.target.value); try { localStorage.setItem("folio.copyPreset", e.target.value); } catch { /* private mode */ } }} title={t("bib.copyFormat")}>
+      <select value={preset} onChange={(e) => { setPreset(e.target.value); try { localStorage.setItem("snowlit.copyPreset", e.target.value); } catch { /* private mode */ } }} title={t("bib.copyFormat")}>
         <option value="">{t("bib.presetDefault")}</option>
         {PRESETS.map(([k, l, d]) => <option key={k} value={k} title={t(d)}>{l}</option>)}
       </select>

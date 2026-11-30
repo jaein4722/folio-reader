@@ -173,7 +173,7 @@ async def _finish(job: Job, text: str) -> Any:
 
 
 def _system(job: Job) -> str:
-    """Every prompt Folio sends starts with the bibliographic rule (docs/BIB_GUARDRAILS.md 3.5.2)."""
+    """Every prompt Snowlit sends starts with the bibliographic rule (docs/BIB_GUARDRAILS.md 3.5.2)."""
     return BIB_RULE + "\n\n" + job.system
 
 
@@ -519,7 +519,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
     job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}")
     if is_bib_change_request(message):  # Layer 0: answer at once, no model call
         refused("chat")
-        job.provider, job.canned, job.status = "folio", tr("guard.bibReadOnly"), []
+        job.provider, job.canned, job.status = "snowlit", tr("guard.bibReadOnly"), []
         return job
     if routed:
         job.status.append(tr("jev.routed", weight=tr("jev.light" if routed == "light" else "jev.strong"), provider=provider))

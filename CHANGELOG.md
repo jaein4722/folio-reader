@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Renamed from Folio to **Snowlit**: the package, the `snowlit` command (`snowlit mcp` for agents) and
+  the `SNOWLIT_*` environment variables. On first start, settings and sign-ins are copied from
+  `~/.config/folio` to `~/.config/snowlit`; the old `FOLIO_*` variables and the old extension still work,
+  and an existing library stays where it is.
+
 ## 0.1.0 - 2026-12-01
 
 First prototype (private) for a few researchers. macOS only so far; Korean UI.
