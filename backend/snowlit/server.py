@@ -713,6 +713,7 @@ def main():
     ap.add_argument("--port", type=int)
     ap.add_argument("--library", help="library folder (e.g. inside Google Drive)")
     ap.add_argument("--token", help="require this token (use when exposing the server)")
+    ap.add_argument("--no-browser", action="store_true", help="don't open the browser")
     a = ap.parse_args()
     c = cfg()
     if a.library:
@@ -723,8 +724,40 @@ def main():
     if host not in ("127.0.0.1", "localhost") and not c["server"].get("token"):
         raise SystemExit(tr("server.hostNeedsToken"))
     port = a.port or c["server"]["port"]
-    print(f"Snowlit: http://{'localhost' if host in ('127.0.0.1','0.0.0.0') else host}:{port}  library={Path(c['library_dir']).expanduser()}")
+    url = f"http://{'localhost' if host in ('127.0.0.1', '0.0.0.0') else host}:{port}"
+    local = host in ("127.0.0.1", "localhost")
+    running = _running(f"http://127.0.0.1:{port}") if local else None
+    if running is not None:  # already up (or the port is taken): open it instead of failing to bind
+        if not running:
+            raise SystemExit(tr("server.portBusy", port=port))
+        print(tr("server.alreadyRunning", url=url))
+        if not a.no_browser:
+            import webbrowser
+            webbrowser.open(url)
+        return
+    print(f"Snowlit: {url}  library={Path(c['library_dir']).expanduser()}")
+    if local and not a.no_browser:
+        import threading
+        import webbrowser
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
     uvicorn.run(app, host=host, port=port, log_level="warning")
+
+
+def _running(base: str) -> bool | None:
+    """None: nothing listens there. True: a Snowlit server answers. False: something else holds the port."""
+    import socket
+    from urllib.parse import urlparse
+    u = urlparse(base)
+    with socket.socket() as sock:
+        sock.settimeout(0.5)
+        if sock.connect_ex((u.hostname, u.port)) != 0:
+            return None
+    try:
+        import httpx
+        r = httpx.get(base + "/api/health", timeout=2)
+        return r.status_code == 401 or (r.status_code == 200 and r.json().get("ok") is True)
+    except Exception:
+        return False
 
 
 if __name__ == "__main__":

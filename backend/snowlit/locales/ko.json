@@ -114,5 +114,7 @@
   "chatgpt.incomplete": "ChatGPT 응답이 끝까지 오지 않았어요 ({why}).",
   "guard.bibReadOnly": "서지 정보는 AI가 수정할 수 없어요. 서지·폴더 탭에서 '다시 찾기'를 누르거나 '직접 편집'으로 붙여 넣어 주세요.",
   "library.newerFormat": "이 라이브러리는 더 새 버전의 Snowlit이 만든 형식({format})이라 읽기만 할 수 있어요. Snowlit을 업데이트하세요.",
-  "library.restoreExists": "같은 논문이 이미 라이브러리에 있어서 되살리지 않았어요."
+  "library.restoreExists": "같은 논문이 이미 라이브러리에 있어서 되살리지 않았어요.",
+  "server.portBusy": "포트 {port}을(를) 다른 프로그램이 쓰고 있어요. snowlit --port 다른번호 로 실행하세요.",
+  "server.alreadyRunning": "Snowlit이 이미 켜져 있어요: {url}"
 }

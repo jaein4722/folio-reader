@@ -37,18 +37,22 @@ around two jobs:
 
 ## Install
 
-Snowlit needs Python 3.10 or later. The UI comes prebuilt, so Node.js is not needed.
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) (or `pipx install` with the same
+address):
 
 ```bash
-git clone https://github.com/jaein4722/snowlit.git
-cd snowlit/backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install .
-snowlit                     # then open http://localhost:8765
+uv tool install "git+https://github.com/jaein4722/snowlit#subdirectory=backend"
+snowlit                     # starts Snowlit and opens it in your browser
 ```
 
-The first screen walks you through connecting an AI and importing a paper. To import from the browser,
-load `extension/` as an unpacked extension in Chrome (`chrome://extensions`, Developer mode).
+The first screen walks you through connecting an AI and importing a paper. Run `snowlit` again any time:
+if it is already running, it just opens the browser. Update with `uv tool upgrade snowlit`.
+
+- Python 3.10 or later; the UI comes prebuilt, so Node.js is not needed.
+- `snowlit --library <folder>` uses another library folder (default `~/SnowlitLibrary`);
+  `snowlit --no-browser` starts without opening the browser.
+- To import from the browser, load `extension/` from a [download of the repository](https://github.com/jaein4722/snowlit/archive/refs/heads/main.zip)
+  as an unpacked extension in Chrome (`chrome://extensions`, Developer mode).
 
 ## Features
 
@@ -88,7 +92,7 @@ load `extension/` as an unpacked extension in Chrome (`chrome://extensions`, Dev
 ## Use with AI agents
 
 ```bash
-pip install ".[mcp]"                                   # in backend/
+uv tool install --force "snowlit[mcp] @ git+https://github.com/jaein4722/snowlit#subdirectory=backend"
 claude mcp add snowlit -- "$(which snowlit)" mcp       # e.g. Claude Code; Snowlit must be running
 ```
 

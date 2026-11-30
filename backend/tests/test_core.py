@@ -410,3 +410,17 @@ def test_atomic_write_gives_up_and_cleans_up(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         storage.atomic_write_json(tmp_path / "meta.json", {"a": 1})
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_start_detects_a_running_server(monkeypatch):
+    import socket
+    from snowlit import server
+    with socket.socket() as s:  # a free port: nothing is listening
+        s.bind(("127.0.0.1", 0))
+        free = s.getsockname()[1]
+    assert server._running(f"http://127.0.0.1:{free}") is None
+    with socket.socket() as busy:  # something that is not Snowlit holds the port
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        assert server._running(f"http://127.0.0.1:{port}") is False

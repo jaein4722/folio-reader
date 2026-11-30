@@ -35,19 +35,19 @@ Snowlit은 내 컴퓨터에서 돌고, 논문을 내가 고른 폴더에 평범�
 
 ## 설치
 
-Python 3.10 이상이 필요해요. 화면은 빌드된 상태로 들어 있어서 Node.js는 필요 없어요.
+[uv](https://docs.astral.sh/uv/getting-started/installation/)로 한 줄이면 돼요(`pipx install`에 같은 주소를 줘도 돼요).
 
 ```bash
-git clone https://github.com/jaein4722/snowlit.git
-cd snowlit/backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install .
-snowlit                     # 브라우저로 http://localhost:8765 열기
+uv tool install "git+https://github.com/jaein4722/snowlit#subdirectory=backend"
+snowlit                     # Snowlit을 켜고 브라우저로 열어요
 ```
 
 - 처음 열면 시작 안내가 나와요. **AI 연결하기**로 ChatGPT에 로그인하고, 위 칸에 arXiv 주소나 DOI를 붙여
   넣으면 돼요.
-- 라이브러리 폴더 기본값은 `~/SnowlitLibrary`예요. 다른 곳을 쓰려면 `snowlit --library ~/경로`로 실행하세요.
+- 언제든 `snowlit`을 다시 실행하면 돼요. 이미 켜져 있으면 브라우저만 열어요. 업데이트는 `uv tool upgrade snowlit`이에요.
+- Python 3.10 이상이 필요해요. 화면은 빌드된 상태로 들어 있어서 Node.js는 필요 없어요.
+- 라이브러리 폴더 기본값은 `~/SnowlitLibrary`예요. 다른 곳을 쓰려면 `snowlit --library ~/경로`, 브라우저 없이
+  켜려면 `snowlit --no-browser`로 실행하세요.
 - 설정(API 키 포함)은 `~/.config/snowlit/config.json`에 저장돼요. 라이브러리 폴더와 따로 있어서 동기화되지
   않아요.
 
@@ -158,7 +158,8 @@ snowlit --host 0.0.0.0 --token 긴-임의-문자열
 
 ## Chrome 확장 프로그램
 
-1. `chrome://extensions` → **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → `snowlit/extension` 폴더 선택
+1. [저장소를 내려받아](https://github.com/jaein4722/snowlit/archive/refs/heads/main.zip) 압축을 풀고, `chrome://extensions` →
+   **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → `extension` 폴더 선택
 2. 확장 아이콘에서 폴더를 고르고 **가져와서 열기**. 단축키는 `Alt+Shift+F`, 링크 우클릭 메뉴는 **Snowlit으로
    가져오기**예요.
 3. 학교 인증이 필요한 PDF(IEEE 등)는 브라우저에서 내 로그인 상태로 받아서 서버로 올려요.
@@ -166,7 +167,7 @@ snowlit --host 0.0.0.0 --token 긴-임의-문자열
 ## AI 에이전트에서 쓰기 (MCP)
 
 ```bash
-pip install ".[mcp]"                                   # backend/ 에서
+uv tool install --force "snowlit[mcp] @ git+https://github.com/jaein4722/snowlit#subdirectory=backend"
 claude mcp add snowlit -- "$(which snowlit)" mcp       # 예: Claude Code. Snowlit이 켜져 있어야 해요
 ```
 
