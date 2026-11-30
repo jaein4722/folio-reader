@@ -20,7 +20,8 @@ DEFAULT: dict[str, Any] = {
     "translate_to": "한국어",
     "answer_language": "한국어",
     "providers": {
-        "codex": {"type": "codex_cli", "model": "", "command": "codex", "effort": "", "extra_args": ""},
+        # ChatGPT sign-in (OAuth); tokens live in auth_dir(), not in this file
+        "codex": {"type": "chatgpt", "model": "", "effort": "medium"},
         # lean: short system prompt, no tools, no MCP, no saved session -> much faster for reading
         "claude": {"type": "claude_cli", "model": "", "command": "claude", "lean": True, "extra_args": ""},
         "anthropic": {"type": "anthropic", "model": "claude-sonnet-5-5", "api_key": "env:ANTHROPIC_API_KEY",
@@ -64,8 +65,25 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+def auth_dir() -> Path:
+    """Per-machine login tokens (ChatGPT OAuth). Next to config.json, never in the library."""
+    return config_path().parent / "auth"
+
+
+def _migrate(cfg: dict) -> dict:
+    # v0.1 ran Codex through the `codex` CLI; it now signs in to ChatGPT directly.
+    # The CLI's model IDs come from a different catalog, so the model is reset to
+    # the account's default; the reasoning effort carries over.
+    for conf in (cfg.get("providers") or {}).values():
+        if isinstance(conf, dict) and conf.get("type") == "codex_cli":
+            effort = conf.get("effort") or "medium"
+            conf.clear()
+            conf.update({"type": "chatgpt", "model": "", "effort": effort})
+    return cfg
+
+
 def load() -> dict:
-    cfg = _merge(DEFAULT, read_json(config_path(), {}) or {})
+    cfg = _migrate(_merge(DEFAULT, read_json(config_path(), {}) or {}))
     if os.environ.get("FOLIO_LIBRARY"):
         cfg["library_dir"] = os.environ["FOLIO_LIBRARY"]
     if os.environ.get("FOLIO_TOKEN"):

@@ -3,11 +3,13 @@
 ```
  Chrome extension ──┐                        ┌── DBLP / doi.org / Crossref / arXiv  (bibliography, no AI)
                     ▼                        │
- Browser UI (React + PDF.js) ──HTTP/NDJSON──▶ FastAPI (backend/folio) ──┼── AI providers: codex / claude CLIs,
+ Browser UI (React + PDF.js) ──HTTP/NDJSON──▶ FastAPI (backend/folio) ──┼── AI providers: ChatGPT plan (OAuth →
+                                             │                         │   api.openai.com Responses), claude CLI,
                                              │                         │   Anthropic, OpenAI-compatible, custom CLI
                                              ▼                         └── OpenRouter Decisions API (Jev, optional)
                                    Library folder (JSON + PDF)
                                    ~/.config/folio/config.json (per machine, secrets)
+                                   ~/.config/folio/auth/chatgpt.json (ChatGPT sign-in, 0600)
 ```
 
 ## Library on disk
@@ -70,14 +72,35 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
 - `providers.py`: `Provider.stream(system, messages, images) -> async iterator` of
   `{"t":"delta"|"status"}`. CLI providers spawn a process per request, write the prompt to stdin and parse
   stdout:
-  - Codex: `codex exec --json --skip-git-repo-check --sandbox read-only -o <file> [-m] [-c effort] [extra] - [-i img…]`.
-    Events `item.*` with `agent_message` text are diffed into deltas; `error` events are transient notices;
-    `turn.failed` aborts; `-o` file is the fallback.
   - Claude: `claude -p --output-format stream-json --verbose --include-partial-messages [--model] [lean flags] [extra]`.
     `lean` = short `--system-prompt`, `--tools ""` (or `Read` with images), `--strict-mcp-config`,
     `--no-session-persistence`. (`--bare` is not used: it ignores OAuth logins.)
   - Custom: any command (`{model}` substituted) that reads stdin and prints the answer.
   - Anthropic / OpenAI-compatible: HTTP SSE streaming.
+- `chatgpt.py`: ChatGPT plan usage via Sign in with ChatGPT, as documented for open-source / locally run apps
+  (developers.openai.com/siwc/token-sharing-open-source). No CLI binary.
+  - Sign-in: authorize at `auth.openai.com/api/accounts/authorize` with `client_id=dynamic_agent_client`,
+    `agent_name_hint=Folio` and a persistent `ext_agent_host_id` (`urn:uuid:…`) on first registration; the
+    callback returns the issued `client_id` (`oaiapp_…`), reused for later sign-ins (`id_token_hint`,
+    `login_hint`). PKCE S256 + `state` + `nonce`; scopes `openid profile email offline_access resource.invoke
+    chatgpt.tokens.use.direct`; `resource=https://api.openai.com/v1`.
+  - Callback: a temporary listener on `127.0.0.1:1455` (another free port if busy) serves `/auth/callback`.
+    When the browser is on another machine, the user pastes the failed callback URL (`/api/auth/chatgpt/complete`).
+    `state` is single-use and expires after 10 minutes.
+  - Tokens: code exchange and refresh at `auth.openai.com/api/accounts/oauth/token` (form, no secret). ID token
+    checked against the JWKS (RS256 per discovery; signature, `iss`, `aud` = issued client ID, `exp`, `nonce`;
+    10 s clock-skew leeway). Plan usage requires `chatgpt.tokens.use.direct` in the granted scopes. Access tokens
+    last 1 h and are refreshed 5 min early (not before `earliest_refresh_at`; a failed early refresh keeps using
+    the still-valid token) under a lock; the rotated refresh token is saved before use. Terminal refresh errors (`invalid_grant`, …) clear the
+    tokens but keep the registration; network errors and 5xx keep everything. Sign-out revokes the refresh token
+    (`revocation_endpoint` from discovery).
+  - Inference: `POST api.openai.com/v1/responses` with `store:false`, `stream:true`, `instructions` = system
+    prompt, full history in `input`, images as `input_image` data URLs, optional `reasoning.effort`; no
+    `max_output_tokens`/`temperature` (rejected on this route). Only `response.completed` counts as success;
+    `response.failed`/`incomplete`/`error` and cut streams raise. One retry after a 401 with a forced refresh.
+    Usage-limit and eligibility codes (`subscription_sharing_*`) map to Korean messages with the usage link.
+  - Models: `GET api.openai.com/v1/models` → `models[]` with `visibility == "list"`; an empty `model` setting
+    uses the first one.
 - `features.py`: `job_*` builders return a `Job` (provider name, system, messages, images, finish callback,
   lock key). `run_job` returns the finished result; `stream_job` yields events then `done`. Finish callbacks
   write caches (`ai/*.json`) or append chat turns. Paper context = page-tagged text (`[p.N]`), capped at
@@ -105,6 +128,11 @@ GET/POST /api/papers/{pid}/chats              DELETE /api/papers/{pid}/chats/{ci
 POST    /api/papers/{pid}/chats/{cid}         non-streaming chat turn
 POST    /api/papers/{pid}/chats/{cid}/stream  NDJSON chat turn
 POST    /api/providers/preview                exact command line for a (possibly unsaved) CLI provider
+POST    /api/providers/status {providers}     readiness per provider (CLI on PATH, key present, ChatGPT signed in)
+GET     /api/auth/chatgpt                     sign-in status (+ pending sign-in)
+POST    /api/auth/chatgpt/login {new_account, consent}   start sign-in → auth_url
+POST    /api/auth/chatgpt/complete {redirect_url}        finish from a pasted callback URL
+POST    /api/auth/chatgpt/cancel | logout | ack          GET /api/auth/chatgpt/models
 POST    /api/providers/test                   tiny prompt; returns time to first token and total
 ```
 
@@ -121,7 +149,9 @@ CORS allows localhost origins and browser-extension origins.
 - `PdfView.tsx`: lazy page rendering; highlights mapped onto pdf.js text items by squashed-text matching
   (`computeRanges`) and drawn through `customTextRenderer`.
 - `BibPanel.tsx`: status badges, candidate/upgrade cards, raw BibTeX, edit, key rename, history.
-- `Settings.tsx`: providers (presets, extra args, command preview, test), feature→provider map, Jev.
+- `Settings.tsx`: connection, library, Jev, server token; `AISettings.tsx`: ChatGPT account block, provider rows
+  with readiness badges (expand to edit, presets, command preview, test, rename, delete), add-connection picker,
+  feature→provider map.
 
 ## Extension
 

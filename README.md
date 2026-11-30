@@ -1,6 +1,6 @@
 # Folio — 내 AI로 돌리는 논문 리더 + 정확한 BibTeX 라이브러리
 
-Moonlight처럼 읽기 편한 논문 리더예요. AI는 내가 가진 걸 연결해서 써요(Codex CLI, Claude Code CLI, Anthropic API, OpenRouter, 로컬 모델). 참고문헌은 **검증된 출처에서 받은 BibTeX 원문을 그대로** 저장해요.
+Moonlight처럼 읽기 편한 논문 리더예요. AI는 내가 가진 걸 연결해서 써요(ChatGPT 요금제 로그인, Claude Code CLI, Anthropic API, OpenRouter, 로컬 모델). 참고문헌은 **검증된 출처에서 받은 BibTeX 원문을 그대로** 저장해요.
 
 ```
 folio/
@@ -21,21 +21,30 @@ folio                      # → http://localhost:8765 을 브라우저로 열�
 - 라이브러리 폴더 기본값은 `~/FolioLibrary`예요. 다른 곳을 쓰려면 `folio --library ~/경로`로 실행하세요.
 - 설정(API 키 포함)은 `~/.config/folio/config.json`에 저장돼요. 이 파일은 **라이브러리 폴더와 따로 있어서 동기화되지 않아요.**
 
-## 2. AI 연결 (오른쪽 아래 **설정**)
+## 2. AI 연결 (오른쪽 아래 **설정** → AI 연결)
 
 기능마다(요약 / 설명 / 번역 / 질문 / 하이라이트) 다른 AI를 고를 수 있어요. 기본값은 `codex`예요.
 
 | 이름 | 준비할 것 |
 |---|---|
-| `codex` | `npm i -g @openai/codex` 후 `codex login`. ChatGPT 구독으로 돌아가요. 추론 강도(low/medium/high)를 설정할 수 있어요. |
+| `codex` | **ChatGPT로 계속하기**를 눌러 로그인해요. ChatGPT Plus·Pro 요금제 사용량으로 Codex 모델을 써요. CLI 설치나 API 키는 필요 없어요. 모델은 계정에서 쓸 수 있는 목록에서 고르고, 추론 강도도 정할 수 있어요. |
 | `claude` | Claude Code CLI(`claude`)가 설치되어 로그인된 상태. 기본으로 **가볍게 실행**이 켜져 있어요(짧은 시스템 프롬프트, 도구·MCP 끔, 세션 저장 안 함). |
 | `anthropic` | Claude Console의 API 키. Max 플랜에 딸린 월간 API 크레딧이 여기서 쓰여요. 설정에 붙여넣거나 `ANTHROPIC_API_KEY` 환경 변수로 넣어요. |
 | `openrouter` | OpenRouter API 키(`OPENROUTER_API_KEY`). 기본 모델 `typesafe/jev-router`는 요청마다 모델과 추론 강도를 골라 줘요. 원하는 모델 ID로 바꿔도 돼요. |
 | `openai` / 직접 추가 | OpenAI 호환 엔드포인트라면 무엇이든 돼요(vLLM, Ollama `http://127.0.0.1:11434/v1`, LM Studio 등). |
 
-### CLI 실행 방식 바꾸기 (설정 → AI 제공자)
-- **프리셋**: Codex는 빠르게(추론 low) / 기본 / 깊게(high), Claude는 가볍게 / 기본 에이전트.
-- **추가 인자**: 명령 뒤에 그대로 붙어요(예: Claude `--effort low`, Codex `-c model_verbosity=low`). Claude의 `--bare`는 API 키 인증만 써서 구독 로그인과 함께 쓸 수 없어요.
+### ChatGPT 로그인
+- OpenAI가 공개한 **Sign in with ChatGPT** 방식이에요(로컬에서 돌리는 개인·오픈소스 앱용). 요청은 공개 Responses API(`api.openai.com/v1/responses`)로 가요.
+- 로그인 정보는 `~/.config/folio/auth/chatgpt.json`에 소유자만 읽을 수 있게 저장돼요. 라이브러리 폴더로는 가지 않아요.
+- 사용량은 ChatGPT 요금제에서 차감돼요. Plus의 5시간 한도는 다른 앱과 함께 써요. [ChatGPT 설정 → 사용량](https://chatgpt.com/settings/usage)에서 확인하고 앱별 한도를 정할 수 있어요.
+- 브라우저와 Folio 서버가 다른 컴퓨터라면(홈서버 등), 허용한 뒤 뜨는 "연결할 수 없음" 페이지의 주소를 통째로 복사해 설정에 붙여 넣으면 로그인이 끝나요.
+- OpenAI는 이 사용 방식을 오픈소스 앱과 로컬에서 돌리는 개인 앱에 열어 두었어요. 원격으로 호스팅하는 앱은 별도 신청 대상이에요.
+
+### 연결 다듬기 (설정 → AI 연결)
+- 연결마다 준비 상태가 보여요(로그인 필요, 환경 변수 없음, 명령 없음 등). 줄을 누르면 세부 설정이 열려요.
+- **＋ 연결 추가**로 종류를 골라 추가해요. 같은 종류를 여러 개 두고 설정만 다르게 할 수 있어요(예: 빠른 번역용 `codex-fast`). 이름을 바꾸면 기능별 배정도 같이 바뀌어요.
+- **프리셋**: ChatGPT는 빠르게(추론 low) / 기본 / 깊게(high), Claude는 가볍게 / 기본 에이전트.
+- **추가 인자**(Claude CLI): 명령 뒤에 그대로 붙어요(예: `--effort low`). `--bare`는 API 키 인증만 써서 구독 로그인과 함께 쓸 수 없어요.
 - **사용자 정의 명령**: 프롬프트를 표준입력으로 받아 답을 표준출력으로 내는 명령이면 무엇이든 돼요(예: `ollama run {model}`).
 - **실행될 명령** 미리보기와 **테스트** 버튼이 있어요. 테스트는 저장하지 않은 설정으로도 짧은 요청을 보내서, 첫 글자가 나오기까지와 전체 응답 시간을 보여 줘요.
 - 모든 답변은 **스트리밍**으로 나오는 대로 보여요.
@@ -86,7 +95,7 @@ folio --host 0.0.0.0 --token 긴-임의-문자열
 ```
 - 다른 기기에서는 브라우저로 `http://서버주소:8765`를 열고 토큰을 입력해요. 확장 프로그램에도 같은 주소와 토큰을 넣어요.
 - 인터넷에 직접 노출하지 말고 Tailscale 같은 VPN이나 HTTPS 리버스 프록시 뒤에 두세요.
-- 서버에서 CLI를 쓰려면 그 서버에서도 `codex login`이 되어 있어야 해요. 서버 모드에서는 API 제공자(Anthropic·OpenRouter)가 더 편해요.
+- 서버에서 Claude CLI를 쓰려면 그 서버에서도 `claude`가 로그인되어 있어야 해요. ChatGPT는 위의 주소 붙여 넣기로 로그인해요.
 - 토큰 없이 실행하면 서버는 `localhost`에서만 응답해요.
 
 ## 7. 개발

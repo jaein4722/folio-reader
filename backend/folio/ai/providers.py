@@ -5,9 +5,10 @@ Every provider implements `stream()`, an async iterator of events:
     {"t": "status", "text": "..."}  progress (e.g. "생각 중…"), not part of the answer
 `complete()` collects the deltas into one string.
 
-CLI providers (Codex, Claude Code, any custom command) are configured in
-settings, including extra command-line arguments, so users can tune speed
-without touching code. `preview_command()` shows the exact argv.
+CLI providers (Claude Code, any custom command) are configured in settings,
+including extra command-line arguments, so users can tune speed without
+touching code. `preview_command()` shows the exact argv. ChatGPT (Codex models
+on the user's ChatGPT plan) signs in with OAuth and lives in `chatgpt.py`.
 """
 from __future__ import annotations
 
@@ -73,6 +74,10 @@ class Provider:
         raise NotImplementedError
         yield {}  # pragma: no cover
 
+    def ready(self) -> tuple[bool, str]:
+        """Cheap local check for the settings screen: (usable, short Korean note)."""
+        return True, ""
+
     async def complete(self, system, messages, images=None, max_tokens=4000) -> str:
         out = []
         async for ev in self.stream(system, messages, images, max_tokens):
@@ -90,6 +95,15 @@ class CLIProvider(Provider):
 
     def build(self, workdir: Path, image_paths: list[str]) -> list[str]:
         raise NotImplementedError
+
+    def ready(self):
+        try:
+            cmd = self.build(Path("."), [])
+        except ProviderError as e:
+            return False, str(e)
+        if not shutil.which(cmd[0]):
+            return False, f"'{cmd[0]}' 명령 없음"
+        return True, ""
 
     def preview_command(self) -> list[str]:
         return self.build(Path("<임시폴더>"), ["<이미지.png>"] if self.conf.get("_preview_images") else [])
@@ -141,79 +155,6 @@ class CLIProvider(Provider):
             p.write_bytes(img)
             paths.append(str(p))
         return paths
-
-
-# ---------------------------------------------------------------- Codex
-class CodexCLI(CLIProvider):
-    """`codex exec --json`: JSONL events thread.started / item.* / turn.completed."""
-    kind = "codex_cli"
-
-    def build(self, workdir, image_paths):
-        c = self.conf
-        cmd = _split(c.get("command") or "codex") + [
-            "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--json",
-            "--output-last-message", str(Path(workdir) / "last.txt")]
-        if c.get("model"):
-            cmd += ["-m", c["model"]]
-        if c.get("effort"):
-            cmd += ["-c", f"model_reasoning_effort={c['effort']}"]
-        cmd += _split(c.get("extra_args"))
-        cmd.append("-")  # prompt from stdin
-        for p in image_paths:  # last: -i takes several values and would swallow "-"
-            cmd += ["-i", p]
-        return cmd
-
-    async def stream(self, system, messages, images=None, max_tokens=4000):
-        with tempfile.TemporaryDirectory(prefix="folio-codex-") as td:
-            td = Path(td)
-            cmd = self.build(td, self._write_images(td, images))
-            emitted: dict[str, str] = {}
-            got_any = False
-            raw: list[str] = []
-            last_err = ""
-            async for line in self._lines(cmd, td, _flatten(system, messages)):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except json.JSONDecodeError:
-                    raw.append(line)
-                    continue
-                typ = ev.get("type", "")
-                item = ev.get("item") or {}
-                itype = item.get("type") or item.get("item_type") or ""
-                if typ in ("item.started", "item.updated", "item.completed"):
-                    if itype in ("agent_message", "assistant_message"):
-                        iid = item.get("id", "msg")
-                        text = item.get("text") or ""
-                        prev = emitted.get(iid, "")
-                        if text.startswith(prev) and len(text) > len(prev):
-                            if prev == "" and got_any:
-                                yield {"t": "delta", "text": "\n\n"}
-                            yield {"t": "delta", "text": text[len(prev):]}
-                            emitted[iid] = text
-                            got_any = True
-                    elif itype == "reasoning" and typ == "item.started":
-                        yield {"t": "status", "text": "생각 중…"}
-                    elif itype and typ == "item.started":
-                        yield {"t": "status", "text": f"{itype} 실행 중…"}
-                elif typ == "turn.failed":
-                    msg = (ev.get("error") or {}).get("message") if isinstance(ev.get("error"), dict) else ev.get("message")
-                    raise ProviderError(f"codex 오류: {msg or last_err or line[:300]}")
-                elif typ == "error":
-                    # also used for transient notices such as "Reconnecting... 2/5": report, keep going
-                    last_err = ev.get("message") or str(ev.get("error") or "")
-                    yield {"t": "status", "text": f"codex: {last_err[:120]}"}
-            if not got_any:
-                last = td / "last.txt"
-                text = last.read_text(errors="replace").strip() if last.exists() else ""
-                text = text or "\n".join(raw).strip()
-                if text:
-                    yield {"t": "delta", "text": text}
-                    return
-                raise ProviderError(f"codex 실패 (exit {getattr(self, 'returncode', '?')}): "
-                                    f"{last_err or (getattr(self, 'stderr', '') or '')[-800:]}")
 
 
 # ---------------------------------------------------------------- Claude Code
@@ -319,8 +260,19 @@ async def _sse(resp: httpx.Response) -> AsyncIterator[dict]:
             continue
 
 
+def _key_status(value: str | None) -> tuple[bool, str]:
+    if secret(value) or (value or "").startswith("••••"):
+        return True, ""
+    if (value or "").startswith("env:"):
+        return False, f"환경 변수 {value[4:]} 없음"
+    return False, "API 키 없음"
+
+
 class AnthropicAPI(Provider):
     kind = "anthropic"
+
+    def ready(self):
+        return _key_status(self.conf.get("api_key"))
 
     async def stream(self, system, messages, images=None, max_tokens=4000):
         key = secret(self.conf.get("api_key"))
@@ -349,6 +301,14 @@ class AnthropicAPI(Provider):
 class OpenAICompat(Provider):
     """OpenAI, OpenRouter, vLLM, Ollama, LM Studio — anything with /chat/completions."""
     kind = "openai"
+
+    def ready(self):
+        base = self.conf.get("base_url") or ""
+        if not base:
+            return False, "Base URL 없음"
+        if any(h in base for h in ("localhost", "127.0.0.1", "[::1]")):
+            return True, ""
+        return _key_status(self.conf.get("api_key"))
 
     async def stream(self, system, messages, images=None, max_tokens=4000):
         base = (self.conf.get("base_url") or "https://api.openai.com/v1").rstrip("/")
@@ -395,11 +355,14 @@ class EchoProvider(Provider):
             yield {"t": "delta", "text": w + " "}
 
 
-TYPES = {"codex_cli": CodexCLI, "claude_cli": ClaudeCLI, "custom_cli": CustomCLI,
+TYPES = {"claude_cli": ClaudeCLI, "custom_cli": CustomCLI,
          "anthropic": AnthropicAPI, "openai": OpenAICompat, "echo": EchoProvider}
 
 
 def make_provider(conf: dict) -> Provider:
+    if conf.get("type") == "chatgpt":
+        from .chatgpt import ChatGPTPlan  # imports this module; keep the import lazy
+        return ChatGPTPlan(conf)
     cls = TYPES.get(conf.get("type", ""))
     if not cls:
         raise ProviderError(f"지원하지 않는 provider type: {conf.get('type')}")

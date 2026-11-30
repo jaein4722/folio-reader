@@ -63,6 +63,8 @@ h2 { font-size: 18px; margin: 0; } h3 { font-size: 14px; margin: 0 0 8px; } h4 {
 .factions button { background: none; border: none; color: var(--ink2); padding: 0 3px; font-size: 12px; }
 .side-foot { display: flex; align-items: center; gap: 6px; padding: 10px; font-size: 12px; color: var(--ink2); border-top: 1px solid var(--line); }
 .side-foot button { margin-left: auto; padding: 3px 10px; }
+button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border-radius: 99px; padding: 6px 16px; font-weight: 600; }
+@media (prefers-color-scheme: dark) { button.chatgpt { background: #fff; color: #0d0d0d; border-color: #fff; } }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #aaa; } .dot.ok { background: #3c9a6b; } .dot.down { background: var(--warn); }
 .lib-main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 14px 22px; }
 .toolbar { display: flex; gap: 8px; }
@@ -174,3 +176,22 @@ h2 { font-size: 18px; margin: 0; } h3 { font-size: 14px; margin: 0 0 8px; } h4 {
 .presets { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
 .presets button { padding: 2px 9px; font-size: 12px; }
 .testres { font-size: 12px; }
+/* AI connections (settings) */
+.ai-acct { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: var(--bg); }
+.ai-acct b { font-size: 13.5px; }
+.ai-acct-step { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sdot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.sdot.on { background: var(--acc); } .sdot.off { background: var(--warn); }
+.ai-list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
+.ai-row + .ai-row { border-top: 1px solid var(--line); }
+.ai-row-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; font-size: 13px; }
+.ai-row-head:hover { background: var(--bg); }
+.ai-row-model { color: var(--ink2); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.ai-row .chev { color: var(--ink2); font-size: 11px; width: 10px; }
+.ai-row .testres { padding: 0 12px 8px 30px; }
+.ai-row-body { padding: 4px 12px 10px 30px; background: var(--bg); border-top: 1px dashed var(--line); }
+.ai-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.ai-kind { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.ai-kind:hover { border-color: var(--acc); }
+.ai-kind small { color: var(--ink2); font-size: 11.5px; font-weight: normal; line-height: 1.4; }
+.ai-kind.cancel { justify-content: center; align-items: center; color: var(--ink2); }

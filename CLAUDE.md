@@ -6,7 +6,8 @@ Two goals, in priority order:
 1. **Exact BibTeX.** Bibliographic data comes from authoritative sources and is stored verbatim.
 2. **Reading help.** 3-line summary, detailed summary, Q&A over the whole paper, explain/translate a
    selection, AI highlights, region (figure/table/equation) capture. All backed by the user's own AI
-   (Codex CLI, Claude Code CLI, Anthropic API, OpenAI-compatible incl. OpenRouter, custom CLI).
+   (ChatGPT plan via Sign in with ChatGPT, Claude Code CLI, Anthropic API, OpenAI-compatible incl.
+   OpenRouter, custom CLI).
 
 The UI is in Korean. Write user-facing strings in Korean; code, comments and commit messages in English.
 
@@ -28,11 +29,12 @@ backend/folio/
   pdftext.py         PyMuPDF text extraction + first-page title/arXiv/DOI sniffing
   bib/bibtex.py      lossless BibTeX parse, set_key, protect_title, make_key
   bib/resolver.py    DBLP -> DOI (content negotiation) -> DBLP CoRR -> arXiv; optional verifier hook
-  ai/providers.py    provider interface: stream() events; Codex/Claude/custom CLIs, Anthropic, OpenAI-compat
+  ai/providers.py    provider interface: stream() events; Claude/custom CLIs, Anthropic, OpenAI-compat
+  ai/chatgpt.py      Sign in with ChatGPT (OAuth + PKCE, 127.0.0.1 callback, refresh) + Responses API provider
   ai/features.py     Job builders for each reading feature; run_job / stream_job
   ai/jev.py          decision-model calls (OpenRouter Decisions API): same_paper, route
   web/               BUILT frontend (committed so `pip install` works without Node)
-backend/tests/       pytest; network mocked with httpx.MockTransport; fake codex/claude executables
+backend/tests/       pytest; network mocked with httpx.MockTransport; fake claude executable; mocked OpenAI auth
 frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfView.tsx, BibPanel.tsx, Settings.tsx, api.ts
 extension/           Chrome MV3 extension: import current page/link into Folio
 docs/                ARCHITECTURE.md, ROADMAP.md
@@ -71,6 +73,10 @@ before committing (the built assets are part of the repo).
 - Without a token the server answers only for localhost Host headers; with `--host` other than
   localhost a token is mandatory.
 - AI highlights are kept only if the sentence is found in the extracted text (`_anchor`).
+- **ChatGPT plan usage only through the documented flow.** Sign in with ChatGPT (dynamic client
+  registration, `auth.openai.com/api/accounts/*`) and the public `api.openai.com/v1/responses`. Never reuse
+  the Codex CLI's OAuth client ID, never call `chatgpt.com/backend-api`, and don't shell out to `codex`.
+  Tokens live in `~/.config/folio/auth/` (0600), never in `config.json` or the library.
 
 ## Conventions
 
@@ -86,6 +92,7 @@ before committing (the built assets are part of the repo).
 ## Things that were never verified against the live services
 
 The sandbox this was built in had no access to DBLP, arXiv, doi.org, Crossref, OpenRouter or a logged-in
-Codex/Claude. Parsers follow the documented formats and are covered by mocks, but the first real runs
-should be watched: DBLP JSON hits, `arxiv.org/bibtex/<id>`, doi.org BibTeX, `codex exec --json` events
-(`item.updated` may or may not carry partial text), `claude -p --output-format stream-json` deltas.
+Claude or a ChatGPT account. Parsers follow the documented formats and are covered by mocks, but the first
+real runs should be watched: DBLP JSON hits, `arxiv.org/bibtex/<id>`, doi.org BibTeX,
+`claude -p --output-format stream-json` deltas, and the whole Sign in with ChatGPT flow (registration
+callback, ID-token validation, refresh rotation, `/v1/models`, Responses SSE with a ChatGPT-plan token).

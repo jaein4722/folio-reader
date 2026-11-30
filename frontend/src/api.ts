@@ -53,7 +53,16 @@ async function req<T>(method: string, path: string, body?: unknown, raw = false)
   return (raw ? r.text() : r.json()) as Promise<T>;
 }
 
-export type StreamHandlers = { onDelta?: (text: string, full: string) => void; onStatus?: (text: string) => void };
+export type ProviderStatus = { ready: boolean; note: string };
+/** Server-wide ChatGPT sign-in. `logged_in` = signed in with ChatGPT plan usage granted;
+ *  `signed_in` without it = the user declined plan usage. `pending` is set while a sign-in is in progress. */
+export type ChatGPTAuth = {
+  logged_in: boolean; signed_in: boolean; email: string; registered: boolean; welcome: boolean; usage_url: string;
+  revoked?: boolean | null;
+  pending: null | { mode: "browser"; auth_url?: string; error?: string | null };
+};
+
+export type StreamHandlers ={ onDelta?: (text: string, full: string) => void; onStatus?: (text: string) => void };
 
 /** POST and read an NDJSON event stream: {"t":"delta"|"status"|"done"|"error"}. Resolves with the done result. */
 async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): Promise<T> {
@@ -94,6 +103,14 @@ export const api = {
     stream<Chat>(`/api/papers/${id}/chats/${cid}/stream`, { message, ...opts }, h),
   previewCommand: (conf: any) => req<{ command: string | null }>("POST", "/api/providers/preview", conf),
   testProvider: (conf: any) => req<{ ok: boolean; reply?: string; error?: string; seconds: number; first_token_seconds?: number | null }>("POST", "/api/providers/test", conf),
+  providerStatus: (providers: Record<string, any>) => req<Record<string, ProviderStatus>>("POST", "/api/providers/status", { providers }),
+  chatgpt: () => req<ChatGPTAuth>("GET", "/api/auth/chatgpt"),
+  chatgptLogin: (opts: { new_account?: boolean; consent?: boolean } = {}) => req<ChatGPTAuth & { auth_url: string }>("POST", "/api/auth/chatgpt/login", opts),
+  chatgptComplete: (redirect_url: string) => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/complete", { redirect_url }),
+  chatgptModels: () => req<{ slug: string; display_name: string }[]>("GET", "/api/auth/chatgpt/models"),
+  chatgptAck: () => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/ack"),
+  chatgptCancel: () => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/cancel"),
+  chatgptLogout: () => req<ChatGPTAuth>("POST", "/api/auth/chatgpt/logout"),
   health: () => req<{ ok: boolean; library: string; version: string }>("GET", "/api/health"),
   folders: () => req<Folder[]>("GET", "/api/folders"),
   createFolder: (name: string, parent: string | null) => req<Folder>("POST", "/api/folders", { name, parent }),

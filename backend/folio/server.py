@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from . import config, service
 from .ai import features as ai
+from .ai import chatgpt
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
 from .storage import Library
@@ -458,6 +459,75 @@ async def provider_test(request: Request):
         return {"ok": False, "error": str(e)[:600], "seconds": round(time.monotonic() - t0, 2)}
     return {"ok": True, "reply": "".join(out).strip()[:200], "seconds": round(time.monotonic() - t0, 2),
             "first_token_seconds": round(first, 2) if first else None}
+
+
+@app.post("/api/providers/status")
+async def provider_status(request: Request):
+    """Readiness of each (possibly unsaved) provider: CLI on PATH, API key present, ChatGPT signed in."""
+    body = await request.json()
+    out = {}
+    for name, conf in (body.get("providers") or {}).items():
+        try:
+            ok, note = make_provider(conf).ready()
+        except Exception as e:
+            ok, note = False, str(e)[:80]
+        out[name] = {"ready": ok, "note": note}
+    return out
+
+
+# ---------------- ChatGPT sign-in (server-wide, tokens in ~/.config/folio/auth) ----------------
+class RedirectIn(BaseModel):
+    redirect_url: str
+
+
+class LoginIn(BaseModel):
+    new_account: bool = False  # register a different ChatGPT account instead of reusing the saved one
+    consent: bool = False      # ask again for ChatGPT plan permission after it was declined
+
+
+@app.get("/api/auth/chatgpt")
+def chatgpt_status():
+    return chatgpt.auth().status()
+
+
+@app.post("/api/auth/chatgpt/login")
+async def chatgpt_login(body: LoginIn | None = None):
+    body = body or LoginIn()
+    try:
+        return await chatgpt.auth().start_browser(new_account=body.new_account, consent=body.consent)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/auth/chatgpt/complete")
+async def chatgpt_complete(body: RedirectIn):
+    try:
+        return await chatgpt.auth().complete(body.redirect_url)
+    except Exception as e:
+        _err(e)
+
+
+@app.get("/api/auth/chatgpt/models")
+async def chatgpt_models():
+    try:
+        return await chatgpt.auth().models()
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/auth/chatgpt/ack")
+async def chatgpt_ack():  # async: same thread as token refreshes, so no lost write
+    return chatgpt.auth().acknowledge_welcome()
+
+
+@app.post("/api/auth/chatgpt/cancel")
+async def chatgpt_cancel():
+    return await chatgpt.auth().cancel()
+
+
+@app.post("/api/auth/chatgpt/logout")
+async def chatgpt_logout():
+    return await chatgpt.auth().logout()
 
 
 @app.get("/api/papers/{pid}/chats")

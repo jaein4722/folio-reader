@@ -1,5 +1,5 @@
-"""Streaming + CLI customization tests. Fake `codex` / `claude` executables emit the
-JSONL event formats of the real CLIs so parsing can be tested without logins."""
+"""Streaming + CLI customization tests. A fake `claude` executable emits the JSONL
+event format of the real CLI so parsing can be tested without a login."""
 import asyncio
 import json
 import os
@@ -11,30 +11,6 @@ import pytest
 
 from folio.ai import providers as P
 from folio.ai.providers import Msg, ProviderError, make_provider, preview
-
-FAKE_CODEX = r'''#!PYTHON
-import json, os, sys
-args = sys.argv[1:]
-prompt = sys.stdin.read()
-assert "--json" in args and args[args.index("-") - 0] == "-"
-open(os.environ["ARGS_LOG"], "w").write(json.dumps(args))
-mode = os.environ.get("FAKE_MODE", "incremental")
-def ev(o): print(json.dumps(o), flush=True)
-ev({"type": "thread.started", "thread_id": "t1"})
-ev({"type": "turn.started"})
-if mode == "fail":
-    ev({"type": "turn.failed", "error": {"message": "usage limit reached"}}); sys.exit(1)
-ev({"type": "error", "message": "Reconnecting... 1/5"})  # transient, must not abort
-ev({"type": "item.started", "item": {"id": "r1", "type": "reasoning", "text": ""}})
-ev({"type": "item.completed", "item": {"id": "r1", "type": "reasoning", "text": "thinking"}})
-if mode == "incremental":
-    ev({"type": "item.updated", "item": {"id": "m1", "type": "agent_message", "text": "Hel"}})
-    ev({"type": "item.updated", "item": {"id": "m1", "type": "agent_message", "text": "Hello wor"}})
-ev({"type": "item.completed", "item": {"id": "m1", "type": "agent_message", "text": "Hello world"}})
-last = args[args.index("--output-last-message") + 1]
-open(last, "w").write("Hello world")
-ev({"type": "turn.completed", "usage": {}})
-'''
 
 FAKE_CLAUDE = r'''#!PYTHON
 import json, os, sys
@@ -57,7 +33,7 @@ ev({"type": "result", "is_error": False, "result": "안녕하세요 [p.2]"})
 def fakebin(tmp_path, monkeypatch):
     d = tmp_path / "bin"
     d.mkdir()
-    for name, src in [("codex", FAKE_CODEX), ("claude", FAKE_CLAUDE)]:
+    for name, src in [("claude", FAKE_CLAUDE)]:
         p = d / name
         p.write_text(src.replace("#!PYTHON", "#!" + sys.executable))
         p.chmod(p.stat().st_mode | stat.S_IEXEC)
@@ -75,29 +51,6 @@ async def collect(p, images=None):
 
 def deltas(evs):
     return "".join(e["text"] for e in evs if e["t"] == "delta")
-
-
-def test_codex_incremental_and_args(fakebin):
-    p = make_provider({"type": "codex_cli", "command": "codex", "model": "gpt-x", "effort": "low",
-                       "extra_args": "-c foo=bar"})
-    evs = asyncio.run(collect(p, images=[b"\x89PNG"]))
-    assert deltas(evs) == "Hello world"
-    assert [e["text"] for e in evs if e["t"] == "delta"] == ["Hel", "lo wor", "ld"]  # really incremental
-    assert any(e["t"] == "status" and "Reconnecting" in e["text"] for e in evs)
-    args = json.loads((fakebin / "args.json").read_text())
-    assert args[:2] == ["exec", "--skip-git-repo-check"]
-    assert ["-m", "gpt-x"] == args[args.index("-m"):args.index("-m") + 2]
-    assert "model_reasoning_effort=low" in args and "foo=bar" in args
-    assert args.index("-") < args.index("-i")  # images after the stdin marker
-
-
-def test_codex_final_only_and_failure(fakebin, monkeypatch):
-    monkeypatch.setenv("FAKE_MODE", "final")
-    p = make_provider({"type": "codex_cli"})
-    assert deltas(asyncio.run(collect(p))) == "Hello world"
-    monkeypatch.setenv("FAKE_MODE", "fail")
-    with pytest.raises(ProviderError, match="usage limit"):
-        asyncio.run(collect(p))
 
 
 def test_claude_stream_lean(fakebin, monkeypatch):
@@ -125,7 +78,8 @@ def test_custom_cli_streams_stdout(tmp_path):
 
 
 def test_missing_cli_message():
-    p = make_provider({"type": "codex_cli", "command": "definitely-not-installed-xyz"})
+    p = make_provider({"type": "claude_cli", "command": "definitely-not-installed-xyz"})
+    assert p.ready() == (False, "'definitely-not-installed-xyz' 명령 없음")
     with pytest.raises(ProviderError, match="찾을 수 없습니다"):
         asyncio.run(collect(p))
 
@@ -135,7 +89,7 @@ def test_preview():
     assert s.startswith("claude -p --output-format stream-json") and "--effort low" in s and "<짧은 시스템 프롬프트>" in s
     assert preview({"type": "openai"}) is None
     with pytest.raises(ProviderError):
-        preview({"type": "codex_cli", "extra_args": "'unclosed"})
+        preview({"type": "claude_cli", "extra_args": "'unclosed"})
 
 
 def _mock_async_client(monkeypatch, handler):
@@ -191,7 +145,12 @@ def test_stream_endpoints(tmp_path, monkeypatch):
     ev = events(tc.post(f"/api/papers/{p['id']}/stream/explain", json={"text": "x"}))
     assert ev[-1]["t"] == "error" and "nope" in ev[-1]["message"]
     # preview + test endpoints
-    assert "codex exec" in tc.post("/api/providers/preview", json={"type": "codex_cli"}).json()["command"]
+    assert "claude -p" in tc.post("/api/providers/preview", json={"type": "claude_cli"}).json()["command"]
+    st = tc.post("/api/providers/status", json={"providers": {
+        "e": {"type": "echo"}, "k": {"type": "anthropic", "api_key": "env:FOLIO_TEST_UNSET_KEY"},
+        "l": {"type": "openai", "base_url": "http://127.0.0.1:11434/v1"}, "bad": {"type": "nope"}}}).json()
+    assert st["e"]["ready"] and st["l"]["ready"] and not st["bad"]["ready"]
+    assert st["k"] == {"ready": False, "note": "환경 변수 FOLIO_TEST_UNSET_KEY 없음"}
     t = tc.post("/api/providers/test", json={"type": "echo"}).json()
     assert t["ok"] and t["first_token_seconds"] is not None
     server._state.clear()

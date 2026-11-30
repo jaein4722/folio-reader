@@ -14,6 +14,9 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
   required-field validation per entry type.
 - Streaming for all text features (NDJSON); CLI customization (extra args, presets, Claude lean mode,
   custom CLI provider), command preview and speed test in settings.
+- Codex without the CLI: Sign in with ChatGPT (OpenAI's documented flow for local/open-source apps) and the
+  public Responses API; account models in the picker. Settings → AI 연결 redesigned (account block, readiness
+  badges, add-connection picker, rename that updates feature assignments).
 
 ## Next — P1: bibliography hardening
 
@@ -40,8 +43,11 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 11. Q&A evidence: ask for short verbatim quotes as evidence, anchor them in the PDF like highlights,
     click → jump + flash. Mark claims not found in the paper.
 12. Prompts out of code: `prompts/*.md` defaults + per-feature overrides in settings.
-13. CLI speed: reuse a session per paper/chat (`codex exec resume`, `claude --resume`) so the paper text is
-    sent once; consider long-lived `codex app-server` / `claude --input-format stream-json`.
+13. Speed: reuse a session per paper/chat for Claude (`claude --resume`, long-lived
+    `claude --input-format stream-json`) so the paper text is sent once. ChatGPT route: no
+    `previous_response_id` over HTTP; check whether prompt caching or WebSocket continuation helps.
+13a. ChatGPT: several saved accounts (picker), and the "Using ChatGPT plan · Manage usage" hint near the chat box
+    per OpenAI's UI guidelines.
 
 ## P2
 
@@ -67,6 +73,8 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 - Name: candidates Seoan (서안) or Hanji (한지); PyPI `folio` is taken (package is `folio-reader`).
 - License before going public: AGPL-3.0 (because of PyMuPDF), or switch PDF extraction to pdfplumber (MIT).
 - Default port: 8765 today; `24817` suggested (avoids common dev ports, Zotero 23119, ephemeral ranges).
+- ChatGPT plan usage is offered to open-source and locally run personal apps; a remotely hosted deployment
+  (`--host` home server) is a grey area unless the project is open source (or joins OpenAI's waitlist).
 
 ## Explicitly out of scope
 
