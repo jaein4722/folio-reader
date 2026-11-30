@@ -39,7 +39,7 @@ DEFAULT: dict[str, Any] = {
     },
     "features": {
         "summary": "codex", "explain": "codex", "translate": "codex",
-        "chat": "codex", "highlights": "codex",
+        "chat": "codex", "highlights": "codex", "equation": "codex",
     },
     "jev": {
         "enabled": False,

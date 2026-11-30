@@ -5,6 +5,10 @@ import PdfView, { Capture, PdfHandle, Selection } from "./PdfView";
 import Markdown from "./Markdown";
 import BibPanel, { CopyBibButton } from "./BibPanel";
 import { copyText } from "./clipboard";
+import EquationDialog from "./Equation";
+import CitationCard, { entryAt } from "./Citation";
+import type { RefEntry } from "./api";
+import type { CiteClick, LinkTarget } from "./PdfView";
 
 type Tab = "summary" | "chat" | "highlights" | "translate" | "bib";
 const CAT_LABEL: Record<string, string> = { contribution: "기여", method: "방법", result: "결과", limitation: "한계" };
@@ -46,12 +50,32 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [paper, setPaper] = useState<Paper | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("folio.tab") as Tab) || "summary");
-  const [zoom, setZoom] = useState(() => +(localStorage.getItem("folio.zoom") || 1));
+  // last page and zoom are remembered per paper (falling back to the last zoom used anywhere)
+  const posKey = `folio.pos.${id}`;
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(posKey) || "null"); } catch { return null; } })();
+  const [zoom, setZoom] = useState(() => +(saved?.zoom || localStorage.getItem("folio.zoom") || 1));
+  const [showOutline, setShowOutline] = useState(false);
+  const restored = useRef(false);
   const [page, setPage] = useState(1);
   const [numPages, setNumPages] = useState(0);
   const [panelW, setPanelW] = useState(() => +(localStorage.getItem("folio.panelW") || 420));
   const [sel, setSel] = useState<Selection | null>(null);
   const [cap, setCap] = useState<Capture | null>(null);
+  const [eqCap, setEqCap] = useState<Capture | null>(null);
+  const [cite, setCite] = useState<{ entry: RefEntry; x: number; y: number } | null>(null);
+  const refs = useRef<Promise<RefEntry[]> | null>(null);
+  const references = () => (refs.current ??= api.references(id).then((r) => r.entries).catch(() => { refs.current = null; return []; }));
+  const onLink = async (t: LinkTarget) => {
+    const e = entryAt(await references(), t.page, t.x, t.y);
+    if (!e) return false;
+    setCite({ entry: e, x: t.clientX, y: t.clientY });
+    return true;
+  };
+  useEffect(() => { refs.current = null; setCite(null); restored.current = false; }, [id]);
+  const onCite = async (c: CiteClick) => {
+    const e = (await references()).find((x) => x.number === c.number);
+    if (e) setCite({ entry: e, x: c.clientX, y: c.clientY });
+  };
   const [captureMode, setCaptureMode] = useState(false);
   const [card, setCard] = useState<{ title: string; text: string; loading: boolean; status?: string; x: number; y: number } | null>(null);
   const [s3, setS3] = useState<AIText | null>(null);
@@ -78,11 +102,16 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     api.chats(id).then((cs) => { setChats(cs); setChatId(cs[0]?.id || null); });
   }, [id]);
   useEffect(() => { localStorage.setItem("folio.tab", tab); }, [tab]);
-  useEffect(() => { localStorage.setItem("folio.zoom", String(zoom)); }, [zoom]);
+  useEffect(() => { try { localStorage.setItem("folio.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
+  useEffect(() => {
+    if (!numPages || !restored.current) return;
+    try { localStorage.setItem(posKey, JSON.stringify({ page, zoom })); } catch { /* ignore */ }
+  }, [page, zoom, numPages]);
+  useEffect(() => { if (numPages && !restored.current) setTimeout(() => { restored.current = true; }, 800); }, [numPages]);
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [chats, chatId, busy.chat, live.chat?.text]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setCaptureMode(false); setSel(null); setCap(null); setCard(null); }
+      if (e.key === "Escape") { setCaptureMode(false); setSel(null); setCap(null); setCard(null); setCite(null); }
     };
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
@@ -166,6 +195,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
           <button className="ghost" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}>−</button>
           <span className="zoom">{Math.round(zoom * 100)}%</span>
           <button className="ghost" onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}>＋</button>
+          <button className={showOutline ? "" : "ghost"} title="PDF 목차" onClick={() => setShowOutline(!showOutline)}>목차</button>
           <button className={captureMode ? "" : "ghost"} title="그림·표·수식 영역 캡처" onClick={() => setCaptureMode(!captureMode)}>⬚ 영역</button>
           <CopyBibButton paper={paper} />
           <button className="ghost" onClick={onSettings}>설정</button>
@@ -176,7 +206,9 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
           {paper.has_pdf ? (
             <PdfView ref={pdf} url={api.pdfUrl(id)} zoom={zoom} highlights={shownHl} captureMode={captureMode}
               onPage={setPage} onNumPages={setNumPages} onSelect={setSel}
-              onCapture={(c) => setCap(c)} onCaptureEnd={() => setCaptureMode(false)} />
+              onCapture={(c) => setCap(c)} onCaptureEnd={() => setCaptureMode(false)} onLink={onLink} onCite={onCite}
+              previewText={async (t) => entryAt(await references(), t.page, t.x, t.y)?.text ?? null}
+              showOutline={showOutline} onCloseOutline={() => setShowOutline(false)} initialPage={saved?.page} />
           ) : (
             <div className="center-msg">
               <p>이 논문에는 PDF가 없습니다.</p>
@@ -201,10 +233,15 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
             <div className="popover" style={{ left: Math.min(innerWidth - 300, cap.rect.left), top: Math.min(innerHeight - 60, cap.rect.bottom + 8) }}>
               <img className="cap-thumb" src={"data:image/png;base64," + cap.image} />
               <button onClick={() => explainSel({ text: "(선택한 영역의 이미지)", page: cap.page, rect: cap.rect }, cap.image)}>설명</button>
+              <button onClick={() => { setEqCap(cap); setCap(null); }} title="수식을 LaTeX로 읽어 복사">LaTeX</button>
               <button onClick={() => { setAttach({ image: cap.image, page: cap.page }); setTab("chat"); setCap(null); }}>채팅에 첨부</button>
               <button className="ghost" onClick={() => setCap(null)}>✕</button>
             </div>
           )}
+          {eqCap && <EquationDialog paperId={id} cap={eqCap} onClose={() => setEqCap(null)} />}
+          {cite && <CitationCard paperId={id} entry={cite.entry} at={{ x: cite.x, y: cite.y }} onClose={() => setCite(null)}
+            onJump={(e) => { setCite(null); pdf.current?.scrollToPage(e.page, undefined, e.rect[1]); }}
+            onOpen={(pid) => { setCite(null); go(`/paper/${pid}`); }} />}
           {card && (
             <div className="card-float" style={{ left: card.x, top: card.y }}>
               <div className="row between"><b>{card.title}</b>

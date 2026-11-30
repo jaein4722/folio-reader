@@ -204,3 +204,19 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .copybib button { border-radius: 6px 0 0 6px; white-space: nowrap; }
 .copybib select { border: 1px solid var(--acc); border-left: 0; border-radius: 0 6px 6px 0; background: var(--acc2); color: var(--acc); font-size: 12px; padding: 0 4px; }
 .copybox textarea { width: 100%; min-height: 220px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.eqdialog { width: 640px; }
+.eqdialog .eq-src { display: block; max-width: 100%; max-height: 180px; margin: 10px auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.eqdialog textarea { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.eq-preview { overflow-x: auto; padding: 4px 8px; border: 1px dashed var(--line); border-radius: 6px; margin-bottom: 8px; }
+.citecard { width: 420px; max-width: calc(100vw - 16px); }
+.citecard .cite-rec { margin: 6px 0; } .citecard .cite-title { font-weight: 600; line-height: 1.35; }
+.citecard .cite-printed p { font-size: 12px; color: var(--ink2); margin: 4px 0 8px; }
+.link-preview { position: fixed; z-index: 40; width: 460px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; pointer-events: none; }
+.link-preview img { display: block; width: 100%; border-radius: 6px; background: #fff; }
+.link-preview p { margin: 4px 6px; font-size: 12.5px; line-height: 1.5; }
+.link-preview img { max-height: 360px; object-fit: contain; }
+.outline-panel { display: none; position: sticky; top: 8px; float: left; z-index: 5; width: 260px; max-height: calc(100vh - 120px); overflow: auto; margin: 8px 0 0 8px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; }
+.outline-panel.open { display: block; }
+.outline-panel ul { list-style: none; margin: 4px 0; padding-left: 12px; } .outline-panel > div > ul { padding-left: 0; }
+.outline-panel a { color: var(--ink); text-decoration: none; display: block; padding: 2px 0; cursor: pointer; }
+.outline-panel a:hover { color: var(--acc); }

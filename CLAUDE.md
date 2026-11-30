@@ -25,6 +25,8 @@ The UI is in Korean. Write user-facing strings in Korean; code, comments and com
 backend/folio/
   server.py          FastAPI app: REST + NDJSON streaming endpoints, auth guard, serves the built UI
   service.py         import (arXiv/DOI/PDF URL/upload), BibTeX resolve/apply, citation-key policy, export
+  references.py      the open paper's bibliography read from its PDF (no network) + entry title/author guesses
+  netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
   config.py          per-machine settings in ~/.config/folio/config.json (secrets live here, never in the library)
   pdftext.py         PyMuPDF text extraction + first-page title/arXiv/DOI sniffing
@@ -93,6 +95,9 @@ before committing (the built assets are part of the repo).
 - BibTeX output rules live in `docs/CITATION_ENGINE.md` (owner's spec + status notes at the top). Follow an
   existing standard where there is one (arXiv export form, BibTeX accent commands); otherwise define a Folio
   rule and write it down there. Golden-output tests in `tests/test_bib_sources.py` pin every preset.
+- Code adapted from a colleague's private project carries exactly the comment
+  `# Adapted from a colleague's private project (used with permission).` — logic only, never copied code,
+  and never that project's name. Their consent is needed before Folio goes public (docs/ROADMAP.md).
 - Every new backend behavior gets a pytest test. Use fixtures/mocks for dblp SPARQL, Crossref, arXiv,
   OpenRouter; never hit the network in tests. CLI providers are tested with fake executables
   (see `tests/test_streaming.py`).

@@ -22,6 +22,11 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
   public Responses API; account models in the picker. Settings → AI 연결 redesigned (account block, readiness
   badges, add-connection picker, rename that updates feature assignments).
 
+- Reader features (logic adapted from a colleague's private project, rewritten): citation cards from in-text
+  citations (links and printed numbers) with lookup / BibTeX / add-to-library, link and figure hover previews,
+  equation region -> LaTeX, page selection for long papers instead of truncation, PDF outline, per-paper
+  position, safe PDF-URL import (public addresses only).
+
 ## Next — P1: bibliography hardening
 
 1. Decision API as a pluggable verifier, default off: Jev (OpenRouter or TypeSafe direct), OpenAI
@@ -62,7 +67,7 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 14. Import existing `.bib` and merge: preserve keys, custom fields, case braces, LaTeX escapes; show a diff
     and affected `\cite{…}` (optionally scan a `.tex`) before applying.
 15. Shortcuts: `E` explain, `T` translate, `Cmd/Ctrl+drag` region capture.
-16. Equation region → LaTeX (vision model), copy.
+16. ~~Equation region → LaTeX~~ (done); next: auto-detect equations so a click is enough.
 17. Per-paper Markdown notes; export highlights + notes to Markdown.
 18. Tag UI (field exists).
 19. README: Chrome "Allow access to file URLs" for local PDFs.
@@ -71,8 +76,9 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 
 ## P3
 
-21. Smart citations: click `[12]` → parse reference list → resolve via DBLP/DOI → card → add to library.
-22. Cross-reference preview on figure/table links.
+21. ~~Smart citations~~ (done); next: "why is this cited" from the citing passages, collect cards → `.bib`.
+22. ~~Cross-reference preview~~ (done); next: paragraph-aligned / layout-preserving translation, AI outline
+    for PDFs without one.
 23. Matching evaluation set (same version, renamed published version, similar-but-different papers):
     measure false-accept and abstain rates per verifier.
 
@@ -80,6 +86,8 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 
 - Name: candidates Seoan (서안) or Hanji (한지); PyPI `folio` is taken (package is `folio-reader`).
 - License before going public: AGPL-3.0 (because of PyMuPDF), or switch PDF extraction to pdfplumber (MIT).
+- Before going public: code marked "Adapted from a colleague's private project (used with permission)"
+  needs that colleague's consent to be released under Folio's license (or must be rewritten).
 - Default port: 8765 today; `24817` suggested (avoids common dev ports, Zotero 23119, ephemeral ranges).
 - ChatGPT plan usage is offered to open-source and locally run personal apps; a remotely hosted deployment
   (`--host` home server) is a grey area unless the project is open source (or joins OpenAI's waitlist).

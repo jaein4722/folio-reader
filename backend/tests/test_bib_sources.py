@@ -371,3 +371,13 @@ def test_old_custom_field_list_migrates_to_custom_preset(tmp_path, monkeypatch):
     assert c["bib_preset"] == "custom" and c["bib_fields"] == ["pages", "volume"]
     (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume", "doi", "url"]}))
     assert config.load()["bib_preset"] == "standard"
+
+
+def test_iclr_under_a_corr_key_is_published():
+    """dblp files some early ICLR papers under journals/corr/ keys but types them Inproceedings/ICLR."""
+    rec = {**PUB, "title": "Neural Machine Translation by Jointly Learning to Align and Translate", "venue": "ICLR",
+           "authors": ["Dzmitry Bahdanau", "Kyunghyun Cho", "Yoshua Bengio"],
+           "procTitle": "3rd International Conference on Learning Representations, ICLR 2015"}
+    res = run(Resolver(client(FakeDblp({"journals/corr/BahdanauCB14": rec}))).resolve(
+        title=rec["title"], authors=rec["authors"]))
+    assert res.status == "dblp" and not res.is_preprint and res.record["booktitle"].startswith("3rd International")

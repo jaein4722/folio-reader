@@ -3,7 +3,7 @@ import { api, ChatGPTAuth, conn, ProviderStatus } from "./api";
 
 type P = Record<string, any>;
 
-const FEATURES: [string, string][] = [["summary", "요약 (3줄·상세)"], ["explain", "설명"], ["translate", "번역"], ["chat", "질문(채팅)"], ["highlights", "AI 하이라이트"]];
+const FEATURES: [string, string][] = [["summary", "요약 (3줄·상세)"], ["explain", "설명"], ["translate", "번역"], ["chat", "질문(채팅)"], ["highlights", "AI 하이라이트"], ["equation", "수식 → LaTeX (이미지 인식 필요)"]];
 
 /** What "＋ 연결 추가" offers. `name` is the suggested provider name. */
 const CATALOG: { name: string; label: string; desc: string; make: () => P }[] = [

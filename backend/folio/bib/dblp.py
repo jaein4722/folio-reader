@@ -38,6 +38,12 @@ def is_corr(key: str) -> bool:
     return key.startswith("journals/corr/")
 
 
+def _preprint(key: str, informal_type: str, venue: str) -> bool:
+    """dblp's own classification decides. Some early ICLR papers live under journals/corr/ keys yet are
+    typed Inproceedings with venue ICLR, so the key prefix alone is not enough."""
+    return bool(informal_type) or (is_corr(key) and venue in ("", "CoRR"))
+
+
 def check_key(key: str) -> str:
     if not KEY_RE.match(key or "") or ".." in key:
         raise ValueError(f"dblp 키 형식이 아닙니다: {key!r}")
@@ -101,7 +107,7 @@ class Dblp:
             if key and key not in out:
                 out[key] = {"key": key, "title": _val(b, "title").rstrip("."), "year": _val(b, "year"),
                             "venue": _val(b, "venue"), "type": _val(b, "type").removeprefix(BIBTEX_TYPE).lower(),
-                            "informal": bool(_val(b, "informal")) or is_corr(key)}
+                            "informal": _preprint(key, _val(b, "informal"), _val(b, "venue"))}
         return list(out.values())
 
     async def authors_of(self, keys: list[str]) -> dict[str, list[str]]:
@@ -172,7 +178,7 @@ class Dblp:
             "pages": first("pages"), "volume": first("volume"), "number": first("issue"),
             "doi": first("doi").removeprefix("https://doi.org/"), "url": first("ee"),
             "publisher": first("procPub") or first("pub"), "venue_short": first("venue"),
-            "dblp_key": key, "source": "dblp", "informal": bool(first("informal")) or is_corr(key),
+            "dblp_key": key, "source": "dblp", "informal": _preprint(key, first("informal"), first("venue")),
         }
         if btype in ("inproceedings", "incollection"):
             rec["booktitle"] = (first("procTitle") or first("venue")).rstrip(".")

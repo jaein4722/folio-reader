@@ -17,6 +17,7 @@ from .bib.dblp import SourceUnavailable
 from .bib.render import DEFAULT_FIELDS, PRESETS, render, render_full
 from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi
 from .pdftext import sniff
+from .netfetch import fetch_pdf
 from .storage import Library
 
 
@@ -307,10 +308,8 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
             meta = lib.create_paper({"doi": doi, "url": f"https://doi.org/{doi}",
                                      "folders": [folder] if folder else []}, None)
         elif q.startswith("http"):
-            resp = await client.get(q)
-            if resp.content[:4] != b"%PDF":
-                raise ValueError("PDF가 아닌 URL입니다. arXiv 주소, DOI, 또는 PDF 직접 링크를 넣어 주세요.")
-            return await import_pdf(lib, cfg, resp.content, folder, url=q, client=client)
+            final_url, pdf = await fetch_pdf(client, q)  # public addresses only, size-capped, must be a PDF
+            return await import_pdf(lib, cfg, pdf, folder, url=final_url, client=client)
         else:
             raise ValueError("arXiv ID/URL, DOI, 또는 PDF URL을 입력하세요.")
         return await resolve_bib(lib, cfg, meta["id"], client)
@@ -358,3 +357,78 @@ def export_bib(lib: Library, folder: str | None = None, include_sub: bool = True
         entries.append((p["bib"].get("key", ""), raw.strip()))
     entries.sort()
     return "\n\n".join(r for _, r in entries) + ("\n" if entries else "")
+
+
+# ---------------- the open paper's reference list (citation cards) ----------------
+def references(lib: Library, pid: str) -> dict:
+    """Entries of the paper's bibliography, read from its PDF once and cached."""
+    from . import references as refs
+    cached = lib.read_blob(pid, "references")
+    if cached and cached.get("version") == refs.VERSION:
+        return cached
+    path = lib.pdf_path(pid)
+    data = refs.extract(path) if path.exists() else {"version": refs.VERSION, "entries": []}
+    lib.write_blob(pid, "references", data)
+    return data
+
+
+def _in_library(lib: Library, record: dict | None, ids: dict, title: str | None) -> str | None:
+    rec = record or {}
+    dup = lib.find_duplicate(arxiv_id=rec.get("eprint") or ids.get("arxiv") or "", doi=rec.get("doi") or ids.get("doi") or "",
+                             norm=norm_title(rec.get("title") or title or ""))
+    return dup["id"] if dup else None
+
+
+async def lookup_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) -> dict:
+    """Identify one bibliography entry with the same deterministic resolver as the library."""
+    from . import references as refs
+    entries = references(lib, pid)["entries"]
+    if not 0 <= i < len(entries):
+        raise KeyError(i)
+    entry = entries[i]
+    text = entry["text"]
+    ids, title, authors = refs.identifiers(text), refs.title_guess(text), refs.authors_guess(text)
+    own = client is None
+    client = client or _client()
+    try:
+        r = make_resolver(cfg, client)
+        res = await r.resolve(title=title or "", doi=ids["doi"] or "", arxiv_id=ids["arxiv"] or "", authors=authors)
+    finally:
+        if own:
+            await client.aclose()
+    out = {"i": i, "entry": entry, "title_guess": title, "ids": ids, "notes": r.notes,
+           "candidate": r.candidate, "found": bool(res)}
+    if res:
+        raw, warn = render_full(res.record, "folio", **bib_style(cfg))
+        rec = res.record
+        out.update({"record": rec, "status": res.status, "is_preprint": res.is_preprint, "source_url": res.source_url,
+                    "bibtex": set_key(raw, make_key(parse_entry(render(rec, "x", "extended", unicode="utf8")),
+                                                     cfg.get("citekey_pattern") or "{auth}{year}{title}")),
+                    "render_warnings": warn})
+    out["in_library"] = _in_library(lib, res.record if res else None, ids, title)
+    return out
+
+
+async def add_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) -> dict:
+    """Put a cited work into the library, filed with the citing paper. arXiv/DOI entries come with
+    their PDF through the normal import; otherwise the resolved record is stored without a PDF."""
+    look = await lookup_reference(lib, cfg, pid, i, client)
+    if look["in_library"]:
+        return lib.get(look["in_library"]) | {"duplicate": True}
+    folders = lib.get(pid).get("folders") or []
+    rec = look.get("record") or {}
+    arxiv = rec.get("eprint") or look["ids"].get("arxiv")
+    doi = rec.get("doi") or look["ids"].get("doi")
+    if arxiv or doi:
+        meta = await import_query(lib, cfg, arxiv or doi, folders[0] if folders else None, client)
+        if len(folders) > 1:
+            meta["folders"] = sorted(set(meta.get("folders") or []) | set(folders))
+            lib.save_meta(meta)
+        return meta
+    if not look["found"]:
+        raise ValueError("이 참고문헌을 어느 출처에서도 확인하지 못해서 라이브러리에 넣지 않았어요.")
+    meta = lib.create_paper({"title": rec.get("title", ""), "authors": rec.get("authors", []), "year": rec.get("year", ""),
+                             "folders": folders}, None)
+    res = Resolved(rec, look["status"], look["source_url"], look["is_preprint"])
+    apply_resolved(lib, cfg, meta, res)
+    return lib.save_meta(meta)

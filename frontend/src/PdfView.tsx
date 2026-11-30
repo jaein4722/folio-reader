@@ -1,14 +1,18 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import { Document, Outline, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import type { Highlight } from "./api";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
-export type PdfHandle = { scrollToPage: (n: number, text?: string) => void };
+export type PdfHandle = { scrollToPage: (n: number, text?: string, y?: number) => void };
+/** Where an internal link or a printed citation points: page and position as page fractions. */
+export type LinkTarget = { page: number; x: number | null; y: number; clientX: number; clientY: number };
+export type CiteClick = { number: number; page: number; clientX: number; clientY: number };
 export type Selection = { text: string; page: number; rect: DOMRect };
-export type Capture = { image: string; page: number; rect: DOMRect };
+/** frac = [x, y, w, h] as fractions of the page: a stable key for the same region at any zoom. */
+export type Capture = { image: string; page: number; rect: DOMRect; frac: number[] };
 
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -88,8 +92,18 @@ const PdfView = forwardRef<PdfHandle, {
   url: string; zoom: number; highlights: Highlight[]; captureMode: boolean;
   onPage: (n: number) => void; onNumPages: (n: number) => void;
   onSelect: (s: Selection | null) => void; onCapture: (c: Capture) => void; onCaptureEnd: () => void;
-}>(function PdfView({ url, zoom, highlights, captureMode, onPage, onNumPages, onSelect, onCapture, onCaptureEnd }, ref) {
+  /** return true when the link was handled (e.g. a citation card opened) so the view doesn't jump */
+  onLink?: (t: LinkTarget) => Promise<boolean> | boolean; onCite?: (c: CiteClick) => void;
+  /** text to preview instead of a page crop (e.g. the bibliography entry at that target) */
+  previewText?: (t: LinkTarget) => Promise<string | null>;
+  showOutline?: boolean; onCloseOutline?: () => void;
+  /** page to open at (restored reading position) */
+  initialPage?: number;
+}>(function PdfView({ url, zoom, highlights, captureMode, onPage, onNumPages, onSelect, onCapture, onCaptureEnd, onLink, onCite, previewText, showOutline, onCloseOutline, initialPage }, ref) {
+  const [hasOutline, setHasOutline] = useState<boolean | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const pdfDoc = useRef<any>(null);
+  const pointer = useRef({ x: 0, y: 0 });
   const [num, setNum] = useState(0);
   const [boxW, setBoxW] = useState(800);
   const [visible, setVisible] = useState<Set<number>>(new Set([1, 2]));
@@ -104,6 +118,43 @@ const PdfView = forwardRef<PdfHandle, {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Keep a page anchored while page sizes change (restored position on open, zoom changes, the
+  // panel next to the PDF settling). The anchor is dropped as soon as the reader scrolls, clicks or types.
+  const anchor = useRef<number | null>(null);
+  const currentRef = useRef(1);
+  const startPage = useRef(initialPage);
+  const holdAt = (n: number) => {
+    const el = box.current, p = el?.querySelector<HTMLElement>(`.pdf-page[data-page="${n}"]`);
+    if (el && p && Math.abs(el.scrollTop - (p.offsetTop - 12)) > 2) el.scrollTop = p.offsetTop - 12;
+  };
+  useEffect(() => {
+    const el = box.current!;
+    const release = () => { anchor.current = null; };
+    el.addEventListener("wheel", release, { passive: true });
+    el.addEventListener("touchstart", release, { passive: true });
+    el.addEventListener("pointerdown", release);
+    window.addEventListener("keydown", release);
+    const ro = new ResizeObserver(() => { if (anchor.current) holdAt(anchor.current); });
+    ro.observe(el);
+    const doc = el.querySelector(".react-pdf__Document");
+    if (doc) ro.observe(doc);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("wheel", release); el.removeEventListener("touchstart", release);
+      el.removeEventListener("pointerdown", release); window.removeEventListener("keydown", release);
+    };
+  }, [num]);
+  useEffect(() => {  // open at the restored page
+    if (!num) return;
+    const n = startPage.current;
+    startPage.current = undefined;
+    if (n && n > 1 && n <= num) { anchor.current = n; requestAnimationFrame(() => holdAt(n)); }
+  }, [num]);
+  useEffect(() => { startPage.current = initialPage; }, [url]);
+  useEffect(() => {  // zooming keeps the page being read in view
+    if (num) { anchor.current = anchor.current ?? currentRef.current; requestAnimationFrame(() => anchor.current && holdAt(anchor.current)); }
+  }, [zoom]);
 
   // lazy rendering + current-page tracking
   useEffect(() => {
@@ -120,7 +171,8 @@ const PdfView = forwardRef<PdfHandle, {
         if (overlap > best) { best = overlap; current = n; }
       });
       setVisible((old) => (old.size === vis.size && [...vis].every((v) => old.has(v)) ? old : vis));
-      onPage(current);
+      currentRef.current = anchor.current ?? current;  // while anchored, the anchored page is the one being read
+      onPage(currentRef.current);
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
@@ -128,11 +180,12 @@ const PdfView = forwardRef<PdfHandle, {
   }, [num, width]);
 
   useImperativeHandle(ref, () => ({
-    scrollToPage(n: number, text?: string) {
+    scrollToPage(n: number, text?: string, y?: number) {
+      anchor.current = null;
       const el = box.current!;
       const p = el.querySelector<HTMLElement>(`.pdf-page[data-page="${n}"]`);
       if (!p) return;
-      el.scrollTo({ top: p.offsetTop - 12, behavior: "smooth" });
+      el.scrollTo({ top: p.offsetTop - 12 + (y ? Math.max(0, y * p.offsetHeight - 60) : 0), behavior: "smooth" });
       if (text) {
         // after render, scroll the highlighted mark into view
         setTimeout(() => {
@@ -150,11 +203,131 @@ const PdfView = forwardRef<PdfHandle, {
     },
   }), []);
 
-  const handleMouseUp = () => {
+  // Where a PDF destination lands: page + position (fractions), from the page's own coordinates.
+  const locate = async (dest: any, pageNumber: number): Promise<LinkTarget> => {
+    const base = { page: pageNumber, x: null as number | null, y: 0, clientX: pointer.current.x, clientY: pointer.current.y };
+    try {
+      const d = typeof dest === "string" ? await pdfDoc.current?.getDestination(dest) : dest;
+      if (!Array.isArray(d) || !pdfDoc.current) return base;
+      const page = await pdfDoc.current.getPage(pageNumber);
+      const [vx0, vy0, vx1, vy1] = page.view;
+      const kind = d[1]?.name;
+      let x: number | null = null, y: number | null = null;
+      if (kind === "XYZ") { x = d[2]; y = d[3]; } else if (kind === "FitH" || kind === "FitBH") y = d[2];
+      else if (kind === "FitR") { x = d[2]; y = d[5]; }
+      return { ...base, x: typeof x === "number" ? (x - vx0) / (vx1 - vx0) : null,
+               y: typeof y === "number" ? Math.min(1, Math.max(0, (vy1 - y) / (vy1 - vy0))) : 0 };
+    } catch { return base; }
+  };
+  // ---- hover preview of internal links (figures, sections, equations, bibliography entries)
+  // Adapted from a colleague's private project (used with permission).
+  const [preview, setPreview] = useState<null | { x: number; y: number; img?: string; text?: string }>(null);
+  const hoverTimer = useRef<number>();
+  const annots = useRef(new Map<number, Promise<any[]>>());
+  const shots = useRef(new Map<number, Promise<HTMLCanvasElement>>());
+  const destOf = async (pageNo: number, annotId: string) => {
+    if (!annots.current.has(pageNo)) annots.current.set(pageNo, pdfDoc.current.getPage(pageNo).then((p: any) => p.getAnnotations()));
+    const a = (await annots.current.get(pageNo)!).find((x: any) => x.id === annotId);
+    if (!a?.dest) return null;
+    const d = typeof a.dest === "string" ? await pdfDoc.current.getDestination(a.dest) : a.dest;
+    if (!Array.isArray(d)) return null;
+    const target = typeof d[0] === "number" ? d[0] + 1 : (await pdfDoc.current.getPageIndex(d[0])) + 1;
+    return { dest: d, page: target };
+  };
+  const pageShot = (n: number) => {  // the target page rendered off screen, 3 kept
+    if (!shots.current.has(n)) {
+      if (shots.current.size >= 3) shots.current.delete(shots.current.keys().next().value!);
+      shots.current.set(n, (async () => {
+        const page = await pdfDoc.current.getPage(n);
+        const vp = page.getViewport({ scale: (440 * (window.devicePixelRatio || 1)) / page.getViewport({ scale: 1 }).width });
+        const c = document.createElement("canvas");
+        c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+        await page.render({ canvasContext: c.getContext("2d")!, viewport: vp }).promise;
+        return c;
+      })());
+    }
+    return shots.current.get(n)!;
+  };
+  const captionAt = async (n: number, y: number) => {  // is the target a "Figure N" caption?
+    const page = await pdfDoc.current.getPage(n);
+    const [, vy0, , vy1] = page.view;
+    const tc = await page.getTextContent();
+    return tc.items.some((it: any) => /^\s*(fig(ure)?\.?)\s*\d/i.test(it.str || "") &&
+      Math.abs((vy1 - it.transform[5]) / (vy1 - vy0) - y) < 0.035);
+  };
+  const showPreview = async (a: HTMLElement, x: number, y: number) => {
+    const section = a.closest<HTMLElement>("[data-annotation-id]");
+    const pageEl = a.closest<HTMLElement>(".pdf-page");
+    if (!section || !pageEl || !pdfDoc.current) return;
+    const hit = await destOf(+pageEl.dataset.page!, section.dataset.annotationId!);
+    if (!hit) return;
+    const t = await locate(hit.dest, hit.page);
+    const text = previewText ? await previewText(t) : null;
+    if (text) { setPreview({ x, y, text }); return; }
+    // a figure caption sits under its figure: show up to half a page above it, ending just below it
+    const caption = await captionAt(hit.page, t.y);
+    const top = Math.max(0, caption ? t.y - 0.5 : t.y - 0.02);
+    const bottom = Math.min(1, caption ? t.y + 0.07 : top + 0.4);
+    const c = await pageShot(hit.page);
+    const h = Math.max(20, Math.round(c.height * (bottom - top))), sy = Math.min(c.height - h, Math.round(top * c.height));
+    const crop = document.createElement("canvas");
+    crop.width = c.width; crop.height = h;
+    crop.getContext("2d")!.drawImage(c, 0, sy, c.width, h, 0, 0, c.width, h);
+    setPreview({ x, y, img: crop.toDataURL("image/png") });
+  };
+  const onLinkOver = (e: React.PointerEvent) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>(".annotationLayer a[href='#']");
+    window.clearTimeout(hoverTimer.current);
+    if (!a) return;
+    const x = e.clientX, y = e.clientY;
+    hoverTimer.current = window.setTimeout(() => { showPreview(a, x, y).catch(() => {}); }, 320);
+  };
+  const onLinkOut = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest(".annotationLayer a")) { window.clearTimeout(hoverTimer.current); setPreview(null); }
+  };
+
+  const followLink = async ({ dest, pageNumber }: { dest?: any; pageNumber: number }) => {
+    setPreview(null);
+    const t = await locate(dest, pageNumber);
+    if (onLink && await onLink(t)) return;
+    (ref as any)?.current?.scrollToPage?.(t.page, undefined, t.y);
+  };
+
+  // A printed "[12]" (or "[3, 5-7]") that is not a link: the number nearest the click.
+  // Adapted from a colleague's private project (used with permission).
+  const citeAt = (clientX: number, clientY: number): number | null => {
+    const doc: any = document;
+    const r = doc.caretRangeFromPoint?.(clientX, clientY);
+    const node = r?.startContainer, off = r?.startOffset ?? 0;
+    if (!node || node.nodeType !== 3 || !(node.parentElement?.closest(".textLayer"))) return null;
+    const line = node.parentElement!.closest("span")?.parentElement ?? node.parentElement!;
+    const before = Array.from(line.childNodes).slice(0, Array.from(line.childNodes).indexOf(node.parentElement!.closest("span") ?? node.parentElement!));
+    const prefix = before.map((n: any) => n.textContent || "").join("");
+    const text = prefix + (node.textContent || "") ;
+    const at = prefix.length + off;
+    const groups = Array.from(text.matchAll(/\[([\d\s,;–—-]{1,40})\]/g));
+    const g = groups.find((m) => m.index! <= at && at <= m.index! + m[0].length);
+    if (!g) return null;
+    const nums: { n: number; pos: number }[] = [];
+    for (const m of g[1].matchAll(/(\d{1,4})(?:\s*[–—-]\s*(\d{1,4}))?/g)) {
+      const a = +m[1], b = m[2] ? +m[2] : a, pos = g.index! + 1 + m.index!;
+      for (let k = a; k <= Math.min(b, a + 50); k++) nums.push({ n: k, pos });
+    }
+    if (!nums.length) return null;
+    return nums.reduce((best, c) => (Math.abs(c.pos - at) < Math.abs(best.pos - at) ? c : best)).n;
+  };
+
+  const handleMouseUp = (e: React.MouseEvent) => {
     if (captureMode) return;
+    const cx = e.clientX, cy = e.clientY, target = e.target as HTMLElement;
     setTimeout(() => {
       const sel = window.getSelection();
       const text = sel?.toString().replace(/\s+/g, " ").trim() || "";
+      if (!text && onCite && !target.closest("a")) {
+        const n = citeAt(cx, cy);
+        const pageEl = target.closest<HTMLElement>(".pdf-page");
+        if (n && pageEl) { onCite({ number: n, page: +pageEl.dataset.page!, clientX: cx, clientY: cy }); return; }
+      }
       if (!sel || !text || sel.rangeCount === 0) { onSelect(null); return; }
       const node = sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement;
       const pageEl = node?.closest<HTMLElement>(".pdf-page");
@@ -185,23 +358,38 @@ const PdfView = forwardRef<PdfHandle, {
       out.width = Math.round(w); out.height = Math.round(h);
       out.getContext("2d")!.drawImage(canvas, left, top, w, h, 0, 0, out.width, out.height);
       const image = out.toDataURL("image/png").split(",")[1];
-      onCapture({ image, page: +p.dataset.page!, rect: new DOMRect(x0, y0, x1 - x0, y1 - y0) });
+      const frac = [left / canvas.width, top / canvas.height, w / canvas.width, h / canvas.height];
+      onCapture({ image, page: +p.dataset.page!, rect: new DOMRect(x0, y0, x1 - x0, y1 - y0), frac });
       break;
     }
     onCaptureEnd();
   };
 
   return (
-    <div className="pdf-box" ref={box} onMouseUp={handleMouseUp}>
-      <Document file={url} onLoadSuccess={(d) => { setNum(d.numPages); onNumPages(d.numPages); }}
+    <div className="pdf-box" ref={box} onMouseUp={handleMouseUp}
+      onPointerDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerOver={onLinkOver} onPointerOut={onLinkOut}>
+      <Document file={url} onLoadSuccess={(d) => { pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); }}
+        onItemClick={followLink} externalLinkTarget="_blank" externalLinkRel="noopener noreferrer"
         loading={<div className="center-msg"><span className="spin" /> PDF 불러오는 중…</div>}
         error={<div className="center-msg err">PDF를 열 수 없습니다.</div>}>
+        <div className={"outline-panel" + (showOutline ? " open" : "")}>
+          <div className="row between"><b>목차</b><button className="link" onClick={onCloseOutline}>닫기</button></div>
+          {hasOutline === false && <p className="hint">이 PDF에는 목차 정보가 없어요.</p>}
+          <Outline onItemClick={(a: any) => { followLink(a); }} onLoadSuccess={(o: any) => setHasOutline(!!o?.length)} />
+        </div>
         {Array.from({ length: num }, (_, i) => i + 1).map((n) => (
           <PdfPage key={n} n={n} width={width} visible={visible.has(n)} aspect={aspects[n] || defAspect}
             highlights={highlights.filter((h) => h.page === n)}
             onAspect={(k, a) => setAspects((o) => (o[k] === a ? o : { ...o, [k]: a }))} />
         ))}
       </Document>
+      {preview && (
+        <div className="link-preview" style={{ left: Math.max(8, Math.min(innerWidth - 470, preview.x - 40)),
+          top: preview.y + 18 + 360 > innerHeight ? Math.max(8, preview.y - 380) : preview.y + 18 }}>
+          {preview.img ? <img src={preview.img} alt="링크 대상 미리보기" /> : <p>{preview.text}</p>}
+        </div>
+      )}
       {captureMode && (
         <div className="capture-layer"
           onMouseDown={(e) => { const p = pt(e); setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}

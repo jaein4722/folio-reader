@@ -31,7 +31,8 @@ class FakeDblp:
 
     def _informal(self, k: str) -> str:
         r = self.records.get(k, {})
-        return "https://dblp.org/rdf/schema#Informal" if (k.startswith("journals/corr/") or r.get("informal")) else ""
+        corr_preprint = k.startswith("journals/corr/") and r.get("venue", "CoRR") in ("", "CoRR")
+        return "https://dblp.org/rdf/schema#Informal" if (corr_preprint or r.get("informal")) else ""
 
     def response(self, req: httpx.Request) -> httpx.Response:
         if self.down:  # what dblp's anti-bot wall looks like to a program

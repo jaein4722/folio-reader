@@ -56,6 +56,12 @@ async function req<T>(method: string, path: string, body?: unknown, raw = false)
 }
 
 export type ProviderStatus = { ready: boolean; note: string };
+export type RefEntry = { i: number; page: number; rect: number[]; text: string; number: number | null;
+                         marker: { number?: number; surname?: string; year?: string } | null };
+export type RefLookup = { i: number; entry: RefEntry; found: boolean; title_guess: string | null;
+                          ids: { arxiv: string | null; doi: string | null }; notes: string[]; in_library: string | null;
+                          record?: Record<string, any>; status?: string; is_preprint?: boolean; source_url?: string;
+                          bibtex?: string; candidate?: DblpHit | null };
 /** Server-wide ChatGPT sign-in. `logged_in` = signed in with ChatGPT plan usage granted;
  *  `signed_in` without it = the user declined plan usage. `pending` is set while a sign-in is in progress. */
 export type ChatGPTAuth = {
@@ -137,6 +143,9 @@ export const api = {
   pdfUrl: (id: string) => withToken(`/api/papers/${id}/pdf`),
   resolveBib: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/resolve`),
   putBib: (id: string, raw: string, use_raw_key: boolean) => req<Paper>("PUT", `/api/papers/${id}/bib`, { raw, use_raw_key }),
+  references: (id: string) => req<{ page?: number; style?: string; entries: RefEntry[] }>("GET", `/api/papers/${id}/references`),
+  lookupReference: (id: string, i: number) => req<RefLookup>("POST", `/api/papers/${id}/references/${i}/lookup`),
+  addReference: (id: string, i: number) => req<Paper & { duplicate?: boolean }>("POST", `/api/papers/${id}/references/${i}/add`),
   bibText: (id: string, preset?: string) => req<string>("GET", `/api/papers/${id}/bib.txt${preset ? `?preset=${preset}` : ""}`, undefined, true),
   renameKey: (id: string, key: string) => req<Paper>("PUT", `/api/papers/${id}/bib/key`, { key }),
   checkUpgrade: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/check-upgrade`),

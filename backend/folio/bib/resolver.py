@@ -150,7 +150,7 @@ class Resolver:
     # ---------------- dblp matching ----------------
     @staticmethod
     def _informal(h: dict) -> bool:
-        return bool(h.get("informal")) or is_corr(h["key"])
+        return bool(h.get("informal"))
 
     async def _same_authors(self, hits: list[dict]) -> list[dict]:
         """Keep hits whose author list agrees with ours: same first author, and at least half of the
@@ -218,7 +218,7 @@ class Resolver:
 
     async def _dblp_resolved(self, key: str, pre: bool, alternates=()) -> Resolved:
         rec = await self.dblp.record(key)
-        pre = pre or bool(rec.get("informal"))
+        pre = bool(rec.get("informal"))  # the record's own classification wins over the caller's guess
         return Resolved(rec, "dblp", f"https://dblp.org/rec/{key}", pre,
                         [{k: a.get(k) for k in ("key", "title", "venue", "year", "type")} for a in alternates])
 
@@ -308,8 +308,9 @@ class Resolver:
         try:
             if pub_doi:
                 for k in await self.dblp.by_doi(pub_doi):
-                    if not is_corr(k):
-                        return await self._dblp_resolved(k, False)
+                    res = await self._dblp_resolved(k, False)
+                    if not res.is_preprint:
+                        return res
             if title:
                 pick = await self._pick(title, await self._search(title))
                 if pick and not pick[1]:

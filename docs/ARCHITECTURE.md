@@ -142,6 +142,9 @@ GET/POST /api/papers/{pid}/chats              DELETE /api/papers/{pid}/chats/{ci
 POST    /api/papers/{pid}/chats/{cid}         non-streaming chat turn
 POST    /api/papers/{pid}/chats/{cid}/stream  NDJSON chat turn
 POST    /api/providers/preview                exact command line for a (possibly unsaved) CLI provider
+GET     /api/papers/{pid}/references          the paper's bibliography (from its PDF, cached)
+POST    /api/papers/{pid}/references/{i}/lookup | add   resolve one entry / add it to the library
+POST    /api/papers/{pid}/ai/equation {image, page, rect}  region -> LaTeX (cached per region)
 POST    /api/providers/status {providers}     readiness per provider (CLI on PATH, key present, ChatGPT signed in)
 GET     /api/auth/chatgpt                     sign-in status (+ pending sign-in)
 POST    /api/auth/chatgpt/login {new_account, consent}   start sign-in → auth_url
@@ -160,7 +163,12 @@ CORS allows localhost origins and browser-extension origins.
 - `Library.tsx`: folder tree (drag papers/folders), import box, upload/drop, search, `.bib` export.
 - `Reader.tsx`: PDF + side panel (요약 / 질문 / 하이라이트 / 번역 / 서지·폴더), selection popover,
   region capture, streaming cards.
-- `PdfView.tsx`: lazy page rendering; highlights mapped onto pdf.js text items by squashed-text matching
+- `PdfView.tsx`: internal links go through `onItemClick` (link target -> page + position): a target in the
+  bibliography opens a citation card (`Citation.tsx`), others scroll to the exact spot; printed `[n]`
+  without a link is read from the text layer; hovering a link previews its target (bibliography text, or a
+  crop of the page; figure captions show the figure above them); outline panel; a page anchor keeps the
+  reader's page through layout changes (restored position, zoom). `Equation.tsx`: region -> LaTeX.
+- `PdfView.tsx` (rendering): lazy page rendering; highlights mapped onto pdf.js text items by squashed-text matching
   (`computeRanges`) and drawn through `customTextRenderer`.
 - `BibPanel.tsx`: status badges, candidate/upgrade cards, raw BibTeX, edit, key rename, history.
 - `Settings.tsx`: connection, library, Jev, server token; `AISettings.tsx`: ChatGPT account block, provider rows

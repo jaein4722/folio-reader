@@ -362,6 +362,12 @@ async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
             return await ai.translate(L, C, pid, body.get("text", ""), body.get("page"))
         if kind == "translate-page":
             return await ai.translate_page(L, C, pid, int(body.get("page", 1)), force)
+        if kind == "equation":
+            img = base64.b64decode(body.get("image") or "")
+            return await ai.equation(L, C, pid, img, int(body.get("page") or 0), body.get("rect"), force)
+        if kind == "equation-save":
+            return ai.save_equation(L, pid, int(body.get("page") or 0), body.get("rect") or [0, 0, 0, 0],
+                                    str(body.get("latex") or ""))
     except Exception as e:
         _err(e)
     raise HTTPException(404, "unknown feature")
@@ -558,6 +564,30 @@ async def chat_send(pid: str, cid: str, body: ChatIn):
     try:
         imgs = [base64.b64decode(i) for i in body.images][:4]
         return await ai.chat(lib(), cfg(), pid, cid, body.message, imgs or None, body.quote, body.page)
+    except Exception as e:
+        _err(e)
+
+
+@app.get("/api/papers/{pid}/references")
+def paper_references(pid: str):
+    try:
+        return service.references(lib(), pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/references/{i}/lookup")
+async def reference_lookup(pid: str, i: int):
+    try:
+        return await service.lookup_reference(lib(), cfg(), pid, i)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/references/{i}/add")
+async def reference_add(pid: str, i: int):
+    try:
+        return await service.add_reference(lib(), cfg(), pid, i)
     except Exception as e:
         _err(e)
 
