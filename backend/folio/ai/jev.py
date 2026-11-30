@@ -1,0 +1,79 @@
+"""Jev (TypeSafe) decision model via OpenRouter's Decisions API.
+
+Used for two narrow, typed decisions:
+  * same_paper(): is this DBLP/Crossref candidate the same work as ours?  (noul)
+  * route():      should a chat question go to the light or strong model?  (choice)
+
+Jev never writes text; it only returns probabilities, so it is cheap and fast.
+"""
+from __future__ import annotations
+
+import httpx
+
+from ..config import secret
+
+URL = "https://openrouter.ai/api/alpha/decisions"
+
+
+class JevError(RuntimeError):
+    pass
+
+
+async def decide(cfg: dict, state, questions: dict, client: httpx.AsyncClient | None = None) -> dict:
+    j = cfg.get("jev", {})
+    key = secret(j.get("api_key"))
+    if not key:
+        raise JevError("OpenRouter API 키가 없습니다 (Jev).")
+    body = {"model": j.get("model") or "~typesafe/jev-latest", "state": state, "questions": questions}
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=30)
+    try:
+        r = await client.post(URL, json=body, headers={
+            "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+            "HTTP-Referer": "http://localhost/folio", "X-Title": "Folio"})
+    finally:
+        if own:
+            await client.aclose()
+    if r.status_code >= 400:
+        raise JevError(f"Jev {r.status_code}: {r.text[:300]}")
+    return r.json().get("answers", {})
+
+
+async def same_paper(cfg: dict, ours: dict, candidate: dict, client=None) -> float:
+    """Probability that `candidate` is the same scholarly work as `ours`."""
+    ans = await decide(cfg, {
+        "our_paper": {k: ours.get(k, "") for k in ("title", "authors", "year", "arxiv_id", "doi")},
+        "candidate_record": {k: candidate.get(k, "") for k in ("title", "authors", "year", "venue", "doi")},
+    }, {
+        "same_work": {
+            "type": "noul",
+            "instructions": "Decide whether the candidate bibliographic record describes the same work "
+                            "as our paper. A conference version and its arXiv preprint count as the same "
+                            "work. A journal extension with a different title, a different paper by the "
+                            "same authors, or a paper with only a similar title is NOT the same work.",
+            "criteria": {
+                "true": "Same work: titles match apart from formatting/case, and authors are compatible.",
+                "false": "Different work, or the evidence is insufficient to be sure.",
+            },
+        }
+    }, client)
+    a = ans.get("same_work", {})
+    if a.get("type") == "refusal":
+        return 0.0
+    return float(a.get("noul", 0.0))
+
+
+async def route(cfg: dict, question: str, paper_title: str, client=None) -> str:
+    ans = await decide(cfg, {"paper": paper_title, "question": question}, {
+        "difficulty": {
+            "type": "choice",
+            "instructions": "Pick which model should answer this question about a research paper.",
+            "criteria": {
+                "light": "Lookup, definition, rephrasing, or a question answerable from one passage.",
+                "strong": "Multi-step reasoning, derivations, critique, comparison with other work, "
+                          "or anything needing careful reading of equations or experiments.",
+            },
+        }
+    }, client)
+    a = ans.get("difficulty", {})
+    return a.get("choice") if a.get("choice") in ("light", "strong") else "strong"

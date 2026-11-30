@@ -1,0 +1,110 @@
+import { useEffect, useState } from "react";
+import { api, DblpHit, Paper } from "./api";
+
+const LABEL: Record<string, [string, string]> = {
+  dblp: ["DBLP 확인", "ok"],
+  doi: ["DOI 확인", "ok"],
+  arxiv: ["arXiv", "pre"],
+  manual: ["직접 입력", "manual"],
+  unresolved: ["서지 미확인", "warn"],
+};
+
+export function BibBadge({ status, preprint }: { status: string; preprint?: boolean }) {
+  const [label, cls] = LABEL[status] || LABEL.unresolved;
+  if (status === "dblp" && preprint) return <span className="badge pre">DBLP · 프리프린트</span>;
+  return <span className={"badge " + cls}>{label}</span>;
+}
+
+function HitCard({ hit, action, onAccept, busy }: { hit: DblpHit; action: string; onAccept: () => void; busy: boolean }) {
+  return (
+    <div className="hit">
+      <div className="hit-t">{hit.title}</div>
+      <div className="hit-m">{hit.venue} {hit.year}
+        {hit.score !== undefined && <> · 제목 유사도 {(hit.score * 100).toFixed(0)}%</>}
+        {hit.jev_p !== undefined && <> · Jev 동일 논문 확률 {(hit.jev_p * 100).toFixed(0)}%</>}
+      </div>
+      <div className="row">
+        <a href={`https://dblp.org/rec/${hit.key}`} target="_blank" rel="noreferrer">DBLP에서 보기</a>
+        <button onClick={onAccept} disabled={busy}>{action}</button>
+      </div>
+    </div>
+  );
+}
+
+export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
+  const [raw, setRaw] = useState(paper.bib.raw);
+  const [editing, setEditing] = useState(false);
+  const [keepKey, setKeepKey] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { setRaw(paper.bib.raw); }, [paper.bib.raw]);
+
+  const run = async (label: string, fn: () => Promise<Paper>) => {
+    setBusy(label); setErr("");
+    try { onChange(await fn()); } catch (e: any) { setErr(e.message); } finally { setBusy(""); }
+  };
+  const b = paper.bib;
+  return (
+    <div className="bibpanel">
+      <div className="row between">
+        <div><BibBadge status={b.status} preprint={b.is_preprint} /> {b.key && <code className="key">{b.key}</code>}</div>
+        {b.source_url && <a href={b.source_url} target="_blank" rel="noreferrer">출처</a>}
+      </div>
+      <p className="hint">
+        {b.status === "dblp" && !b.is_preprint && "DBLP의 BibTeX 원문을 그대로 저장했습니다. 인용 키와 제목 속 약어 중괄호만 바꿨습니다."}
+        {b.status === "dblp" && b.is_preprint && "DBLP에 arXiv(CoRR) 판만 있습니다. 학회·저널 판이 생기면 바꿀 수 있습니다."}
+        {b.status === "doi" && "출판사 DOI에서 받은 BibTeX입니다."}
+        {b.status === "arxiv" && "arXiv에서 받은 프리프린트 BibTeX입니다. 출판본이 있는지 확인해 보세요."}
+        {b.status === "manual" && "직접 입력한 BibTeX입니다 (자동 검증되지 않음)."}
+        {b.status === "unresolved" && "아직 확인된 서지 정보가 없습니다. 제목·arXiv ID·DOI를 고친 뒤 다시 찾거나, BibTeX를 직접 붙여넣으세요."}
+      </p>
+
+      {b.upgrade && <><h4>출판본을 찾았습니다</h4>
+        <HitCard hit={b.upgrade} action="이 판으로 교체" busy={!!busy} onAccept={() => run("교체 중…", () => api.acceptDblp(paper.id, b.upgrade!.key))} /></>}
+      {b.candidate && <><h4>비슷한 후보 (자동 채택 안 함)</h4>
+        <HitCard hit={b.candidate} action="같은 논문 맞음" busy={!!busy} onAccept={() => run("적용 중…", () => api.acceptDblp(paper.id, b.candidate!.key))} /></>}
+
+      {editing ? (
+        <>
+          <textarea className="bibedit" value={raw} onChange={(e) => setRaw(e.target.value)} spellCheck={false} />
+          <label className="check"><input type="checkbox" checked={keepKey} onChange={(e) => setKeepKey(e.target.checked)} /> 입력한 인용 키 유지</label>
+          <div className="row">
+            <button onClick={() => run("저장 중…", () => api.putBib(paper.id, raw, keepKey)).then(() => setEditing(false))} disabled={!!busy}>저장</button>
+            <button className="ghost" onClick={() => { setRaw(b.raw); setEditing(false); }}>취소</button>
+          </div>
+        </>
+      ) : (
+        <pre className="bibraw">{b.raw || "(BibTeX 없음)"}</pre>
+      )}
+      <div className="row wrap">
+        {b.raw && <button onClick={async () => { await navigator.clipboard.writeText(b.raw); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>{copied ? "복사됨" : "복사"}</button>}
+        {b.key && <button className="ghost" onClick={() => navigator.clipboard.writeText(`\\cite{${b.key}}`)}>\cite 복사</button>}
+        <button className="ghost" onClick={() => run("서지 정보를 찾는 중…", () => api.resolveBib(paper.id))} disabled={!!busy}>다시 찾기</button>
+        {b.is_preprint && <button className="ghost" onClick={() => run("출판본 확인 중…", () => api.checkUpgrade(paper.id))} disabled={!!busy}>출판본 확인</button>}
+        {!editing && <button className="ghost" onClick={() => setEditing(true)}>직접 편집</button>}
+      </div>
+      {(busy || err) && <div className={"notice" + (err ? " warn" : "")}>{busy && <span className="spin" />} {busy || err}</div>}
+
+      <MetaEditor paper={paper} onChange={onChange} />
+    </div>
+  );
+}
+
+function MetaEditor({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
+  const [open, setOpen] = useState(false);
+  const [m, setM] = useState({ title: paper.title, arxiv_id: paper.arxiv_id, doi: paper.doi });
+  useEffect(() => setM({ title: paper.title, arxiv_id: paper.arxiv_id, doi: paper.doi }), [paper.id, paper.title]);
+  if (!open) return <button className="link" onClick={() => setOpen(true)}>검색용 정보(제목·arXiv·DOI) 고치기</button>;
+  return (
+    <div className="metaedit">
+      <label>제목<input value={m.title} onChange={(e) => setM({ ...m, title: e.target.value })} /></label>
+      <label>arXiv ID<input value={m.arxiv_id} onChange={(e) => setM({ ...m, arxiv_id: e.target.value })} /></label>
+      <label>DOI<input value={m.doi} onChange={(e) => setM({ ...m, doi: e.target.value })} /></label>
+      <div className="row">
+        <button onClick={async () => { await api.patchPaper(paper.id, m); onChange(await api.resolveBib(paper.id)); setOpen(false); }}>저장 후 다시 찾기</button>
+        <button className="ghost" onClick={() => setOpen(false)}>닫기</button>
+      </div>
+    </div>
+  );
+}

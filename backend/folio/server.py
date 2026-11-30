@@ -1,0 +1,431 @@
+"""Folio HTTP API + static reader UI."""
+from __future__ import annotations
+
+import base64
+import hmac
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import config, service
+from .ai import features as ai
+from .ai.providers import ProviderError
+from .bib.bibtex import parse_entry
+from .storage import Library
+
+WEB_DIR = Path(os.environ.get("FOLIO_WEB", Path(__file__).resolve().parent / "web"))
+
+app = FastAPI(title="Folio", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[0-9a-f\-]+|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
+    allow_methods=["*"], allow_headers=["*"],
+)
+
+_state: dict = {}
+
+
+def cfg() -> dict:
+    if "cfg" not in _state:
+        _state["cfg"] = config.load()
+    return _state["cfg"]
+
+
+def lib() -> Library:
+    root = cfg()["library_dir"]
+    if _state.get("lib_root") != root:
+        _state["lib"] = Library(root)
+        _state["lib_root"] = root
+    return _state["lib"]
+
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api") and request.method != "OPTIONS":
+        token = cfg()["server"].get("token") or ""
+        if token:
+            got = request.headers.get("x-folio-token") or request.query_params.get("token") or ""
+            if not hmac.compare_digest(got, token):
+                return JSONResponse({"detail": "인증 토큰이 필요합니다."}, status_code=401)
+        else:
+            # No token => local-only mode. Block DNS-rebinding and LAN access.
+            host = (request.headers.get("host") or "").rsplit(":", 1)[0]
+            if host not in LOCAL_HOSTS:
+                return JSONResponse({"detail": "토큰 없이 원격 접속은 허용되지 않습니다. 설정에서 토큰을 지정하세요."},
+                                    status_code=403)
+    return await call_next(request)
+
+
+def _err(e: Exception):
+    if isinstance(e, KeyError):
+        raise HTTPException(404, "찾을 수 없습니다.")
+    if isinstance(e, (ValueError, ProviderError)):
+        raise HTTPException(400, str(e))
+    raise HTTPException(502, f"{type(e).__name__}: {e}")
+
+
+# ---------------- health / settings ----------------
+@app.get("/api/health")
+def health():
+    return {"ok": True, "version": app.version, "library": str(lib().root)}
+
+
+@app.get("/api/settings")
+def get_settings():
+    return config.masked(cfg())
+
+
+@app.put("/api/settings")
+async def put_settings(request: Request):
+    upd = await request.json()
+    new = config.apply_update(cfg(), upd)
+    config.save(new)
+    _state["cfg"] = new
+    return config.masked(new)
+
+
+# ---------------- folders ----------------
+class FolderIn(BaseModel):
+    name: str
+    parent: str | None = None
+
+
+@app.get("/api/folders")
+def folders():
+    return lib().folders()
+
+
+@app.post("/api/folders")
+def create_folder(f: FolderIn):
+    try:
+        return lib().create_folder(f.name, f.parent)
+    except Exception as e:
+        _err(e)
+
+
+@app.patch("/api/folders/{fid}")
+async def patch_folder(fid: str, request: Request):
+    body = await request.json()
+    try:
+        kw = {}
+        if "name" in body:
+            kw["name"] = body["name"]
+        if "parent" in body:
+            kw["parent"] = body["parent"]
+        return lib().update_folder(fid, **kw)
+    except Exception as e:
+        _err(e)
+
+
+@app.delete("/api/folders/{fid}")
+def delete_folder(fid: str):
+    lib().delete_folder(fid)
+    return {"ok": True}
+
+
+# ---------------- papers ----------------
+def _summary(p: dict) -> dict:
+    b = p.get("bib", {})
+    return {k: p.get(k) for k in ("id", "title", "authors", "year", "venue", "arxiv_id", "doi", "folders",
+                                 "tags", "added_at", "has_pdf")} | {
+        "bib_status": b.get("status", "unresolved"), "bib_key": b.get("key", ""),
+        "is_preprint": b.get("is_preprint", False), "has_upgrade": bool(b.get("upgrade")),
+        "has_candidate": bool(b.get("candidate"))}
+
+
+@app.get("/api/papers")
+def list_papers(folder: str | None = None, q: str = "", include_sub: bool = True, unfiled: bool = False):
+    L = lib()
+    ps = L.papers()
+    if unfiled:
+        valid = {f["id"] for f in L.folders()}
+        ps = [p for p in ps if not (set(p.get("folders", [])) & valid)]
+    elif folder:
+        ids = L.descendants(folder) if include_sub else {folder}
+        ps = [p for p in ps if set(p.get("folders", [])) & ids]
+    if q:
+        ql = q.lower()
+        ps = [p for p in ps if ql in (p.get("title", "") + " " + " ".join(p.get("authors", [])) + " " +
+                                      p.get("venue", "") + " " + p.get("bib", {}).get("key", "")).lower()]
+    return [_summary(p) for p in ps]
+
+
+@app.get("/api/papers/{pid}")
+def get_paper(pid: str):
+    try:
+        return lib().get(pid)
+    except Exception as e:
+        _err(e)
+
+
+@app.patch("/api/papers/{pid}")
+async def patch_paper(pid: str, request: Request):
+    body = await request.json()
+    L = lib()
+    try:
+        meta = L.get(pid)
+    except Exception as e:
+        _err(e)
+    for k in ("folders", "tags", "title", "authors", "year", "arxiv_id", "doi"):
+        if k in body:
+            meta[k] = body[k]
+    return L.save_meta(meta)
+
+
+@app.delete("/api/papers/{pid}")
+def delete_paper(pid: str):
+    lib().delete_paper(pid)
+    return {"ok": True}
+
+
+@app.get("/api/papers/{pid}/pdf")
+def get_pdf(pid: str):
+    try:
+        p = lib().pdf_path(pid)
+    except Exception as e:
+        _err(e)
+    if not p.exists():
+        raise HTTPException(404, "PDF가 없습니다.")
+    return FileResponse(p, media_type="application/pdf")
+
+
+@app.post("/api/papers/{pid}/pdf")
+async def attach_pdf(pid: str, file: UploadFile = File(...)):
+    data = await file.read()
+    if data[:4] != b"%PDF":
+        raise HTTPException(400, "PDF 파일이 아닙니다.")
+    return lib().attach_pdf(pid, data)
+
+
+# ---------------- import ----------------
+class ImportIn(BaseModel):
+    query: str
+    folder: str | None = None
+
+
+@app.post("/api/import")
+async def import_query(body: ImportIn):
+    try:
+        return await service.import_query(lib(), cfg(), body.query, body.folder)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/import/upload")
+async def import_upload(file: UploadFile = File(...), folder: str | None = Form(None)):
+    data = await file.read()
+    try:
+        return await service.import_pdf(lib(), cfg(), data, folder or None)
+    except Exception as e:
+        _err(e)
+
+
+# ---------------- bibtex ----------------
+@app.post("/api/papers/{pid}/bib/resolve")
+async def bib_resolve(pid: str):
+    try:
+        return await service.resolve_bib(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
+class BibIn(BaseModel):
+    raw: str
+    keep_key: bool = True
+
+
+@app.put("/api/papers/{pid}/bib")
+def bib_put(pid: str, body: BibIn):
+    L = lib()
+    try:
+        meta = L.get(pid)
+        service.apply_bib(L, cfg(), meta, body.raw.strip(), "manual", "", False, keep_key=body.keep_key)
+        return L.save_meta(meta)
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/bib/check-upgrade")
+async def bib_check(pid: str):
+    try:
+        return await service.check_upgrade(lib(), cfg(), pid)
+    except Exception as e:
+        _err(e)
+
+
+class DblpIn(BaseModel):
+    key: str
+
+
+@app.post("/api/papers/{pid}/bib/accept-dblp")
+async def bib_accept(pid: str, body: DblpIn):
+    try:
+        return await service.apply_dblp_key(lib(), cfg(), pid, body.key)
+    except Exception as e:
+        _err(e)
+
+
+@app.get("/api/export.bib")
+def export(folder: str | None = None, include_sub: bool = True):
+    txt = service.export_bib(lib(), folder, include_sub)
+    name = "folio.bib"
+    if folder:
+        f = next((x for x in lib().folders() if x["id"] == folder), None)
+        if f:
+            name = "".join(c if c.isalnum() or c in "-_" else "_" for c in f["name"]) + ".bib"
+    return PlainTextResponse(txt, media_type="application/x-bibtex",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.post("/api/bib/check-upgrades")
+async def check_all_upgrades():
+    L, n = lib(), 0
+    for p in L.papers():
+        if p.get("bib", {}).get("is_preprint"):
+            try:
+                await service.check_upgrade(L, cfg(), p["id"])
+                n += 1
+            except Exception:
+                pass
+    return {"checked": n}
+
+
+# ---------------- annotations ----------------
+@app.get("/api/papers/{pid}/annotations")
+def get_ann(pid: str):
+    return lib().read_blob(pid, "annotations", {"items": []})
+
+
+@app.put("/api/papers/{pid}/annotations")
+async def put_ann(pid: str, request: Request):
+    data = await request.json()
+    lib().write_blob(pid, "annotations", {"items": data.get("items", [])})
+    return {"ok": True}
+
+
+# ---------------- AI ----------------
+@app.get("/api/papers/{pid}/ai")
+def ai_cached(pid: str):
+    L = lib()
+    return {n: L.read_blob(pid, f"ai/{n}") for n in ("summary3", "summary", "highlights")}
+
+
+@app.post("/api/papers/{pid}/ai/{kind}")
+async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
+    body = {}
+    if request.headers.get("content-type", "").startswith("application/json"):
+        body = await request.json()
+    L, C = lib(), cfg()
+    try:
+        if kind == "summary3":
+            return await ai.summary3(L, C, pid, force)
+        if kind == "summary":
+            return await ai.summary(L, C, pid, force)
+        if kind == "highlights":
+            return await ai.highlights(L, C, pid, force)
+        if kind == "explain":
+            img = base64.b64decode(body["image"]) if body.get("image") else None
+            return await ai.explain(L, C, pid, body.get("text", ""), body.get("page"), img)
+        if kind == "translate":
+            return await ai.translate(L, C, pid, body.get("text", ""), body.get("page"))
+        if kind == "translate-page":
+            return await ai.translate_page(L, C, pid, int(body.get("page", 1)), force)
+    except Exception as e:
+        _err(e)
+    raise HTTPException(404, "unknown feature")
+
+
+@app.get("/api/papers/{pid}/chats")
+def chats(pid: str):
+    return ai.list_chats(lib(), pid)
+
+
+@app.post("/api/papers/{pid}/chats")
+def chat_new(pid: str):
+    return ai.new_chat(lib(), pid)
+
+
+@app.delete("/api/papers/{pid}/chats/{cid}")
+def chat_del(pid: str, cid: str):
+    ai.delete_chat(lib(), pid, cid)
+    return {"ok": True}
+
+
+class ChatIn(BaseModel):
+    message: str
+    images: list[str] = []
+    quote: str = ""
+    page: int | None = None
+
+
+@app.post("/api/papers/{pid}/chats/{cid}")
+async def chat_send(pid: str, cid: str, body: ChatIn):
+    try:
+        imgs = [base64.b64decode(i) for i in body.images][:4]
+        return await ai.chat(lib(), cfg(), pid, cid, body.message, imgs or None, body.quote, body.page)
+    except Exception as e:
+        _err(e)
+
+
+@app.get("/api/papers/{pid}/bib.txt")
+def bib_txt(pid: str):
+    raw = lib().get(pid).get("bib", {}).get("raw", "")
+    return PlainTextResponse(raw)
+
+
+@app.get("/api/bib/validate")
+def validate(raw: str):
+    e = parse_entry(raw)
+    return {"ok": bool(e), "type": e.type if e else None, "key": e.key if e else None}
+
+
+# ---------------- static UI ----------------
+if (WEB_DIR / "index.html").exists():
+    app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="assets")
+
+    @app.get("/{rest:path}")
+    def spa(rest: str):
+        f = WEB_DIR / rest
+        if rest and f.is_file() and WEB_DIR in f.resolve().parents:
+            return FileResponse(f)
+        return FileResponse(WEB_DIR / "index.html")
+else:
+    @app.get("/")
+    def no_ui():
+        return Response("Folio API is running. Build the web UI (see README).", media_type="text/plain")
+
+
+def main():
+    import argparse
+
+    import uvicorn
+    ap = argparse.ArgumentParser(prog="folio", description="Folio paper reader")
+    ap.add_argument("--host")
+    ap.add_argument("--port", type=int)
+    ap.add_argument("--library", help="library folder (e.g. inside Google Drive)")
+    ap.add_argument("--token", help="require this token (use when exposing the server)")
+    a = ap.parse_args()
+    c = cfg()
+    if a.library:
+        c["library_dir"] = a.library
+    if a.token:
+        c["server"]["token"] = a.token
+    host = a.host or c["server"]["host"]
+    if host not in ("127.0.0.1", "localhost") and not c["server"].get("token"):
+        raise SystemExit("외부 접속(--host)에는 --token 이 필요합니다.")
+    port = a.port or c["server"]["port"]
+    print(f"Folio: http://{'localhost' if host in ('127.0.0.1','0.0.0.0') else host}:{port}  library={Path(c['library_dir']).expanduser()}")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

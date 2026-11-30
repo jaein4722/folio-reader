@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Folio — 논문 가져오기",
+  "version": "0.1.0",
+  "description": "보고 있는 논문(arXiv, DOI, PDF)을 내 Folio 라이브러리로 가져와 엽니다.",
+  "action": { "default_popup": "popup.html", "default_title": "Folio로 가져오기" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "options_page": "options.html",
+  "permissions": ["activeTab", "contextMenus", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "commands": {
+    "import-current": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "현재 페이지를 Folio로 가져오기" }
+  },
+  "icons": { "128": "icon128.png" }
+}

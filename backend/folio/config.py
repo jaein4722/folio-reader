@@ -1,0 +1,123 @@
+"""Per-machine settings (provider keys, which library folder to use).
+
+Stored outside the library on purpose: API keys never travel through your
+synced folder. Location: $FOLIO_CONFIG or ~/.config/folio/config.json
+"""
+from __future__ import annotations
+
+import copy
+import os
+from pathlib import Path
+from typing import Any
+
+from .storage import atomic_write_json, read_json
+
+DEFAULT: dict[str, Any] = {
+    "library_dir": "~/FolioLibrary",
+    "server": {"host": "127.0.0.1", "port": 8765, "token": ""},
+    "citekey_pattern": "{auth}{year}{title}",
+    "protect_title": True,
+    "translate_to": "한국어",
+    "answer_language": "한국어",
+    "providers": {
+        "codex": {"type": "codex_cli", "model": "", "command": "codex"},
+        "claude": {"type": "claude_cli", "model": "", "command": "claude"},
+        "anthropic": {"type": "anthropic", "model": "claude-sonnet-5-5", "api_key": "env:ANTHROPIC_API_KEY",
+                      "base_url": "https://api.anthropic.com"},
+        # typesafe/jev-router: OpenRouter model that picks a model + effort per request
+        "openrouter": {"type": "openai", "model": "typesafe/jev-router",
+                       "api_key": "env:OPENROUTER_API_KEY", "base_url": "https://openrouter.ai/api/v1"},
+        "openai": {"type": "openai", "model": "", "api_key": "env:OPENAI_API_KEY",
+                   "base_url": "https://api.openai.com/v1"},
+    },
+    "features": {
+        "summary": "codex", "explain": "codex", "translate": "codex",
+        "chat": "codex", "highlights": "codex",
+    },
+    "jev": {
+        "enabled": False,
+        "api_key": "env:OPENROUTER_API_KEY",
+        "model": "~typesafe/jev-latest",
+        "verify_bib": True,      # ask Jev when a DBLP title match is ambiguous
+        "accept_threshold": 0.9,  # P(same paper) needed to auto-accept
+        "route_chat": False,     # pick light/strong provider per chat question
+        "light": "openrouter",
+        "strong": "codex",
+    },
+}
+
+
+def config_path() -> Path:
+    return Path(os.environ.get("FOLIO_CONFIG", "~/.config/folio/config.json")).expanduser()
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k != "providers":
+            out[k] = _merge(out[k], v)
+        elif k == "providers" and isinstance(v, dict) and v:
+            out[k] = copy.deepcopy(v)  # the saved provider list is authoritative (lets users delete defaults)
+        else:
+            out[k] = v
+    return out
+
+
+def load() -> dict:
+    cfg = _merge(DEFAULT, read_json(config_path(), {}) or {})
+    if os.environ.get("FOLIO_LIBRARY"):
+        cfg["library_dir"] = os.environ["FOLIO_LIBRARY"]
+    if os.environ.get("FOLIO_TOKEN"):
+        cfg["server"]["token"] = os.environ["FOLIO_TOKEN"]
+    return cfg
+
+
+def save(cfg: dict) -> None:
+    atomic_write_json(config_path(), cfg)
+
+
+def secret(value: str | None) -> str:
+    """Resolve 'env:NAME' references."""
+    if not value:
+        return ""
+    if value.startswith("env:"):
+        return os.environ.get(value[4:], "")
+    return value
+
+
+SECRET_KEYS = {"api_key", "token"}
+
+
+def masked(cfg: dict) -> dict:
+    def walk(x):
+        if isinstance(x, dict):
+            return {k: (_mask(v) if k in SECRET_KEYS and isinstance(v, str) else walk(v)) for k, v in x.items()}
+        return x
+    return walk(cfg)
+
+
+def _mask(v: str) -> str:
+    if not v or v.startswith("env:"):
+        return v
+    return "••••" + v[-4:] if len(v) > 8 else "••••"
+
+
+def apply_update(cfg: dict, update: dict) -> dict:
+    """Merge a settings update from the UI, keeping secrets that come back masked."""
+    def walk(old, new, replace=False):
+        if isinstance(new, dict):
+            res = {} if replace else (dict(old) if isinstance(old, dict) else {})
+            old = old if isinstance(old, dict) else {}
+            for k, v in new.items():
+                if k == "providers" and isinstance(v, dict):
+                    res[k] = walk(old.get(k), v, replace=True)
+                    continue
+                if replace:
+                    res[k] = walk(old.get(k), v)
+                    continue
+                if k in SECRET_KEYS and isinstance(v, str) and v.startswith("••••"):
+                    continue
+                res[k] = walk(res.get(k), v)
+            return res
+        return new
+    return walk(cfg, update)

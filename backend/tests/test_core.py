@@ -1,0 +1,320 @@
+import asyncio
+import json
+
+import httpx
+import pymupdf
+import pytest
+
+from folio.bib.bibtex import make_key, parse_entry, protect_title, set_key
+from folio.bib.resolver import Resolver, find_arxiv_id, find_doi, pretty
+from folio.storage import Library
+from folio import service
+
+DBLP_SAM = """@inproceedings{DBLP:conf/iccv/KirillovMRMRGXW23,
+  author       = {Alexander Kirillov and
+                  Eric Mintun and
+                  Nikhila Ravi},
+  title        = {Segment Anything},
+  booktitle    = {{IEEE/CVF} International Conference on Computer Vision, {ICCV} 2023,
+                  Paris, France, October 1-6, 2023},
+  pages        = {3992--4003},
+  publisher    = {{IEEE}},
+  year         = {2023},
+  doi          = {10.1109/ICCV51070.2023.00371}
+}"""
+
+DBLP_CORR = """@article{DBLP:journals/corr/abs-2304-02643,
+  author       = {Alexander Kirillov and Eric Mintun},
+  title        = {Segment Anything},
+  journal      = {CoRR},
+  volume       = {abs/2304.02643},
+  year         = {2023}
+}"""
+
+ARXIV_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+<title>Segment Anything</title><summary>We introduce SA.</summary>
+<published>2023-04-05T17:59:46Z</published>
+<author><name>Alexander Kirillov</name></author><author><name>Eric Mintun</name></author>
+</entry></feed>"""
+
+
+def dblp_hits(*hits):
+    return {"result": {"hits": {"hit": [{"info": h} for h in hits]}}}
+
+
+def make_pdf(title="Segment Anything", body="We introduce the Segment Anything project. Our model is promptable.") -> bytes:
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_text((72, 90), title, fontsize=20)
+    p.insert_text((72, 140), "arXiv:2304.02643v1 [cs.CV] 5 Apr 2023", fontsize=8)
+    p.insert_text((72, 200), body, fontsize=10)
+    p2 = doc.new_page()
+    p2.insert_text((72, 90), "Limitations. The model can miss fine structures.", fontsize=10)
+    return doc.tobytes()
+
+
+def mock_client(routes: dict, log: list | None = None):
+    def handler(req: httpx.Request):
+        url = str(req.url)
+        if log is not None:
+            log.append(url)
+        for k, v in routes.items():
+            if k in url:
+                status, body = v if isinstance(v, tuple) else (200, v)
+                if isinstance(body, (dict, list)):
+                    return httpx.Response(status, json=body)
+                if isinstance(body, bytes):
+                    return httpx.Response(status, content=body)
+                return httpx.Response(status, text=body)
+        return httpx.Response(404, text="not found")
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+# ---------------- bibtex ----------------
+def test_parse_and_set_key_is_lossless():
+    e = parse_entry(DBLP_SAM)
+    assert e.type == "inproceedings" and e.key.startswith("DBLP:")
+    assert e.fields["pages"] == "3992--4003"
+    raw2 = set_key(DBLP_SAM, "kirillov2023segment")
+    assert raw2.replace("kirillov2023segment", "DBLP:conf/iccv/KirillovMRMRGXW23") == DBLP_SAM
+
+
+def test_make_key():
+    e = parse_entry(DBLP_SAM)
+    assert make_key(e) == "kirillov2023segment"
+    e2 = parse_entry("@article{x, author={M{\\\"u}ller, Hans and B}, title={The {CNN} Way}, year={2020}}")
+    assert make_key(e2) == "muller2020cnn"
+
+
+def test_protect_title():
+    raw = "@inproceedings{k, title = {SAM 2: Segment Anything in Images and Videos with ViT and Gaussian {Splatting}}, year={2024}}"
+    out = protect_title(raw)
+    t = parse_entry(out).fields["title"]
+    assert "{SAM}" in t and "{ViT}" in t and "{Gaussian}" in t
+    assert "{{Splatting}}" not in t  # already-braced text untouched
+    assert "Segment Anything" in t  # normal capitalised words not braced
+    # idempotent
+    assert protect_title(out) == out
+
+
+def test_pretty_one_line_crossref():
+    one = "@inproceedings{He_2016, title={Deep Residual Learning}, url={http://x.org/a,b}, year={2016}, month=jun}"
+    p = pretty(one)
+    assert p.splitlines()[0] == "@inproceedings{He_2016,"
+    e = parse_entry(p)
+    assert e.fields["url"] == "http://x.org/a,b" and e.fields["month"] == "jun"
+
+
+def test_id_finders():
+    assert find_arxiv_id("https://arxiv.org/abs/2304.02643v2") == "2304.02643"
+    assert find_arxiv_id("arXiv:2408.00714") == "2408.00714"
+    assert find_doi("see https://doi.org/10.1109/CVPR.2016.90.") == "10.1109/CVPR.2016.90"
+
+
+# ---------------- resolver ----------------
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_resolver_prefers_published_over_corr():
+    c = mock_client({
+        "search/publ/api": dblp_hits(
+            {"key": "journals/corr/abs-2304-02643", "title": "Segment Anything.", "venue": "CoRR", "type": "Informal Publications"},
+            {"key": "conf/iccv/KirillovMRMRGXW23", "title": "Segment Anything.", "venue": "ICCV", "type": "Conference and Workshop Papers"}),
+        "rec/conf/iccv/KirillovMRMRGXW23.bib": DBLP_SAM,
+    })
+    r = run(Resolver(c).resolve(title="Segment Anything"))
+    assert r.status == "dblp" and not r.is_preprint and r.bibtex == DBLP_SAM
+
+
+def test_resolver_preprint_then_arxiv_fallback():
+    c = mock_client({"search/publ/api": dblp_hits(), "export.arxiv.org": ARXIV_ATOM, "arxiv.org/bibtex": (404, "")})
+    r = run(Resolver(c).resolve(title="Segment Anything", arxiv_id="2304.02643"))
+    assert r.status == "arxiv" and r.is_preprint
+    e = parse_entry(r.bibtex)
+    assert e.fields["eprint"] == "2304.02643"
+
+
+def test_resolver_ambiguous_uses_verifier():
+    c = mock_client({
+        "search/publ/api": dblp_hits({"key": "conf/x/Y23", "title": "Segment Anything Model for Videos.", "venue": "X"}),
+        "rec/conf/x/Y23.bib": DBLP_SAM,
+    })
+    called = []
+
+    async def no(ours, hit):
+        called.append(hit["key"])
+        return 0.2
+
+    r = Resolver(c, verify=no)
+    res = run(r.resolve(title="Segment Anything for Video"))
+    assert called and res is None and r.candidate["key"] == "conf/x/Y23"
+
+    async def yes(ours, hit):
+        return 0.97
+    c2 = mock_client({
+        "search/publ/api": dblp_hits({"key": "conf/x/Y23", "title": "Segment Anything Model for Videos.", "venue": "X"}),
+        "rec/conf/x/Y23.bib": DBLP_SAM})
+    res2 = run(Resolver(c2, verify=yes).resolve(title="Segment Anything for Video"))
+    assert res2 and res2.status == "dblp"
+
+
+def test_doi_rejects_non_bibtex():
+    c = mock_client({"search/publ/api": dblp_hits(), "doi.org": "<html>nope</html>", "api.crossref.org": {"message": {"items": []}}})
+    assert run(Resolver(c).resolve(title="Unknown thing", doi="10.1/abc")) is None
+
+
+# ---------------- storage + service ----------------
+CFG = {"citekey_pattern": "{auth}{year}{title}", "protect_title": True, "jev": {"enabled": False},
+       "providers": {"echo": {"type": "echo"}}, "features": {k: "echo" for k in ["summary", "explain", "translate", "chat", "highlights"]},
+       "answer_language": "한국어", "translate_to": "한국어"}
+
+
+def test_folders_and_cycles(tmp_path):
+    L = Library(tmp_path)
+    a = L.create_folder("ICLR 2027")
+    b = L.create_folder("related", a["id"])
+    with pytest.raises(ValueError):
+        L.update_folder(a["id"], parent=b["id"])
+    p = L.create_paper({"title": "x", "folders": [b["id"]]}, None)
+    assert L.descendants(a["id"]) == {a["id"], b["id"]}
+    L.delete_folder(a["id"])
+    assert L.get(p["id"])["folders"] == [] and L.folders() == []
+
+
+def test_import_arxiv_upgrades_to_dblp_and_exports(tmp_path):
+    L = Library(tmp_path)
+    f = L.create_folder("SAM")
+    pdf = make_pdf()
+    c = mock_client({
+        "export.arxiv.org": ARXIV_ATOM,
+        "arxiv.org/pdf/2304.02643": pdf,
+        "search/publ/api": dblp_hits({"key": "journals/corr/abs-2304-02643", "title": "Segment Anything.", "venue": "CoRR", "type": "Informal Publications"}),
+        "rec/journals/corr/abs-2304-02643.bib": DBLP_CORR,
+    })
+    meta = run(service.import_query(L, CFG, "https://arxiv.org/abs/2304.02643", f["id"], client=c))
+    assert meta["bib"]["status"] == "dblp" and meta["bib"]["is_preprint"]
+    assert meta["bib"]["key"] == "kirillov2023segment" and meta["has_pdf"]
+    # later the ICCV version appears on DBLP
+    c2 = mock_client({
+        "search/publ/api": dblp_hits({"key": "conf/iccv/KirillovMRMRGXW23", "title": "Segment Anything.", "venue": "ICCV", "type": "Conference and Workshop Papers"}),
+        "rec/conf/iccv/KirillovMRMRGXW23.bib": DBLP_SAM})
+    m2 = run(service.check_upgrade(L, CFG, meta["id"], client=c2))
+    assert m2["bib"]["upgrade"]["key"] == "conf/iccv/KirillovMRMRGXW23"
+    c3 = mock_client({"rec/conf/iccv/KirillovMRMRGXW23.bib": DBLP_SAM})
+    m3 = run(service.apply_dblp_key(L, CFG, meta["id"], "conf/iccv/KirillovMRMRGXW23", client=c3))
+    assert not m3["bib"]["is_preprint"] and m3["venue"].startswith("IEEE/CVF International Conference")
+    out = service.export_bib(L, f["id"])
+    # verbatim except the key
+    assert out.strip() == set_key(DBLP_SAM, "kirillov2023segment").replace("{{IEEE/CVF}", "{{IEEE/CVF}")
+    # duplicate import is detected
+    c4 = mock_client({"export.arxiv.org": ARXIV_ATOM})
+    d = run(service.import_query(L, CFG, "2304.02643", None, client=c4))
+    assert d.get("duplicate")
+
+
+def test_unique_keys(tmp_path):
+    L = Library(tmp_path)
+    a = L.create_paper({"title": "a"}, None)
+    service.apply_bib(L, CFG, a, DBLP_SAM, "dblp"); L.save_meta(a)
+    b = L.create_paper({"title": "b"}, None)
+    service.apply_bib(L, CFG, b, DBLP_SAM, "dblp"); L.save_meta(b)
+    assert {a["bib"]["key"], b["bib"]["key"]} == {"kirillov2023segment", "kirillov2023segmentb"}
+
+
+def test_upload_pdf_sniffs_arxiv(tmp_path):
+    L = Library(tmp_path)
+    c = mock_client({"search/publ/api": dblp_hits(), "export.arxiv.org": ARXIV_ATOM, "arxiv.org/bibtex": (404, "")})
+    m = run(service.import_pdf(L, CFG, make_pdf(), None, client=c))
+    assert m["arxiv_id"] == "2304.02643" and m["title"] == "Segment Anything"
+    assert m["bib"]["status"] == "arxiv"
+
+
+# ---------------- AI features (echo provider) ----------------
+def test_highlight_anchoring():
+    from folio.ai.features import _anchor, _parse_highlights
+    pg = ["We introduce the Segment Anything project.\nOur model is promptable.", "Limitations. The model can miss fine structures."]
+    txt = json.dumps({"highlights": [
+        {"text": "We introduce the Segment Anything project.", "category": "contribution", "page": 9},
+        {"text": "This sentence does not exist anywhere in the paper.", "category": "result"},
+        {"text": "The model can miss fine structures.", "category": "limitation"}]})
+    items = _anchor(_parse_highlights("```json\n" + txt + "\n```"), pg)
+    assert [i["page"] for i in items] == [1, 2] and items[1]["category"] == "limitation"
+
+
+def test_server_endpoints(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from folio import config, server
+    server._state.clear()
+    c = config.load()
+    c["providers"]["echo"] = {"type": "echo"}
+    c["features"] = {k: "echo" for k in c["features"]}
+    config.save(c)
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://localhost")
+    assert tc.get("/api/health").json()["ok"]
+    f = tc.post("/api/folders", json={"name": "Quantization"}).json()
+    L = server.lib()
+    p = L.create_paper({"title": "Segment Anything", "folders": [f["id"]]}, make_pdf())
+    assert len(tc.get(f"/api/papers?folder={f['id']}").json()) == 1
+    assert tc.get(f"/api/papers/{p['id']}/pdf").content[:4] == b"%PDF"
+    r = tc.put(f"/api/papers/{p['id']}/bib", json={"raw": DBLP_SAM, "keep_key": False}).json()
+    assert r["bib"]["status"] == "manual" and r["bib"]["key"] == "kirillov2023segment"
+    assert "kirillov2023segment" in tc.get(f"/api/export.bib?folder={f['id']}").text
+    s3 = tc.post(f"/api/papers/{p['id']}/ai/summary3").json()
+    assert s3["text"].startswith("[echo]") and tc.get(f"/api/papers/{p['id']}/ai").json()["summary3"]
+    ch = tc.post(f"/api/papers/{p['id']}/chats").json()
+    ch2 = tc.post(f"/api/papers/{p['id']}/chats/{ch['id']}", json={"message": "핵심이 뭐야?"}).json()
+    assert len(ch2["messages"]) == 2 and ch2["title"] == "핵심이 뭐야?"
+    assert tc.post(f"/api/papers/{p['id']}/ai/translate", json={"text": "hello", "page": 1}).status_code == 200
+    # remote host without token is refused
+    assert TestClient(server.app, base_url="http://192.168.0.5").get("/api/health").status_code == 403
+    # settings masks secrets
+    st = tc.get("/api/settings").json()
+    st["providers"]["openrouter"]["api_key"] = "sk-or-1234567890"
+    tc.put("/api/settings", json=st)
+    st = tc.get("/api/settings").json()
+    assert st["providers"]["openrouter"]["api_key"].startswith("••••")
+    st["providers"]["openrouter"]["model"] = "x"
+    del st["providers"]["openai"]
+    tc.put("/api/settings", json=st)
+    loaded = config.load()
+    assert loaded["providers"]["openrouter"]["api_key"] == "sk-or-1234567890"
+    assert loaded["providers"]["openrouter"]["model"] == "x" and "openai" not in loaded["providers"]
+
+
+def test_token_mode(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("FOLIO_LIBRARY", str(tmp_path / "lib"))
+    monkeypatch.setenv("FOLIO_TOKEN", "s3cret")
+    from fastapi.testclient import TestClient
+    from folio import server
+    server._state.clear()
+    tc = TestClient(server.app, base_url="http://homeserver.lan")
+    assert tc.get("/api/health").status_code == 401
+    assert tc.get("/api/health", headers={"x-folio-token": "s3cret"}).status_code == 200
+    assert tc.get("/api/health?token=s3cret").status_code == 200
+    server._state.clear()
+
+
+def test_jev_payloads():
+    from folio.ai import jev
+    seen = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        seen.append(body)
+        q = list(body["questions"])[0]
+        if q == "same_work":
+            return httpx.Response(200, json={"answers": {"same_work": {"type": "noul", "noul": 0.96}}})
+        return httpx.Response(200, json={"answers": {"difficulty": {"type": "choice", "choice": "light", "probabilities": {"light": 0.8, "strong": 0.2}}}})
+    cfg = {"jev": {"api_key": "k", "model": "~typesafe/jev-latest"}}
+    c = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    p = run(jev.same_paper(cfg, {"title": "A"}, {"title": "A."}, client=c))
+    assert p == 0.96 and seen[0]["questions"]["same_work"]["type"] == "noul"
+    assert set(seen[0]["questions"]["same_work"]["criteria"]) == {"true", "false"}
+    c2 = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    assert run(jev.route(cfg, "what is x", "T", client=c2)) == "light"

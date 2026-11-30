@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8" />
+<style>
+  body { font: 13px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; width: 320px; margin: 0; padding: 14px; color: #1d1f1e; }
+  h1 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
+  .logo { width: 20px; height: 20px; border-radius: 5px; background: #2f5d50; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  .url { font-size: 11.5px; color: #5b605d; word-break: break-all; background: #f6f5f1; padding: 6px 8px; border-radius: 6px; margin-bottom: 10px; max-height: 48px; overflow: hidden; }
+  select, button { width: 100%; font: inherit; padding: 7px; border-radius: 6px; border: 1px solid #e4e2db; margin-bottom: 8px; }
+  button { background: #2f5d50; color: #fff; border-color: #2f5d50; cursor: pointer; }
+  button.ghost { background: #fff; color: #1d1f1e; border-color: #e4e2db; }
+  .msg { font-size: 12px; margin-top: 4px; } .err { color: #a3542b; }
+  a { color: #2f5d50; font-size: 12px; }
+</style></head>
+<body>
+  <h1><span class="logo">F</span> Folio</h1>
+  <div class="url" id="url"></div>
+  <select id="folder"><option value="">(폴더 없음)</option></select>
+  <button id="go">가져와서 열기</button>
+  <button id="lib" class="ghost">라이브러리 열기</button>
+  <div class="msg" id="msg"></div>
+  <a href="options.html" target="_blank">서버 설정</a>
+  <script type="module" src="popup.js"></script>
+</body></html>

@@ -1,0 +1,97 @@
+# Folio — 내 AI로 돌리는 논문 리더 + 정확한 BibTeX 라이브러리
+
+Moonlight처럼 읽기 편한 논문 리더예요. AI는 내가 가진 걸 연결해서 써요(Codex CLI, Claude Code CLI, Anthropic API, OpenRouter, 로컬 모델). 참고문헌은 **검증된 출처에서 받은 BibTeX 원문을 그대로** 저장해요.
+
+```
+folio/
+  backend/     Python 서버 (FastAPI). 빌드된 웹 UI가 backend/folio/web 에 들어 있음
+  frontend/    웹 UI 소스 (React + PDF.js). 고칠 때만 필요
+  extension/   Chrome 확장 프로그램
+```
+
+## 1. 설치와 실행 (macOS 기준)
+
+```bash
+cd folio/backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+folio                      # → http://localhost:8765 을 브라우저로 열기
+```
+
+- 라이브러리 폴더 기본값은 `~/FolioLibrary`예요. 다른 곳을 쓰려면 `folio --library ~/경로`로 실행하세요.
+- 설정(API 키 포함)은 `~/.config/folio/config.json`에 저장돼요. 이 파일은 **라이브러리 폴더와 따로 있어서 동기화되지 않아요.**
+
+## 2. AI 연결 (오른쪽 아래 **설정**)
+
+기능마다(요약 / 설명 / 번역 / 질문 / 하이라이트) 다른 AI를 고를 수 있어요. 기본값은 `codex`예요.
+
+| 이름 | 준비할 것 |
+|---|---|
+| `codex` | `npm i -g @openai/codex` 후 `codex login`. ChatGPT 구독으로 돌아가요. 추론 강도(low/medium/high)를 설정할 수 있어요. |
+| `claude` | Claude Code CLI(`claude`)가 설치되어 로그인된 상태 |
+| `anthropic` | Claude Console의 API 키. Max 플랜에 딸린 월간 API 크레딧이 여기서 쓰여요. 설정에 붙여넣거나 `ANTHROPIC_API_KEY` 환경 변수로 넣어요. |
+| `openrouter` | OpenRouter API 키(`OPENROUTER_API_KEY`). 기본 모델 `typesafe/jev-router`는 요청마다 모델과 추론 강도를 골라 줘요. 원하는 모델 ID로 바꿔도 돼요. |
+| `openai` / 직접 추가 | OpenAI 호환 엔드포인트라면 무엇이든 돼요(vLLM, Ollama `http://127.0.0.1:11434/v1`, LM Studio 등). |
+
+### Jev (선택 기능, 설정 → Jev)
+OpenRouter의 결정 모델이에요. 글을 쓰지 않고 확률만 돌려줘서 싸고 빨라요.
+- **서지 매칭 검증**: DBLP 후보의 제목이 애매하게 비슷할 때(유사도 75~93%) "같은 논문인가?"를 물어요. 확률이 기준값(기본 0.9) 이상일 때만 자동으로 받아들이고, 나머지는 서지 탭에 "비슷한 후보"로 띄워서 직접 확인하게 해요.
+- **채팅 자동 배정**: 질문마다 쉬운 질문인지 어려운 질문인지 판단해서, 쉬우면 가벼운 모델로, 어려우면 강한 모델로 보내요.
+
+## 3. 서지 정보가 정확한 이유
+
+1. 찾는 순서는 **DBLP(학회·저널판) → 출판사 DOI → DBLP의 arXiv판 → arXiv**예요. 제목이 93% 이상 일치해야만 자동으로 받아들여요.
+2. 받은 BibTeX 문자열을 **그대로 저장**해요. Zotero처럼 필드로 분해했다가 다시 만들지 않아요. 바꾸는 건 두 가지뿐이에요.
+   - 인용 키: 규칙에 맞게 바꿔요(기본 `{auth}{year}{title}` → `kirillov2023segment`). 겹치면 `…b`, `…c`가 붙어요.
+   - 제목 속 약어: `{SAM}`, `{ViT}`, `{Gaussian}`처럼 중괄호로 보호해요. 설정에서 끌 수 있어요.
+3. 프리프린트는 **출판본 확인** 버튼으로 DBLP에 학회·저널판이 생겼는지 찾아보고, 있으면 한 번에 교체해요.
+4. 목록마다 상태 배지가 붙어요: `DBLP 확인` / `DOI 확인` / `DBLP · 프리프린트` / `arXiv` / `직접 입력` / `서지 미확인`.
+5. 폴더(하위 폴더 포함) 단위로 `.bib`을 내보내거나 복사할 수 있어요. 논문 하나를 여러 폴더에 넣을 수 있어요(Zotero 컬렉션과 같은 방식).
+
+## 4. 읽기 기능
+
+- **3줄 요약 / 상세 요약**: 한 번 만들면 저장돼요. 답변 속 `[p.3]`을 누르면 그 페이지로 이동해요.
+- **본문 드래그** → 설명 · 번역 · 질문 · 하이라이트(4색) · 복사
+- **⬚ 영역**: 그림·표·수식을 드래그로 캡처해서 설명을 받거나 채팅에 첨부해요.
+- **질문(채팅)**: AI가 논문 전체를 읽은 상태로 답하고, 대화는 논문별로 저장돼요.
+- **AI 하이라이트**: 기여·방법·결과·한계 문장을 골라 본문에 칠해요. 실제 본문에 없는 문장은 버려요(환각 방지).
+- **페이지 번역**: 페이지 단위로 번역하고 저장해요.
+
+## 5. Chrome 확장 프로그램
+
+1. `chrome://extensions` → 오른쪽 위 **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → `folio/extension` 폴더 선택
+2. 확장 아이콘을 눌러 폴더를 고르고 **가져와서 열기**를 눌러요. 단축키는 `Alt+Shift+F`, 링크 우클릭 메뉴는 **Folio로 가져오기**예요.
+3. arXiv와 DOI 링크는 서버가 처리해요. 그 밖의 PDF(IEEE 등 학교 인증이 필요한 곳)는 **브라우저에서 내 로그인 상태로 받아서** 서버로 올려요.
+4. 서버 주소와 토큰은 확장 프로그램의 **서버 설정**에서 바꿔요.
+
+## 6. 여러 기기에서 동기화 (선택)
+
+**A. Google Drive / Dropbox / iCloud 폴더 (가장 간단)**
+```bash
+folio --library "~/Library/CloudStorage/GoogleDrive-내계정/My Drive/Folio"
+```
+라이브러리는 논문마다 폴더 하나(`meta.json` + `paper.pdf` + AI 결과)로 저장돼서, 기기끼리 서로 다른 논문을 고치면 충돌하지 않아요. 다만 **같은 논문을 두 기기에서 동시에 고치면** 나중에 저장한 쪽이 이겨요.
+
+**B. 자체 서버 (홈서버 등)**
+```bash
+folio --host 0.0.0.0 --token 긴-임의-문자열
+# 또는 Docker:  cd backend && docker build -t folio . && docker run -d -p 8765:8765 -e FOLIO_TOKEN=... -v ~/folio-library:/data -v ~/folio-config:/config folio
+```
+- 다른 기기에서는 브라우저로 `http://서버주소:8765`를 열고 토큰을 입력해요. 확장 프로그램에도 같은 주소와 토큰을 넣어요.
+- 인터넷에 직접 노출하지 말고 Tailscale 같은 VPN이나 HTTPS 리버스 프록시 뒤에 두세요.
+- 서버에서 CLI를 쓰려면 그 서버에서도 `codex login`이 되어 있어야 해요. 서버 모드에서는 API 제공자(Anthropic·OpenRouter)가 더 편해요.
+- 토큰 없이 실행하면 서버는 `localhost`에서만 응답해요.
+
+## 7. 개발
+
+```bash
+cd backend && pip install -e ".[dev]" && pytest          # 서지·저장·API 테스트
+cd frontend && npm install && npm run dev                 # UI 개발 서버 (5173, /api는 8765로 프록시)
+npm run build                                             # backend/folio/web 으로 빌드
+```
+
+## 알려진 한계 (v0.1)
+- 하이라이트 위치가 일부 PDF 글꼴에서 몇 글자 밀려 보일 수 있어요. pdf.js 텍스트 레이어의 글꼴 폭 차이 때문이에요.
+- 데스크톱 앱 래퍼(Tauri 등)는 아직 없어요. 브라우저에서 `localhost`로 열어 써요.
+- Google Drive는 API로 직접 연결하지 않고, 동기화 폴더 방식을 써요.
+- Word용 인용(CSL)은 지원하지 않아요. BibTeX와 LaTeX 중심이에요.
