@@ -28,10 +28,17 @@ folio                      # → http://localhost:8765 을 브라우저로 열�
 | 이름 | 준비할 것 |
 |---|---|
 | `codex` | `npm i -g @openai/codex` 후 `codex login`. ChatGPT 구독으로 돌아가요. 추론 강도(low/medium/high)를 설정할 수 있어요. |
-| `claude` | Claude Code CLI(`claude`)가 설치되어 로그인된 상태 |
+| `claude` | Claude Code CLI(`claude`)가 설치되어 로그인된 상태. 기본으로 **가볍게 실행**이 켜져 있어요(짧은 시스템 프롬프트, 도구·MCP 끔, 세션 저장 안 함). |
 | `anthropic` | Claude Console의 API 키. Max 플랜에 딸린 월간 API 크레딧이 여기서 쓰여요. 설정에 붙여넣거나 `ANTHROPIC_API_KEY` 환경 변수로 넣어요. |
 | `openrouter` | OpenRouter API 키(`OPENROUTER_API_KEY`). 기본 모델 `typesafe/jev-router`는 요청마다 모델과 추론 강도를 골라 줘요. 원하는 모델 ID로 바꿔도 돼요. |
 | `openai` / 직접 추가 | OpenAI 호환 엔드포인트라면 무엇이든 돼요(vLLM, Ollama `http://127.0.0.1:11434/v1`, LM Studio 등). |
+
+### CLI 실행 방식 바꾸기 (설정 → AI 제공자)
+- **프리셋**: Codex는 빠르게(추론 low) / 기본 / 깊게(high), Claude는 가볍게 / 기본 에이전트.
+- **추가 인자**: 명령 뒤에 그대로 붙어요(예: Claude `--effort low`, Codex `-c model_verbosity=low`). Claude의 `--bare`는 API 키 인증만 써서 구독 로그인과 함께 쓸 수 없어요.
+- **사용자 정의 명령**: 프롬프트를 표준입력으로 받아 답을 표준출력으로 내는 명령이면 무엇이든 돼요(예: `ollama run {model}`).
+- **실행될 명령** 미리보기와 **테스트** 버튼이 있어요. 테스트는 저장하지 않은 설정으로도 짧은 요청을 보내서, 첫 글자가 나오기까지와 전체 응답 시간을 보여 줘요.
+- 모든 답변은 **스트리밍**으로 나오는 대로 보여요.
 
 ### Jev (선택 기능, 설정 → Jev)
 OpenRouter의 결정 모델이에요. 글을 쓰지 않고 확률만 돌려줘서 싸고 빨라요.
@@ -83,6 +90,8 @@ folio --host 0.0.0.0 --token 긴-임의-문자열
 - 토큰 없이 실행하면 서버는 `localhost`에서만 응답해요.
 
 ## 7. 개발
+
+Claude Code로 개발을 이어 간다면 `CLAUDE.md`(규칙과 불변 조건), `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`를 먼저 읽게 하세요. `.claude/settings.json`은 커밋·PR에 AI 표시가 붙지 않게 설정되어 있어요.
 
 ```bash
 cd backend && pip install -e ".[dev]" && pytest          # 서지·저장·API 테스트

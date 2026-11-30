@@ -53,7 +53,47 @@ async function req<T>(method: string, path: string, body?: unknown, raw = false)
   return (raw ? r.text() : r.json()) as Promise<T>;
 }
 
+export type StreamHandlers = { onDelta?: (text: string, full: string) => void; onStatus?: (text: string) => void };
+
+/** POST and read an NDJSON event stream: {"t":"delta"|"status"|"done"|"error"}. Resolves with the done result. */
+async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): Promise<T> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (conn.token) headers["x-folio-token"] = conn.token;
+  const r = await fetch(url(path), { method: "POST", headers, body: JSON.stringify(body ?? {}) });
+  if (!r.ok || !r.body) {
+    let msg = `${r.status}`;
+    try { msg = (await r.json()).detail || msg; } catch { /* ignore */ }
+    throw new Error(msg);
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "", full = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const ev = JSON.parse(line);
+      if (ev.t === "delta") { full += ev.text; h.onDelta?.(ev.text, full); }
+      else if (ev.t === "status") h.onStatus?.(ev.text);
+      else if (ev.t === "error") throw new Error(ev.message);
+      else if (ev.t === "done") return ev.result as T;
+    }
+    if (done) break;
+  }
+  throw new Error("응답이 중간에 끊겼습니다.");
+}
+
 export const api = {
+  stream: <T = AIText>(id: string, kind: string, body: unknown, h: StreamHandlers, force = false) =>
+    stream<T>(`/api/papers/${id}/stream/${kind}${force ? "?force=true" : ""}`, body, h),
+  streamChat: (id: string, cid: string, message: string, opts: { images?: string[]; quote?: string; page?: number }, h: StreamHandlers) =>
+    stream<Chat>(`/api/papers/${id}/chats/${cid}/stream`, { message, ...opts }, h),
+  previewCommand: (conf: any) => req<{ command: string | null }>("POST", "/api/providers/preview", conf),
+  testProvider: (conf: any) => req<{ ok: boolean; reply?: string; error?: string; seconds: number; first_token_seconds?: number | null }>("POST", "/api/providers/test", conf),
   health: () => req<{ ok: boolean; library: string; version: string }>("GET", "/api/health"),
   folders: () => req<Folder[]>("GET", "/api/folders"),
   createFolder: (name: string, parent: string | null) => req<Folder>("POST", "/api/folders", { name, parent }),

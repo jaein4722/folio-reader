@@ -167,3 +167,10 @@ h2 { font-size: 18px; margin: 0; } h3 { font-size: 14px; margin: 0 0 8px; } h4 {
 .modal label.check { flex-direction: row; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; align-items: end; }
 .provider { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+
+.cursor { display: inline-block; width: 7px; height: 14px; background: var(--acc); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.cmdpreview { font-size: 11.5px; background: var(--bg); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 6px; }
+.presets { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+.presets button { padding: 2px 9px; font-size: 12px; }
+.testres { font-size: 12px; }

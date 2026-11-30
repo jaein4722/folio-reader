@@ -8,13 +8,16 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+import json
+import time
+
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, service
 from .ai import features as ai
-from .ai.providers import ProviderError
+from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
 from .storage import Library
 
@@ -356,6 +359,107 @@ async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
     raise HTTPException(404, "unknown feature")
 
 
+class ChatIn(BaseModel):
+    message: str
+    images: list[str] = []
+    quote: str = ""
+    page: int | None = None
+
+
+# ---------------- AI streaming (NDJSON: one JSON event per line) ----------------
+def _ndjson(gen_factory):
+    async def body():
+        try:
+            async for ev in gen_factory():
+                yield json.dumps(ev, ensure_ascii=False) + "\n"
+        except Exception as e:  # report errors in-band; HTTP status is already 200
+            msg = str(e) if isinstance(e, (ValueError, ProviderError, KeyError)) else f"{type(e).__name__}: {e}"
+            yield json.dumps({"t": "error", "message": msg or "오류"}, ensure_ascii=False) + "\n"
+    return StreamingResponse(body(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/papers/{pid}/stream/{kind}")
+async def ai_stream(pid: str, kind: str, request: Request, force: bool = False):
+    body = {}
+    if request.headers.get("content-type", "").startswith("application/json"):
+        body = await request.json()
+    L, C = lib(), cfg()
+    try:
+        L.get(pid)
+    except Exception as e:
+        _err(e)
+
+    async def gen():
+        if kind in ("summary3", "summary"):
+            cached = None if force else L.read_blob(pid, f"ai/{kind}")
+            if cached:
+                yield {"t": "done", "result": cached, "cached": True}
+                return
+            job = (ai.job_summary3 if kind == "summary3" else ai.job_summary)(L, C, pid)
+        elif kind == "explain":
+            img = base64.b64decode(body["image"]) if body.get("image") else None
+            job = ai.job_explain(L, C, pid, body.get("text", ""), body.get("page"), img)
+        elif kind == "translate":
+            job = ai.job_translate(L, C, pid, body.get("text", ""), body.get("page"))
+        elif kind == "translate-page":
+            page = int(body.get("page", 1))
+            cached = None if force else ai.cached_page(L, pid, page)
+            if cached:
+                yield {"t": "done", "result": cached, "cached": True}
+                return
+            job = ai.job_translate_page(L, C, pid, page)
+        else:
+            raise ValueError(f"스트리밍을 지원하지 않는 기능: {kind}")
+        async for ev in ai.stream_job(C, job):
+            yield ev
+    return _ndjson(gen)
+
+
+@app.post("/api/papers/{pid}/chats/{cid}/stream")
+async def chat_stream(pid: str, cid: str, body: ChatIn):
+    L, C = lib(), cfg()
+    imgs = [base64.b64decode(i) for i in body.images][:4]
+
+    async def gen():
+        job = await ai.job_chat(L, C, pid, cid, body.message, imgs or None, body.quote, body.page)
+        async for ev in ai.stream_job(C, job):
+            yield ev
+    return _ndjson(gen)
+
+
+# ---------------- provider tools (settings screen) ----------------
+@app.post("/api/providers/preview")
+async def provider_preview(request: Request):
+    conf = await request.json()
+    try:
+        return {"command": preview(conf)}
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/providers/test")
+async def provider_test(request: Request):
+    """Send a tiny prompt with the given (possibly unsaved) provider config and time it."""
+    conf = await request.json()
+    name = conf.pop("_name", None)
+    if name and name in cfg()["providers"]:  # masked secrets -> use the stored ones
+        stored = cfg()["providers"][name]
+        conf = {**stored, **{k: v for k, v in conf.items() if not (isinstance(v, str) and v.startswith("••••"))}}
+    t0 = time.monotonic()
+    first = None
+    out = []
+    try:
+        async for ev in make_provider(conf).stream("Reply with exactly: OK", [Msg("user", "ping")], None, 50):
+            if ev.get("t") == "delta":
+                first = first or time.monotonic() - t0
+                out.append(ev["text"])
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:600], "seconds": round(time.monotonic() - t0, 2)}
+    return {"ok": True, "reply": "".join(out).strip()[:200], "seconds": round(time.monotonic() - t0, 2),
+            "first_token_seconds": round(first, 2) if first else None}
+
+
 @app.get("/api/papers/{pid}/chats")
 def chats(pid: str):
     return ai.list_chats(lib(), pid)
@@ -370,13 +474,6 @@ def chat_new(pid: str):
 def chat_del(pid: str, cid: str):
     ai.delete_chat(lib(), pid, cid)
     return {"ok": True}
-
-
-class ChatIn(BaseModel):
-    message: str
-    images: list[str] = []
-    quote: str = ""
-    page: int | None = None
 
 
 @app.post("/api/papers/{pid}/chats/{cid}")

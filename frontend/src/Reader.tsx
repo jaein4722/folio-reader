@@ -20,14 +20,21 @@ function useAsync() {
   return { busy, err, setErr, run };
 }
 
-function AIBlock({ title, data, loading, onRun, onPage, cta }: {
-  title: string; data: AIText | null; loading: boolean; onRun: (force: boolean) => void; onPage: (p: number) => void; cta: string;
+type Live = { text: string; status: string };
+
+function LiveText({ live, onPage, hint }: { live?: Live; onPage: (p: number) => void; hint?: string }) {
+  if (live?.text) return <><Markdown text={live.text} onPage={onPage} /><span className="cursor" /></>;
+  return <p className="muted"><span className="spin" /> {live?.status || hint || "생각 중…"}</p>;
+}
+
+function AIBlock({ title, data, loading, live, onRun, onPage, cta }: {
+  title: string; data: AIText | null; loading: boolean; live?: Live; onRun: (force: boolean) => void; onPage: (p: number) => void; cta: string;
 }) {
   return (
     <section className="aiblock">
       <div className="row between"><h3>{title}</h3>
         {data && !loading && <button className="link" onClick={() => onRun(true)}>다시 생성</button>}</div>
-      {loading ? <p className="muted"><span className="spin" /> 생성 중… (CLI는 30초~1분 걸릴 수 있어요)</p>
+      {loading ? <LiveText live={live} onPage={onPage} hint="요청 중…" />
         : data ? <><Markdown text={data.text} onPage={onPage} /><div className="prov">{data.provider}</div></>
         : <button onClick={() => onRun(false)}>{cta}</button>}
     </section>
@@ -45,7 +52,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [sel, setSel] = useState<Selection | null>(null);
   const [cap, setCap] = useState<Capture | null>(null);
   const [captureMode, setCaptureMode] = useState(false);
-  const [card, setCard] = useState<{ title: string; text: string; loading: boolean; x: number; y: number } | null>(null);
+  const [card, setCard] = useState<{ title: string; text: string; loading: boolean; status?: string; x: number; y: number } | null>(null);
   const [s3, setS3] = useState<AIText | null>(null);
   const [sum, setSum] = useState<AIText | null>(null);
   const [aiHl, setAiHl] = useState<Highlight[]>([]);
@@ -57,6 +64,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [quote, setQuote] = useState<{ text: string; page: number } | null>(null);
   const [attach, setAttach] = useState<{ image: string; page: number } | null>(null);
   const [pageTr, setPageTr] = useState<Record<number, AIText>>({});
+  const [live, setLive] = useState<Record<string, Live>>({});
   const pdf = useRef<PdfHandle>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
   const { busy, err, setErr, run } = useAsync();
@@ -70,7 +78,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   }, [id]);
   useEffect(() => { localStorage.setItem("folio.tab", tab); }, [tab]);
   useEffect(() => { localStorage.setItem("folio.zoom", String(zoom)); }, [zoom]);
-  useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [chats, chatId, busy.chat]);
+  useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [chats, chatId, busy.chat, live.chat?.text]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key === "Escape") { setCaptureMode(false); setSel(null); setCap(null); setCard(null); }
@@ -80,27 +88,38 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   }, []);
 
   const toPage = (n: number, text?: string) => pdf.current?.scrollToPage(n, text);
+  const setLiveKey = (key: string, patch: Partial<Live>) => setLive((l) => ({ ...l, [key]: { ...{ text: "", status: "" }, ...l[key], ...patch } }));
+  const runStream = <T = AIText,>(key: string, kind: string, body: unknown, force = false) =>
+    run(key, async () => {
+      setLiveKey(key, { text: "", status: "" });
+      try {
+        return await api.stream<T>(id, kind, body, {
+          onDelta: (_, full) => setLiveKey(key, { text: full }),
+          onStatus: (t) => setLiveKey(key, { status: t }),
+        }, force);
+      } finally { setLive((l) => { const n = { ...l }; delete n[key]; return n; }); }
+    });
+  const streamCard = async (title: string, kind: string, body: unknown, r: DOMRect) => {
+    setCard({ title, text: "", loading: true, ...popAt(r) });
+    try {
+      const res = await api.stream(id, kind, body, {
+        onDelta: (_, full) => setCard((c) => c && { ...c, text: full }),
+        onStatus: (t) => setCard((c) => c && { ...c, status: t }),
+      });
+      setCard((c) => c && { ...c, text: res.text, loading: false });
+    } catch (e: any) { setCard((c) => c && { ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false }); }
+  };
   const saveMine = (items: Highlight[]) => { setMyHl(items); api.saveAnnotations(id, items); };
 
   const popAt = (r: DOMRect) => ({ x: Math.min(innerWidth - 440, Math.max(8, r.left)), y: Math.min(innerHeight - 160, r.bottom + 8) });
 
-  const explainSel = async (s: { text: string; page: number; rect: DOMRect }, image?: string) => {
-    const p = popAt(s.rect);
-    setCard({ title: "설명", text: "", loading: true, ...p });
+  const explainSel = (s: { text: string; page: number; rect: DOMRect }, image?: string) => {
     setSel(null); setCap(null);
-    try {
-      const r = await api.ai(id, "explain", { text: s.text, page: s.page, image });
-      setCard((c) => c && { ...c, text: r.text, loading: false });
-    } catch (e: any) { setCard((c) => c && { ...c, text: "⚠ " + e.message, loading: false }); }
+    streamCard("설명", "explain", { text: s.text, page: s.page, image }, s.rect);
   };
-  const translateSel = async (s: Selection) => {
-    const p = popAt(s.rect);
-    setCard({ title: "번역", text: "", loading: true, ...p });
+  const translateSel = (s: Selection) => {
     setSel(null);
-    try {
-      const r = await api.ai(id, "translate", { text: s.text, page: s.page });
-      setCard((c) => c && { ...c, text: r.text, loading: false });
-    } catch (e: any) { setCard((c) => c && { ...c, text: "⚠ " + e.message, loading: false }); }
+    streamCard("번역", "translate", { text: s.text, page: s.page }, s.rect);
   };
   const askSel = (s: Selection) => { setQuote({ text: s.text, page: s.page }); setTab("chat"); setSel(null); };
   const highlightSel = (s: Selection, color: string) => {
@@ -117,8 +136,16 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     setDraft(""); setQuote(null); setAttach(null);
     // optimistic user bubble
     setChats((cs) => cs.map((c) => c.id === cid ? { ...c, messages: [...c.messages, { role: "user", content: (q ? `> ${q.text}\n\n` : "") + (msg || "이 영역을 설명해 줘"), has_image: !!a }] } : c));
-    const res = await run("chat", () => api.sendChat(id, cid!, msg || "이 영역을 설명해 줘", {
-      quote: q?.text, page: q?.page ?? a?.page, images: a ? [a.image] : undefined }));
+    const res = await run("chat", async () => {
+      setLiveKey("chat", { text: "", status: "" });
+      try {
+        return await api.streamChat(id, cid!, msg || "이 영역을 설명해 줘", {
+          quote: q?.text, page: q?.page ?? a?.page, images: a ? [a.image] : undefined }, {
+          onDelta: (_, full) => setLiveKey("chat", { text: full }),
+          onStatus: (t) => setLiveKey("chat", { status: t }),
+        });
+      } finally { setLive((l) => { const n = { ...l }; delete n.chat; return n; }); }
+    });
     if (res) setChats((cs) => cs.map((c) => (c.id === res.id ? res : c)));
     else setChats((cs) => cs.map((c) => c.id === cid ? { ...c, messages: c.messages.slice(0, -1) } : c));
   };
@@ -183,7 +210,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                   {!card.loading && card.text && <button className="link" onClick={() => navigator.clipboard.writeText(card.text)}>복사</button>}
                   <button className="link" onClick={() => setCard(null)}>닫기</button>
                 </span></div>
-              {card.loading ? <p className="muted"><span className="spin" /> 생각 중…</p> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}
+              {card.loading ? <LiveText live={{ text: card.text, status: card.status || "" }} onPage={(n) => toPage(n)} /> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}
             </div>
           )}
         </div>
@@ -204,10 +231,10 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
             {err && <div className="notice warn">{err} <button className="link" onClick={() => setErr("")}>닫기</button></div>}
 
             {tab === "summary" && <>
-              <AIBlock title="3줄 요약" data={s3} loading={!!busy.s3} cta="3줄 요약 만들기" onPage={toPage}
-                onRun={(f) => run("s3", () => api.ai(id, "summary3", {}, f)).then((r) => r && setS3(r))} />
-              <AIBlock title="상세 요약" data={sum} loading={!!busy.sum} cta="상세 요약 만들기" onPage={toPage}
-                onRun={(f) => run("sum", () => api.ai(id, "summary", {}, f)).then((r) => r && setSum(r))} />
+              <AIBlock title="3줄 요약" data={s3} loading={!!busy.s3} live={live.s3} cta="3줄 요약 만들기" onPage={toPage}
+                onRun={(f) => runStream("s3", "summary3", {}, f).then((r) => r && setS3(r))} />
+              <AIBlock title="상세 요약" data={sum} loading={!!busy.sum} live={live.sum} cta="상세 요약 만들기" onPage={toPage}
+                onRun={(f) => runStream("sum", "summary", {}, f).then((r) => r && setSum(r))} />
               {paper.abstract && <section className="aiblock"><h3>초록</h3><p className="abstract">{paper.abstract}</p></section>}
             </>}
 
@@ -230,7 +257,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                     {m.role === "assistant" && <div className="prov">{m.provider}{m.routed ? ` · Jev: ${m.routed}` : ""}</div>}
                   </div>
                 ))}
-                {busy.chat && <div className="msg assistant"><span className="spin" /> 답변 작성 중…</div>}
+                {busy.chat && <div className="msg assistant"><LiveText live={live.chat} onPage={toPage} hint="답변 작성 중…" /></div>}
                 <div ref={chatEnd} />
               </div>
               <div className="composer">
@@ -272,11 +299,11 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
 
             {tab === "translate" && <section className="aiblock">
               <div className="row between"><h3>{page}쪽 번역</h3>
-                {pageTr[page] && <button className="link" onClick={() => run("tp", () => api.ai(id, "translate-page", { page }, true)).then((r) => r && setPageTr((t) => ({ ...t, [page]: r })))}>다시 번역</button>}</div>
+                {pageTr[page] && <button className="link" onClick={() => runStream("tp", "translate-page", { page }, true).then((r) => r && setPageTr((t) => ({ ...t, [page]: r })))}>다시 번역</button>}</div>
               <p className="hint">문장 단위 번역은 본문을 드래그해 “번역”을 누르세요. 페이지 번역은 한 번 만들면 저장됩니다.</p>
-              {busy.tp ? <p className="muted"><span className="spin" /> 번역 중…</p>
+              {busy.tp ? <LiveText live={live.tp} onPage={toPage} hint="번역 요청 중…" />
                 : pageTr[page] ? <Markdown text={pageTr[page].text} onPage={toPage} />
-                : <button onClick={() => run("tp", () => api.ai(id, "translate-page", { page })).then((r) => r && setPageTr((t) => ({ ...t, [page]: r })))}>이 페이지 번역</button>}
+                : <button onClick={() => runStream("tp", "translate-page", { page }).then((r) => r && setPageTr((t) => ({ ...t, [page]: r })))}>이 페이지 번역</button>}
             </section>}
 
             {tab === "bib" && <>

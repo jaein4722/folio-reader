@@ -20,8 +20,9 @@ DEFAULT: dict[str, Any] = {
     "translate_to": "한국어",
     "answer_language": "한국어",
     "providers": {
-        "codex": {"type": "codex_cli", "model": "", "command": "codex"},
-        "claude": {"type": "claude_cli", "model": "", "command": "claude"},
+        "codex": {"type": "codex_cli", "model": "", "command": "codex", "effort": "", "extra_args": ""},
+        # lean: short system prompt, no tools, no MCP, no saved session -> much faster for reading
+        "claude": {"type": "claude_cli", "model": "", "command": "claude", "lean": True, "extra_args": ""},
         "anthropic": {"type": "anthropic", "model": "claude-sonnet-5-5", "api_key": "env:ANTHROPIC_API_KEY",
                       "base_url": "https://api.anthropic.com"},
         # typesafe/jev-router: OpenRouter model that picks a model + effort per request
