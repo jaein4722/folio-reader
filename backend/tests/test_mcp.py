@@ -74,3 +74,23 @@ def test_tool_surface_is_pinned_and_has_no_bib_editing():
     get = next(t for t in tools if t.name == "get_paper")
     assert list(get.input_schema["properties"]) == ["paper_id"]  # the client argument is bound, not exposed
     assert next(t for t in tools if t.name == "read_text").annotations.read_only_hint
+
+
+def test_identifier_operations_cannot_retarget_or_overwrite(folio):
+    """Swapping a paper's DOI for another paper's would pass any integrity check, so no MCP route may
+    change identifiers, re-resolve takes only the paper id, and import never touches an existing paper."""
+    pytest.importorskip("mcp")
+    f, server = folio
+    tools = {t.name: t for t in run(M.build(f).list_tools())}
+    assert list(tools["resolve_bibliography"].input_schema["properties"]) == ["paper_id"]
+    assert set(tools["import_paper"].input_schema["properties"]) == {"query", "folder_id"}
+    L = server.lib()
+    p = L.create_paper({"title": "Segment Anything", "arxiv_id": "2304.02643"}, make_pdf())
+    async def put_bib():
+        await f.c.put(f"/api/papers/{p['id']}/bib", json={"raw": DBLP_SAM})
+    run(put_bib())
+    before = L.get(p["id"])
+    out = run(M.import_paper(f, "https://arxiv.org/abs/2304.02643"))  # the same paper again
+    assert out["duplicate"] and f"`{p['id']}`" in out["card"]
+    after = L.get(p["id"])
+    assert after["bib"] == before["bib"] and after["arxiv_id"] == "2304.02643" and len(L.papers()) == 1

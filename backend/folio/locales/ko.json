@@ -111,5 +111,7 @@
   "chatgpt.unsupported": "ChatGPT 요금제에서 지원하지 않는 요청이에요{param}. 모델이나 설정을 바꿔 보세요.",
   "chatgpt.error": "ChatGPT 오류{status}{code}: {message}",
   "chatgpt.requestId": "{text} [요청 ID {id}]",
-  "chatgpt.incomplete": "ChatGPT 응답이 끝까지 오지 않았어요 ({why})."
+  "chatgpt.incomplete": "ChatGPT 응답이 끝까지 오지 않았어요 ({why}).",
+  "guard.bibReadOnly": "서지 정보는 AI가 수정할 수 없어요. 서지·폴더 탭에서 '다시 찾기'를 누르거나 '직접 편집'으로 붙여 넣어 주세요.",
+  "library.newerFormat": "이 라이브러리는 더 새 버전의 Folio가 만든 형식({format})이라 읽기만 할 수 있어요. Folio를 업데이트하세요."
 }

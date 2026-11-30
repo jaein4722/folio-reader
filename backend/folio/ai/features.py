@@ -13,6 +13,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 from ..pdftext import extract_pages
 from ..storage import Library
 from . import jev
+from .guard import BIB_RULE, is_bib_change_request, refused
 from .providers import Msg, ProviderError, get_provider
 from ..i18n import t as tr
 
@@ -159,6 +160,7 @@ class Job:
     finish: Callable[[str, str], Awaitable[Any] | Any] = lambda text, prov: {"text": text, "provider": prov}
     lock: str | None = None
     status: list[str] = field(default_factory=list)
+    canned: str | None = None  # answer without calling a provider (Layer 0 refusal)
 
 
 def _provider_for(cfg: dict, feature: str, override: str | None = None) -> str:
@@ -170,9 +172,16 @@ async def _finish(job: Job, text: str) -> Any:
     return await r if asyncio.iscoroutine(r) else r
 
 
+def _system(job: Job) -> str:
+    """Every prompt Folio sends starts with the bibliographic rule (docs/BIB_GUARDRAILS.md 3.5.2)."""
+    return BIB_RULE + "\n\n" + job.system
+
+
 async def run_job(cfg: dict, job: Job) -> Any:
     async def go():
-        text = await get_provider(cfg, job.provider).complete(job.system, job.messages, job.images, job.max_tokens)
+        if job.canned is not None:
+            return await _finish(job, job.canned)
+        text = await get_provider(cfg, job.provider).complete(_system(job), job.messages, job.images, job.max_tokens)
         return await _finish(job, text)
     if job.lock:
         async with _lock(job.lock):
@@ -188,8 +197,12 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
     try:
         for s in job.status:
             yield {"t": "status", "text": s}
+        if job.canned is not None:
+            yield {"t": "delta", "text": job.canned}
+            yield {"t": "done", "result": await _finish(job, job.canned)}
+            return
         parts: list[str] = []
-        async for ev in get_provider(cfg, job.provider).stream(job.system, job.messages, job.images, job.max_tokens):
+        async for ev in get_provider(cfg, job.provider).stream(_system(job), job.messages, job.images, job.max_tokens):
             if ev.get("t") == "delta":
                 parts.append(ev["text"])
             yield ev
@@ -478,7 +491,7 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
     provider = _provider_for(cfg, "chat")
     routed = None
     j = cfg.get("jev", {})
-    if j.get("enabled") and j.get("route_chat") and not images:
+    if j.get("enabled") and j.get("route_chat") and not images and not is_bib_change_request(message):
         try:
             routed = await jev.route(cfg, message, meta.get("title", ""))
             provider = j.get(routed) or provider
@@ -504,6 +517,10 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         _save_chats(lib, pid, chats)
         return c
     job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}")
+    if is_bib_change_request(message):  # Layer 0: answer at once, no model call
+        refused("chat")
+        job.provider, job.canned, job.status = "folio", tr("guard.bibReadOnly"), []
+        return job
     if routed:
         job.status.append(tr("jev.routed", weight=tr("jev.light" if routed == "light" else "jev.strong"), provider=provider))
     return job

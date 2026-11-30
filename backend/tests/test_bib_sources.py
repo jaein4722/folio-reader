@@ -5,6 +5,7 @@ import asyncio
 import httpx
 import pytest
 
+from folio.bib import bib_store
 from folio import service
 from folio.bib.bibtex import parse_entry
 from folio.bib.dblp import SourceUnavailable
@@ -123,8 +124,7 @@ def test_everything_down_reports_why(tmp_path):
 def test_upgrade_check_unavailable_is_not_no(tmp_path):
     L = Library(tmp_path)
     p = L.create_paper({"title": "SAM 2: Segment Anything in Images and Videos"}, None)
-    p["bib"] = {"raw": "@misc{x, title={SAM 2}}", "is_preprint": True, "status": "arxiv"}
-    L.save_meta(p)
+    bib_store._apply(L, CFG, p, "@misc{x, title={SAM 2}}", "arxiv", is_preprint=True)
     async def go():
         async with client(FakeDblp(down=True)) as c:
             return await service.check_upgrade(L, CFG, p["id"], client=c)
@@ -155,7 +155,7 @@ def test_field_options_and_rerender_on_settings(tmp_path, monkeypatch):
     service.apply_resolved(L, server.cfg(), p, res); L.save_meta(p)
     assert "doi" in parse_entry(L.get(p["id"])["bib"]["raw"]).fields
     manual = L.create_paper({"title": "m"}, None)
-    service.apply_bib(L, server.cfg(), manual, "@misc{mine, title={Mine}, doi={10.1/x}}", "manual"); L.save_meta(manual)
+    bib_store._apply(L, server.cfg(), manual, "@misc{mine, title={Mine}, doi={10.1/x}}", "manual"); L.save_meta(manual)
     tc = TestClient(server.app, base_url="http://localhost")
     s = tc.get("/api/settings").json()
     s["bib_preset"] = "compact"  # venue + pages identify it: Compact drops the DOI

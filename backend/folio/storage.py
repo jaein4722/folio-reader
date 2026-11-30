@@ -13,6 +13,7 @@ editing different papers never touch the same file):
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -26,6 +27,16 @@ from typing import Any
 from .i18n import t as tr
 
 _lock = threading.RLock()
+# bib/bib_store.py owns these files and fields (it imports this module, so the names are repeated here)
+BIB_FILE, ID_FILE = "bib.json", "identity.json"
+BIB_CORE = ("raw", "status", "source_url", "is_preprint", "key", "record", "generated", "history", "key_history",
+            "render_warnings")
+BIB_IDENTIFIERS = ("arxiv_id", "doi")
+RESERVED_BLOBS = {"bib", "identity", "meta"}
+# On-disk layout version, kept in <library>/library.json. 1 = everything in meta.json; 2 = bibliographic data in
+# bib.json / identity.json. A Folio that finds a newer format than it knows opens the library read-only, so an
+# old copy on another device can never write the old way into a library that has moved on.
+FORMAT = 2
 
 
 def _now() -> float:
@@ -78,15 +89,27 @@ class Library:
     def __init__(self, root: str | Path):
         self.root = Path(root).expanduser()
         (self.root / "papers").mkdir(parents=True, exist_ok=True)
-        if not (self.root / "folders.json").exists():
+        self.format = int((read_json(self.root / "library.json") or {}).get("format") or 1)
+        self.read_only = self.format > FORMAT
+        if not (self.root / "folders.json").exists() and not self.read_only:
             atomic_write_json(self.root / "folders.json", {"folders": []})
         self._cache: dict[str, tuple[float, dict]] = {}
+
+    def check_writable(self) -> None:
+        if self.read_only:
+            raise ValueError(tr("library.newerFormat", format=self.format))
+
+    def set_format(self, fmt: int) -> None:
+        self.check_writable()
+        atomic_write_json(self.root / "library.json", {"format": fmt})
+        self.format = fmt
 
     # ---------------- folders ----------------
     def folders(self) -> list[dict]:
         return read_json(self.root / "folders.json", {"folders": []}).get("folders", [])
 
     def _save_folders(self, folders: list[dict]) -> None:
+        self.check_writable()
         atomic_write_json(self.root / "folders.json", {"folders": folders})
 
     def create_folder(self, name: str, parent: str | None = None) -> dict:
@@ -144,39 +167,78 @@ class Library:
     def pdir(self, pid: str) -> Path:
         return self.root / "papers" / check_id(pid)
 
+    # Bibliographic data lives in bib.json / identity.json, written only by bib/bib_store.py. Reading
+    # merges them into the familiar shape (meta["bib"], meta["arxiv_id"], meta["doi"]); saving meta.json
+    # drops those fields, so no code path through save_meta can change bibliographic data.
+    def _stamp(self, d: Path) -> tuple | None:
+        try:
+            mt = (d / "meta.json").stat().st_mtime
+        except FileNotFoundError:
+            return None
+        rest = []
+        for name in (BIB_FILE, ID_FILE):
+            try:
+                rest.append((d / name).stat().st_mtime)
+            except FileNotFoundError:
+                rest.append(0)
+        return (mt, *rest)
+
+    def _compose(self, d: Path) -> dict | None:
+        meta = read_json(d / "meta.json")
+        if not meta:
+            return None
+        # bib.json / identity.json are the only truth; whatever meta.json says about them is ignored
+        core = read_json(d / BIB_FILE) or {}
+        state = {k: v for k, v in (meta.get("bib") or {}).items() if k not in BIB_CORE}
+        meta["bib"] = {"raw": "", "status": "unresolved", "is_preprint": False} | state | \
+            {k: v for k, v in core.items() if k in BIB_CORE}
+        ident = read_json(d / ID_FILE) or {}
+        for k in BIB_IDENTIFIERS:
+            meta[k] = ident.get(k, "")
+        return meta
+
     def papers(self) -> list[dict]:
         out = []
         for d in (self.root / "papers").iterdir():
             if not d.is_dir():
                 continue
-            m = d / "meta.json"
-            try:
-                mt = m.stat().st_mtime
-            except FileNotFoundError:
+            stamp = self._stamp(d)
+            if stamp is None:
                 continue
             c = self._cache.get(d.name)
-            if c and c[0] == mt:
-                out.append(c[1])
+            if c and c[0] == stamp:
+                out.append(copy.deepcopy(c[1]))
                 continue
-            meta = read_json(m)
+            meta = self._compose(d)
             if meta:
-                self._cache[d.name] = (mt, meta)
-                out.append(meta)
+                self._cache[d.name] = (stamp, meta)
+                out.append(copy.deepcopy(meta))
         out.sort(key=lambda p: -p.get("added_at", 0))
         return out
 
     def get(self, pid: str) -> dict:
-        meta = read_json(self.pdir(pid) / "meta.json")
+        meta = self._compose(self.pdir(pid))
         if not meta:
             raise KeyError(pid)
         return meta
 
+    def forget(self, pid: str) -> None:
+        self._cache.pop(pid, None)
+
     def save_meta(self, meta: dict) -> dict:
+        self.check_writable()
         meta["updated_at"] = _now()
-        atomic_write_json(self.pdir(meta["id"]) / "meta.json", meta)
+        d = self.pdir(meta["id"])
+        out = dict(meta)
+        out["bib"] = {k: v for k, v in (meta.get("bib") or {}).items() if k not in BIB_CORE}
+        for k in BIB_IDENTIFIERS:
+            out.pop(k, None)
+        atomic_write_json(d / "meta.json", out)
+        self.forget(meta["id"])
         return meta
 
     def create_paper(self, meta: dict, pdf: bytes | None) -> dict:
+        self.check_writable()
         pid = "p_" + uuid.uuid4().hex[:12]
         base = {
             "id": pid, "title": "", "authors": [], "year": "", "venue": "", "abstract": "",
@@ -190,9 +252,12 @@ class Library:
         d.mkdir(parents=True)
         if pdf is not None:
             (d / "paper.pdf").write_bytes(pdf)
+        from .bib import bib_store  # the one writer of bib.json / identity.json (imports this module)
+        bib_store.init_paper(self, base)
         return self.save_meta(base)
 
     def attach_pdf(self, pid: str, pdf: bytes) -> dict:
+        self.check_writable()
         (self.pdir(pid) / "paper.pdf").write_bytes(pdf)
         (self.pdir(pid) / "text.json").unlink(missing_ok=True)
         meta = self.get(pid)
@@ -200,6 +265,7 @@ class Library:
         return self.save_meta(meta)
 
     def delete_paper(self, pid: str) -> None:
+        self.check_writable()
         shutil.rmtree(self.pdir(pid), ignore_errors=True)
         self._cache.pop(pid, None)
 
@@ -211,10 +277,11 @@ class Library:
         return read_json(self._blob_path(pid, name), default)
 
     def write_blob(self, pid: str, name: str, data: Any) -> None:
+        self.check_writable()
         atomic_write_json(self._blob_path(pid, name), data)
 
     def _blob_path(self, pid: str, name: str) -> Path:
-        if not re.match(r"^[a-z0-9_\-/]{1,80}$", name) or ".." in name:
+        if not re.match(r"^[a-z0-9_\-/]{1,80}$", name) or ".." in name or name in RESERVED_BLOBS:
             raise ValueError(name)
         return self.pdir(pid) / f"{name}.json"
 

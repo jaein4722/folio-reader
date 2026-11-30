@@ -12,12 +12,14 @@ ROOT = BACKEND.parents[1]
 HANGUL = re.compile(r"[가-힣]")
 
 # Korean that is logic, not UI text: AI prompts and the query vocabulary (ai/features.py), the default
-# answer/translation language passed to prompts, and the Korean "References" heading the PDF reader detects.
+# answer/translation language passed to prompts, the Korean "References" heading the PDF reader detects,
+# and the Layer 0 patterns that recognise a request to change bibliographic data.
 ALLOWED = {
     "ai/features.py": re.compile(r'^\s*"[가-힣]+": "|문제 설정 / 핵심 아이디어|Under \'(방법|실험과 결과)\'|'
                                  r'or "한국어"|양자화\(quantization\)'),
     "config.py": re.compile(r'"(translate_to|answer_language)": "한국어"'),
     "references.py": re.compile(r"참고\\s\*문헌"),
+    "ai/guard.py": re.compile(r'^\s*(_TARGET|_VERB_KO|_VERB_EN)\s*=|^\s*r"'),  # patterns that detect requests
 }
 
 

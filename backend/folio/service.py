@@ -12,9 +12,12 @@ import time
 import httpx
 
 from .ai import jev
-from .bib.bibtex import make_key, norm_title, parse_entry, protect_title, set_key, strip_latex
+from .bib import bib_store
+from .bib.bib_store import (apply_paste, apply_resolved, bib_style, rename_key, render_entry_full,  # noqa: F401
+                            rerender, rerender_all, set_identifiers, unique_key, validate_entry, UserPaste)
+from .bib.bibtex import make_key, norm_title, parse_entry, set_key
 from .bib.dblp import SourceUnavailable
-from .bib.render import DEFAULT_FIELDS, PRESETS, render, render_full
+from .bib.render import render, render_full
 from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi
 from .pdftext import sniff
 from .netfetch import fetch_pdf
@@ -35,17 +38,6 @@ def make_resolver(cfg: dict, client: httpx.AsyncClient) -> Resolver:
     return Resolver(client, verify=verify, verify_threshold=float(j.get("accept_threshold", 0.9)))
 
 
-def unique_key(lib: Library, key: str, pid: str) -> str:
-    taken = {(parse_entry(p["bib"]["raw"]).key if p.get("bib", {}).get("raw") and parse_entry(p["bib"]["raw"]) else "")
-             for p in lib.papers() if p["id"] != pid}
-    if key not in taken:
-        return key
-    for suf in "bcdefghijklmnopqrstuvwxyz":
-        if key + suf not in taken:
-            return key + suf
-    return key + pid[-4:]
-
-
 def _trust(status: str, preprint: bool) -> int:
     """How much a source's record is trusted (higher wins)."""
     if status == "dblp":
@@ -56,154 +48,8 @@ def _trust(status: str, preprint: bool) -> int:
 STYLE_KEYS = ("bib_preset", "bib_fields", "bib_unicode", "protect_title")
 
 
-def bib_style(cfg: dict, preset: str | None = None) -> dict:
-    """Arguments for render(): the saved preset unless one is asked for (e.g. a copy as Compact)."""
-    p = preset if preset in PRESETS else cfg.get("bib_preset") or "standard"
-    custom = cfg.get("bib_fields")
-    return {"preset": p, "custom": list(DEFAULT_FIELDS) if custom is None else list(custom),
-            "unicode": cfg.get("bib_unicode") or "latex", "protect": bool(cfg.get("protect_title", True))}
-
-
-def render_entry_full(cfg: dict, meta: dict, preset: str | None = None) -> tuple[str, list[str]]:
-    """(the paper's BibTeX in a given preset, characters left as Unicode); pasted entries come back as pasted."""
-    b = meta.get("bib") or {}
-    if not b.get("record") or not b.get("raw"):
-        return b.get("raw", ""), []
-    raw, warn = render_full(b["record"], b.get("key") or "folio", **bib_style(cfg, preset))
-    return set_key(raw, b.get("key") or "folio"), warn
-
-
 def render_entry(cfg: dict, meta: dict, preset: str | None = None) -> str:
     return render_entry_full(cfg, meta, preset)[0]
-
-
-def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: list[str] | None = None) -> dict:
-    """Render a resolved record in the house style and store it (key policy as in apply_bib)."""
-    raw, warn = render_full(res.record, "folio", **bib_style(cfg))
-    meta = apply_bib(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record)
-    meta["bib"]["alternates"] = res.alternates or []
-    meta["bib"]["lookup_error"] = "; ".join(notes) if notes else None
-    meta["bib"]["render_warnings"] = warn
-    return meta
-
-
-def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_url: str = "",
-              is_preprint: bool = False, key_from_raw: bool = False, record: dict | None = None) -> dict:
-    """Store an entry (rendered from `record`, or pasted) and refresh display fields.
-
-    Citation-key policy (protects existing LaTeX manuscripts):
-      * a paper that already has a key KEEPS it on every refresh / upgrade / re-resolve;
-      * a new paper gets a key from the pattern (made unique);
-      * key_from_raw=True uses the key written in `raw` (manual paste, user's choice).
-    Keys only ever change through rename_key().
-    """
-    e = parse_entry(raw)
-    if not e:
-        raise ValueError(tr("bib.unparsable"))
-    validate_entry(e)
-    if record is None and cfg.get("protect_title", True) and status != "manual":
-        raw = protect_title(raw)  # rendered entries were protected on the Unicode title already
-    # Display fields and a new key come from the Unicode record when there is one, never from the
-    # LaTeX-escaped text (Garc{\'{\i}}a must stay García, and its key garcia..., not garca...).
-    src = parse_entry(render(record, "x", "extended", unicode="utf8")) if record is not None else e
-    old = meta.get("bib") or {}
-    current = old.get("key", "")
-    if key_from_raw:
-        key = unique_key(lib, e.key, meta["id"]) if e.key else current
-    elif current:
-        key = current
-    else:
-        key = unique_key(lib, make_key(src, cfg.get("citekey_pattern") or "{auth}{year}{title}"), meta["id"])
-    raw = set_key(raw, key)
-    e = parse_entry(raw)
-    f = e.fields
-    if record is not None:
-        meta["title"] = record.get("title") or meta.get("title", "")
-        if record.get("authors"):
-            meta["authors"] = list(record["authors"])
-        meta["year"] = record.get("year") or meta.get("year", "")
-        meta["venue"] = record.get("booktitle") or record.get("journal") or ("arXiv" if is_preprint else "")
-        if record.get("doi") and not meta.get("doi"):
-            meta["doi"] = record["doi"]
-    else:
-        meta["title"] = strip_latex(f.get("title", "")) or meta.get("title", "")
-        if f.get("author"):
-            meta["authors"] = [strip_latex(a).strip() for a in re.split(r"\s+and\s+", f["author"]) if a.strip()]
-        meta["year"] = f.get("year", meta.get("year", ""))
-        venue = f.get("booktitle") or f.get("journal") or ("arXiv" if is_preprint else "")
-        meta["venue"] = strip_latex(venue)
-        if f.get("doi") and not meta.get("doi"):
-            meta["doi"] = f["doi"]
-    # keep every previous record (e.g. the arXiv version after upgrading to the published one)
-    history = list(old.get("history") or [])
-    if old.get("raw") and old.get("raw") != raw:
-        history.append({k: old.get(k) for k in ("raw", "status", "source_url", "is_preprint", "checked_at")}
-                       | {"replaced_at": time.time()})
-    meta["bib"] = {"raw": raw, "status": status, "source_url": source_url, "is_preprint": is_preprint,
-                   "checked_at": time.time(), "candidate": None, "upgrade": None, "key": e.key,
-                   "record": record, "generated": record is not None, "alternates": [], "lookup_error": None,
-                   "key_history": old.get("key_history") or [], "history": history[-10:]}
-    return meta
-
-
-def rerender(cfg: dict, meta: dict) -> bool:
-    """Re-render a generated entry with the current field settings (key and record unchanged)."""
-    b = meta.get("bib") or {}
-    if not b.get("record") or not b.get("raw"):
-        return False
-    raw, warn = render_entry_full(cfg, meta)
-    if raw == b["raw"] and b.get("render_warnings") == warn:
-        return False
-    b["raw"], b["render_warnings"] = raw, warn
-    return True
-
-
-def rerender_all(lib: Library, cfg: dict) -> int:
-    n = 0
-    for m in lib.papers():
-        if rerender(cfg, m):
-            lib.save_meta(m)
-            n += 1
-    return n
-
-
-REQUIRED = {
-    "article": ["author", "title", "journal", "year"],
-    "inproceedings": ["author", "title", "booktitle", "year"],
-    "incollection": ["author", "title", "booktitle", "year"],
-    "book": ["title", "year"],
-    "misc": ["title"],
-}
-
-
-def validate_entry(e) -> None:
-    """Code-level checks; raises ValueError so nothing broken is stored."""
-    missing = [f for f in REQUIRED.get(e.type, ["title"]) if not e.fields.get(f, "").strip()]
-    if e.type == "book" and not (e.fields.get("author") or e.fields.get("editor")):
-        missing.append("author/editor")
-    if missing:
-        raise ValueError(tr("bib.missingFields", type=e.type, fields=", ".join(missing)))
-
-
-_KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
-
-
-def rename_key(lib: Library, pid: str, new_key: str) -> dict:
-    new_key = new_key.strip()
-    if not _KEY_RE.match(new_key):
-        raise ValueError(tr("bib.keyChars"))
-    if unique_key(lib, new_key, pid) != new_key:
-        raise ValueError(tr("bib.keyTaken", key=new_key))
-    meta = lib.get(pid)
-    b = meta.get("bib") or {}
-    if not b.get("raw"):
-        raise ValueError(tr("bib.none"))
-    old_key = b.get("key", "")
-    b["raw"] = set_key(b["raw"], new_key)
-    b["key"] = new_key
-    b.setdefault("key_history", []).append({"from": old_key, "to": new_key, "at": time.time()})
-    meta["bib"] = b
-    return lib.save_meta(meta)
 
 
 async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClient | None = None) -> dict:
@@ -331,8 +177,10 @@ async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = N
         if not dup.get("has_pdf"):
             lib.attach_pdf(dup["id"], pdf)
         return _file_into(lib, lib.get(dup["id"]), folder) | {"duplicate": True}
-    meta.update({k: v for k, v in s.items() if v})
+    meta.update({k: v for k, v in s.items() if v and k not in ("arxiv_id", "doi")})
     lib.save_meta(meta)
+    if s.get("arxiv_id") or s.get("doi"):  # identifiers found by code in the PDF
+        set_identifiers(lib, meta, arxiv_id=s.get("arxiv_id") or None, doi=s.get("doi") or None)
     try:
         return await resolve_bib(lib, cfg, meta["id"], client)
     except Exception:
@@ -394,6 +242,10 @@ def _in_library(lib: Library, record: dict | None, ids: dict, title: str | None)
 
 async def lookup_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) -> dict:
     """Identify one bibliography entry with the same deterministic resolver as the library."""
+    return (await _lookup_reference(lib, cfg, pid, i, client))[0]
+
+
+async def _lookup_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) -> tuple[dict, Resolved | None]:
     from . import references as refs
     entries = references(lib, pid)["entries"]
     if not 0 <= i < len(entries):
@@ -419,13 +271,13 @@ async def lookup_reference(lib: Library, cfg: dict, pid: str, i: int, client=Non
                                                      cfg.get("citekey_pattern") or "{auth}{year}{title}")),
                     "render_warnings": warn})
     out["in_library"] = _in_library(lib, res.record if res else None, ids, title)
-    return out
+    return out, res
 
 
 async def add_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) -> dict:
     """Put a cited work into the library, filed with the citing paper. arXiv/DOI entries come with
     their PDF through the normal import; otherwise the resolved record is stored without a PDF."""
-    look = await lookup_reference(lib, cfg, pid, i, client)
+    look, res = await _lookup_reference(lib, cfg, pid, i, client)
     if look["in_library"]:
         return lib.get(look["in_library"]) | {"duplicate": True}
     folders = lib.get(pid).get("folders") or []
@@ -442,6 +294,5 @@ async def add_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) 
         raise ValueError(tr("refs.notVerified"))
     meta = lib.create_paper({"title": rec.get("title", ""), "authors": rec.get("authors", []), "year": rec.get("year", ""),
                              "folders": folders}, None)
-    res = Resolved(rec, look["status"], look["source_url"], look["is_preprint"])
     apply_resolved(lib, cfg, meta, res)
     return lib.save_meta(meta)

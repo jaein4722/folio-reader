@@ -22,6 +22,8 @@ DEFAULT: dict[str, Any] = {
     "bib_preset": "standard",
     "bib_fields": ["pages", "volume", "doi", "series"],
     "bib_unicode": "latex",
+    # bib.json / identity.json written read-only (a bonus guard; turn off if a sync client cannot update them)
+    "bib_readonly_files": True,
     "translate_to": "한국어",
     "answer_language": "한국어",
     "providers": {

@@ -66,6 +66,8 @@ backend/folio/
                      no bib-editing/delete/settings tools; card template in templates/paper_card.md
   netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
+  bib/bib_store.py   the only writer of bib.json / identity.json (typed inputs, read-only files, migration)
+  ai/guard.py        Layer 0: refuse requests to change bibliographic data before any model call
   config.py          per-machine settings outside the library (currently ~/.config/folio/config.json on every OS)
   i18n.py            t(key, **values) over locales/<lang>.json (imported as `tr`); locales/ko.json
   pdftext.py         PyMuPDF text extraction + first-page title/arXiv/DOI sniffing
@@ -124,6 +126,10 @@ before committing (the built assets are part of the repo).
 - **Library files are plain JSON + PDF, one directory per paper**, written atomically. Don't introduce a
   database file into the library folder (breaks Drive/Dropbox sync). Sync is left to the user's own sync
   tool (docs/STORAGE_SYNC.md); all library file access goes through `storage.py`.
+- **One writer for bibliographic data** (docs/BIB_GUARDRAILS.md). `papers/<pid>/bib.json` and
+  `identity.json` are written only by `bib/bib_store.py`, from typed inputs (`Resolved` from the resolver,
+  `UserPaste` from the request handler, a key rename, identifiers found by code). `save_meta()` drops those
+  fields and `meta.json` alone is never trusted for them; `tests/test_bib_store.py` scans for other writers.
 - **Per-machine settings and secrets stay out of the library folder** (they would sync and mix between
   machines) and are masked in `GET /api/settings`. Their home is the per-machine config location and, for
   secrets, the OS secret store where one exists (principle 10). Today everything is under `~/.config/folio`

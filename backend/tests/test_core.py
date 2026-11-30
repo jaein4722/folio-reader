@@ -8,6 +8,7 @@ import pytest
 from folio.bib.bibtex import make_key, parse_entry, protect_title, set_key
 from folio.bib.resolver import Resolver, find_arxiv_id, find_doi, pretty
 from folio.storage import Library
+from folio.bib import bib_store
 from folio import service
 from tests.dblp_fake import FakeDblp, client as dclient
 
@@ -209,9 +210,9 @@ def test_import_arxiv_upgrades_to_dblp_and_exports(tmp_path):
 def test_unique_keys(tmp_path):
     L = Library(tmp_path)
     a = L.create_paper({"title": "a"}, None)
-    service.apply_bib(L, CFG, a, DBLP_SAM, "dblp"); L.save_meta(a)
+    bib_store._apply(L, CFG, a, DBLP_SAM, "dblp"); L.save_meta(a)
     b = L.create_paper({"title": "b"}, None)
-    service.apply_bib(L, CFG, b, DBLP_SAM, "dblp"); L.save_meta(b)
+    bib_store._apply(L, CFG, b, DBLP_SAM, "dblp"); L.save_meta(b)
     assert {a["bib"]["key"], b["bib"]["key"]} == {"kirillov2023segment", "kirillov2023segmentb"}
 
 
@@ -333,7 +334,7 @@ def test_upgrade_keeps_citation_key_and_history(tmp_path):
     \\cite key still works, and the replaced arXiv record is kept."""
     L = Library(tmp_path)
     p = L.create_paper({"title": "SAM 2"}, None)
-    service.apply_bib(L, CFG, p, SAM2_CORR, "dblp", "u1", True); L.save_meta(p)
+    bib_store._apply(L, CFG, p, SAM2_CORR, "dblp", "u1", True); L.save_meta(p)
     assert p["bib"]["key"] == "ravi2024sam"
     iclr = {"title": "SAM 2: Segment Anything in Images and Videos", "type": "Inproceedings", "year": "2025",
             "venue": "ICLR", "authors": ["Nikhila Ravi", "Valentin Gabeur"],
@@ -352,16 +353,16 @@ def test_upgrade_keeps_citation_key_and_history(tmp_path):
 def test_manual_paste_key_policy_and_rename(tmp_path):
     L = Library(tmp_path)
     p = L.create_paper({"title": "x"}, None)
-    service.apply_bib(L, CFG, p, DBLP_SAM, "dblp"); L.save_meta(p)
+    bib_store._apply(L, CFG, p, DBLP_SAM, "dblp"); L.save_meta(p)
     # paste without "use pasted key": current key stays
-    service.apply_bib(L, CFG, p, set_key(DBLP_SAM, "mykey"), "manual"); L.save_meta(p)
+    bib_store._apply(L, CFG, p, set_key(DBLP_SAM, "mykey"), "manual"); L.save_meta(p)
     assert p["bib"]["key"] == "kirillov2023segment"
     # paste with "use pasted key"
-    service.apply_bib(L, CFG, p, set_key(DBLP_SAM, "sam_iccv"), "manual", key_from_raw=True); L.save_meta(p)
+    bib_store._apply(L, CFG, p, set_key(DBLP_SAM, "sam_iccv"), "manual", key_from_raw=True); L.save_meta(p)
     assert p["bib"]["key"] == "sam_iccv"
     # explicit rename, uniqueness and charset are enforced
     q = L.create_paper({"title": "y"}, None)
-    service.apply_bib(L, CFG, q, SAM2_CORR, "dblp"); L.save_meta(q)
+    bib_store._apply(L, CFG, q, SAM2_CORR, "dblp"); L.save_meta(q)
     with pytest.raises(ValueError):
         service.rename_key(L, q["id"], "sam_iccv")
     with pytest.raises(ValueError):
@@ -375,7 +376,7 @@ def test_validation_rejects_incomplete_entries(tmp_path):
     L = Library(tmp_path)
     p = L.create_paper({"title": "x"}, None)
     with pytest.raises(ValueError, match="booktitle"):
-        service.apply_bib(L, CFG, p, "@inproceedings{k, author={A}, title={T}, year={2020}}", "manual")
+        bib_store._apply(L, CFG, p, "@inproceedings{k, author={A}, title={T}, year={2020}}", "manual")
     assert p["bib"]["raw"] == ""  # nothing stored
 
 

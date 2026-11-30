@@ -46,6 +46,9 @@ def lib() -> Library:
     if _state.get("lib_root") != root:
         _state["lib"] = Library(root)
         _state["lib_root"] = root
+        from .bib import bib_store
+        bib_store.READ_ONLY = bool(cfg().get("bib_readonly_files", True))
+        bib_store.migrate(_state["lib"])  # bibliographic data out of meta.json (backed up first; once)
         try:  # stored entries follow the current renderer and settings (keys unchanged)
             service.rerender_all(_state["lib"], cfg())
         except Exception:
@@ -187,10 +190,14 @@ async def patch_paper(pid: str, request: Request):
         meta = L.get(pid)
     except Exception as e:
         _err(e)
-    for k in ("folders", "tags", "title", "authors", "year", "arxiv_id", "doi"):
+    for k in ("folders", "tags", "title", "authors", "year"):
         if k in body:
             meta[k] = body[k]
-    return L.save_meta(meta)
+    L.save_meta(meta)
+    if "arxiv_id" in body or "doi" in body:  # identifiers are bibliographic data: through bib_store only
+        from .bib import bib_store
+        bib_store.set_identifiers(L, meta, arxiv_id=body.get("arxiv_id"), doi=body.get("doi"))
+    return meta
 
 
 @app.delete("/api/papers/{pid}")
@@ -264,7 +271,7 @@ def bib_put(pid: str, body: BibIn):
     L = lib()
     try:
         meta = L.get(pid)
-        service.apply_bib(L, cfg(), meta, body.raw.strip(), "manual", "", False, key_from_raw=body.use_raw_key)
+        meta = service.apply_paste(L, cfg(), meta, service.UserPaste(body.raw, body.use_raw_key))
         return L.save_meta(meta)
     except Exception as e:
         _err(e)

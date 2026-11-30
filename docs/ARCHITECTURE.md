@@ -17,7 +17,9 @@
 ```
 <library>/
   folders.json                         {"folders": [{id, name, parent}]}
-  papers/<pid>/meta.json               paper record (below)
+  papers/<pid>/meta.json               paper record (below) without bibliographic data
+  papers/<pid>/bib.json                the entry: record, rendered raw, status, pinned key, history (0444)
+  papers/<pid>/identity.json           arXiv id, DOI, dblp key, pinned key (0444)
   papers/<pid>/paper.pdf
   papers/<pid>/annotations.json        user highlights + notes
   papers/<pid>/text.json               extracted page text (derived, rebuildable)
@@ -28,7 +30,12 @@
   papers/<pid>/ai/chats.json
 ```
 
-`meta.json`:
+`bib.json` and `identity.json` are written only by `bib/bib_store.py` (docs/BIB_GUARDRAILS.md);
+`Library.get()` merges them into the shape below and `save_meta()` never writes those fields.
+The first start after the split moves old libraries over once, backing up each meta.json to
+`<library>/backups/layout-v2-<time>/`.
+
+`meta.json` as the API returns it:
 
 ```jsonc
 {
