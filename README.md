@@ -94,7 +94,25 @@ OpenRouter의 결정 모델이에요. 글을 쓰지 않고 확률만 돌려줘�
 3. arXiv와 DOI 링크는 서버가 처리해요. PDF 주소로 가져올 때 서버는 공인 주소만 받아요(내부망 주소, 리디렉션으로 내부망을 가리키는 주소는 거부, 100MB 상한). 그 밖의 PDF(IEEE 등 학교 인증이 필요한 곳)는 **브라우저에서 내 로그인 상태로 받아서** 서버로 올려요.
 4. 서버 주소와 토큰은 확장 프로그램의 **서버 설정**에서 바꿔요.
 
-## 6. 여러 기기에서 동기화 (선택)
+## 6. AI 에이전트에서 쓰기 (MCP)
+
+Claude Code·Codex 같은 에이전트가 Folio 라이브러리를 직접 쓰게 할 수 있어요. 논문 검색과 가져오기, 본문 읽기, BibTeX 복사, 요약·하이라이트·질문, 참고문헌 확인, 논문 카드(메타데이터 + BibTeX + 3줄 요약 + 상세 요약 + 하이라이트)를 도구로 제공해요.
+
+```bash
+cd backend && pip install -e ".[mcp]"
+```
+
+Folio 서버를 켠 상태에서 에이전트에 등록해요(예: Claude Code). `folio`의 전체 경로는 `which folio`로 확인하세요.
+
+```bash
+claude mcp add folio -- /전체/경로/folio mcp
+```
+
+- 서버 주소가 기본값(`http://127.0.0.1:8765`)과 다르면 `folio mcp --url http://127.0.0.1:포트`, 토큰을 쓰면 `--token`을 붙여요.
+- MCP는 실행 중인 Folio에 요청만 보내요. 서버가 꺼져 있으면 "먼저 `folio`를 켜세요"라고 답해요.
+- 서지 정보를 고치거나 논문을 지우는 도구는 없어요. AI를 쓰는 도구(요약, 하이라이트, 질문, 카드 만들기)는 요청할 때만 내 AI 연결로 실행돼요.
+
+## 7. 여러 기기에서 동기화 (선택)
 
 **A. Google Drive / Dropbox / iCloud 폴더 (가장 간단)**
 ```bash
@@ -112,7 +130,7 @@ folio --host 0.0.0.0 --token 긴-임의-문자열
 - 서버에서 Claude CLI를 쓰려면 그 서버에서도 `claude`가 로그인되어 있어야 해요. ChatGPT는 위의 주소 붙여 넣기로 로그인해요.
 - 토큰 없이 실행하면 서버는 `localhost`에서만 응답해요.
 
-## 7. 개발
+## 8. 개발
 
 코딩 에이전트(Claude Code 등)로 개발을 이어 간다면 `AGENTS.md`(원칙·규칙·불변 조건), `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`를 먼저 읽게 하세요. `CLAUDE.md`는 `AGENTS.md`를 불러오고 Claude 전용 메모만 담아요. `.claude/settings.json`은 커밋·PR에 AI 표시가 붙지 않게 설정되어 있어요.
 

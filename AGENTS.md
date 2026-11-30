@@ -62,6 +62,8 @@ backend/folio/
   service.py         import (arXiv/DOI/PDF URL/upload), BibTeX resolve/apply, citation-key policy, export
   references.py      the open paper's bibliography read from its PDF (no network) + entry title/author guesses
   equations.py       display-equation regions from the PDF's math fonts (no AI): rows, figures/tables skipped
+  mcp_server.py      `folio mcp`: MCP server (stdio) for agents, a thin client of the running server's HTTP API;
+                     no bib-editing/delete/settings tools; card template in templates/paper_card.md
   netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
   config.py          per-machine settings outside the library (currently ~/.config/folio/config.json on every OS)
@@ -160,6 +162,7 @@ before committing (the built assets are part of the repo).
     `data-i18n` in HTML); manifest strings can only be localised this way.
   - Keys are `area.name`; whole sentences with named placeholders, never fragments glued in code.
     `tests/test_i18n.py` fails on Korean in code and on missing or unused keys.
+  - MCP tool descriptions and the paper card are written for agents: English, in `mcp_server.py` (like prompts).
   - Known gap: messages already written into the library (`bib.lookup_error`, `upgrade_error`,
     `render_warnings`) are stored as text in the language of the moment.
 

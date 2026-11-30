@@ -145,6 +145,7 @@ POST    /api/providers/preview                exact command line for a (possibly
 GET     /api/papers/{pid}/references          the paper's bibliography (from its PDF, cached)
 POST    /api/papers/{pid}/references/{i}/lookup | add   resolve one entry / add it to the library
 GET     /api/papers/{pid}/equations           display-equation regions per page (from the PDF's fonts, cached)
+GET     /api/papers/{pid}/text?pages=2-5&max_chars=  extracted text by page, capped (agents, `folio mcp`)
 POST    /api/papers/{pid}/ai/equation {image, page, rect}  region -> LaTeX (cached per region)
 POST    /api/providers/status {providers}     readiness per provider (CLI on PATH, key present, ChatGPT signed in)
 GET     /api/auth/chatgpt                     sign-in status (+ pending sign-in)
@@ -157,6 +158,17 @@ POST    /api/providers/test                   tiny prompt; returns time to first
 Auth: if `server.token` is set, every `/api/*` call needs `x-folio-token` (or `?token=` for PDF URLs).
 Without a token only localhost Host headers are served (blocks LAN access and DNS rebinding).
 CORS allows localhost origins and browser-extension origins.
+
+## MCP server (`mcp_server.py`)
+
+`folio mcp` is an MCP server on stdio for AI agents. It is a thin client of the running Folio server over
+HTTP (that process owns the library, the per-paper locks and the AI sign-ins) and refuses with a clear
+message when the server is down. Tools: search_papers, list_folders, get_paper, import_paper, read_text,
+get_bibtex, export_bibtex, resolve_bibliography, list_references, lookup_reference, add_reference,
+get_ai_results, summarize, generate_highlights, ask_paper (takes and returns chat_id), paper_card
+(`templates/paper_card.md`; cached parts only unless generate=true). No tool edits bibliographic data,
+deletes, or touches settings and sign-in; `tests/test_mcp.py` pins the tool list. The SDK is the optional
+extra `folio-reader[mcp]`.
 
 ## Frontend
 

@@ -577,6 +577,33 @@ def paper_references(pid: str):
         _err(e)
 
 
+@app.get("/api/papers/{pid}/text")
+def paper_text(pid: str, pages: str = "", max_chars: int = 30000):
+    """Extracted text by page ("3", "2-5"; empty = from page 1), capped at max_chars (for agents and tools)."""
+    try:
+        lib().get(pid)
+        pg = ai.pages(lib(), pid)
+    except Exception as e:
+        _err(e)
+    total = len(pg)
+    lo, _, hi = (pages or "1").partition("-")
+    try:
+        first = max(1, int(lo))
+        last = min(total, int(hi) if hi else (first if pages else total))
+    except ValueError:
+        raise HTTPException(400, "pages: use N or N-M")
+    out, used, truncated = [], 0, False
+    for n in range(first, last + 1):
+        text = pg[n - 1]
+        if used + len(text) > max(1000, max_chars):
+            text, truncated = text[:max(0, max(1000, max_chars) - used)], True
+        out.append({"page": n, "text": text})
+        used += len(text)
+        if truncated:
+            break
+    return {"total_pages": total, "pages": out, "truncated": truncated}
+
+
 @app.get("/api/papers/{pid}/equations")
 def paper_equations(pid: str):
     try:
@@ -635,9 +662,13 @@ else:
 
 def main():
     import argparse
+    import sys
+    if sys.argv[1:2] == ["mcp"]:  # `folio mcp`: MCP server for AI agents (stdio), talks to a running Folio
+        from .mcp_server import main as mcp_main
+        return mcp_main(sys.argv[2:])
 
     import uvicorn
-    ap = argparse.ArgumentParser(prog="folio", description="Folio paper reader")
+    ap = argparse.ArgumentParser(prog="folio", description="Folio paper reader (`folio mcp` for the MCP server)")
     ap.add_argument("--host")
     ap.add_argument("--port", type=int)
     ap.add_argument("--library", help="library folder (e.g. inside Google Drive)")
