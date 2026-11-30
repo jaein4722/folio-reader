@@ -344,7 +344,7 @@
   "lib.undo": "되돌리기",
   "lib.aiMissing": "AI가 아직 연결되지 않았어요. 요약·설명·번역·질문을 쓰려면 연결하세요.",
   "lib.connectAI": "AI 연결하기",
-  "lib.welcomeTitle": "Snowlit를 시작해 볼까요?",
+  "lib.welcomeTitle": "Snowlit을 시작해 볼까요?",
   "lib.stepAI": "AI 연결",
   "lib.stepAIHint": "ChatGPT 계정으로 로그인하면 요약·설명·번역·질문을 쓸 수 있어요.",
   "lib.stepAIDone": "연결됨 ({name})",
@@ -353,5 +353,5 @@
   "lib.stepWhereHint": "논문과 서지 정보는 이 폴더에 저장돼요. 설정에서 바꾸거나 Google Drive 같은 동기화 폴더로 옮길 수 있어요.",
   "settings.advanced": "고급 설정 (서버 접속, 인용 키 규칙, Jev, 서버 토큰)",
   "reader.openAISettings": "AI 연결 설정",
-  "api.unreachable": "Snowlit 서버에 연결할 수 없어요. Snowlit가 실행 중인지 확인하세요."
+  "api.unreachable": "Snowlit 서버에 연결할 수 없어요. Snowlit이 실행 중인지 확인하세요."
 }

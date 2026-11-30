@@ -8,15 +8,15 @@
     "description": "Store description"
   },
   "actionTitle": {
-    "message": "Snowlit로 가져오기",
+    "message": "Snowlit으로 가져오기",
     "description": "Toolbar button tooltip and link context menu"
   },
   "commandImport": {
-    "message": "현재 페이지를 Snowlit로 가져오기",
+    "message": "현재 페이지를 Snowlit으로 가져오기",
     "description": "Keyboard shortcut description"
   },
   "menuPage": {
-    "message": "이 페이지를 Snowlit로 가져오기",
+    "message": "이 페이지를 Snowlit으로 가져오기",
     "description": "Page context menu"
   },
   "errorTitle": {

@@ -1,0 +1,238 @@
+<a id="readme-top"></a>
+
+<div align="center">
+  <h1>Snowlit</h1>
+  <p><b>눈빛 아래서 읽던 옛 학자처럼, 내가 고른 AI의 빛으로 논문을 읽는다.</b><br>
+  LaTeX로 논문을 쓰는 연구자를 위한, 내 컴퓨터에서 도는 AI 논문 리더와 정확한 BibTeX 라이브러리.</p>
+  <p>
+    <a href="https://github.com/jaein4722/snowlit/releases"><img src="https://img.shields.io/github/v/release/jaein4722/snowlit?include_prereleases&style=flat-square" alt="Release"></a>
+    <a href="https://github.com/jaein4722/snowlit/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/jaein4722/snowlit/release.yml?style=flat-square&label=release" alt="Release build"></a>
+    <img src="https://img.shields.io/badge/python-3.10%2B-111111?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
+    <img src="https://img.shields.io/badge/macOS-tested-111111?style=flat-square&logo=apple" alt="macOS tested">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat-square" alt="AGPL-3.0-or-later"></a>
+  </p>
+  <p>
+    <a href="#설치">설치</a>
+    ·
+    <a href="https://github.com/jaein4722/snowlit/issues">버그 신고</a>
+    ·
+    <a href="https://github.com/jaein4722/snowlit/issues">기능 제안</a>
+    ·
+    <a href="README.md">English</a>
+  </p>
+</div>
+
+> [!NOTE]
+> **Snowlit은 초기 프로토타입(0.1)이에요.** 지금은 로컬 서버를 띄우고 브라우저로 열어서 써요. macOS에서만
+> 확인했어요. macOS·Windows·Linux용 데스크톱 앱은 [로드맵](docs/ROADMAP.md)에 있어요.
+
+Snowlit은 내 컴퓨터에서 돌고, 논문을 내가 고른 폴더에 평범한 파일로 보관하고, 내가 이미 쓰는 AI(ChatGPT
+요금제, Claude, API 키, 로컬 모델)로 논문을 비춰요. 두 가지를 위해 만들었어요.
+
+- **언제나 정확한 BibTeX.** 서지 정보는 AI가 아니라 dblp·Crossref·arXiv에서 가져오고, 모든 항목을 코드가
+  같은 형식으로 만들어요.
+- **어려운 논문 읽기.** 요약, 설명, 번역, 논문 전체에 대한 질문(페이지 근거 포함)을, AI 논문 리더를 써 봤다면
+  익숙한 화면에서 해요.
+
+## 설치
+
+Python 3.10 이상이 필요해요. 화면은 빌드된 상태로 들어 있어서 Node.js는 필요 없어요.
+
+```bash
+git clone https://github.com/jaein4722/snowlit.git
+cd snowlit/backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install .
+snowlit                     # 브라우저로 http://localhost:8765 열기
+```
+
+- 처음 열면 시작 안내가 나와요. **AI 연결하기**로 ChatGPT에 로그인하고, 위 칸에 arXiv 주소나 DOI를 붙여
+  넣으면 돼요.
+- 라이브러리 폴더 기본값은 `~/SnowlitLibrary`예요. 다른 곳을 쓰려면 `snowlit --library ~/경로`로 실행하세요.
+- 설정(API 키 포함)은 `~/.config/snowlit/config.json`에 저장돼요. 라이브러리 폴더와 따로 있어서 동기화되지
+  않아요.
+
+## 기능
+
+**논문에 그대로 붙여 넣는 서지 정보**
+- arXiv 번호·주소, DOI, PDF 링크나 파일로 가져와요. Chrome 확장 프로그램은 보고 있는 페이지를 가져와요.
+- dblp(학회·저널판 우선) → Crossref → arXiv 순서로 찾아요. 제목과 저자가 확실히 맞을 때만 자동으로 받아들이고,
+  애매하면 후보로 보여 줘요.
+- 한 가지 형식에 프리셋(Compact, Standard, Extended, Custom), pdfLaTeX에서 깨지지 않는 Classic BibTeX 악센트,
+  제목 속 약어 보호. 실제 BibTeX 스타일로 컴파일해 확인했어요.
+- 인용 키는 한 번 정해지면 바뀌지 않아요. 프리프린트를 출판본으로 바꿀 때도 그대로예요.
+- 폴더, 휴지통, 폴더나 전체 라이브러리 `.bib` 내보내기.
+
+**논문 읽기**
+- 3줄 요약·상세 요약, 논문 전체에 대한 질문. 답변 속 `[p.3]`을 누르면 그 페이지로 가요.
+- 본문 드래그 → 설명·번역·질문·하이라이트(4색)·복사. 페이지 번역, 그림·표 캡처 후 질문.
+- AI 하이라이트: 기여·방법·결과·한계 문장을 골라 칠해요. 본문에 실제로 없는 문장은 버려요.
+- 인용 카드: 본문의 `[12]`나 `(Kirillov et al., 2023)`를 누르면 서지 엔진으로 확인한 카드가 떠요. BibTeX 복사,
+  라이브러리에 추가, 참고문헌 위치로 이동. 그림·표·절 링크에 마우스를 올리면 미리 보여 줘요.
+- 수식: 본문 수식에 마우스를 올리면 **fx** 버튼이 떠요. 누르면 LaTeX로 옮기고, 미리보기로 대조하고 고쳐서
+  복사해요. 기본으로 가장 가벼운 ChatGPT 모델을 써요.
+- 목차, 논문별로 마지막 읽던 위치 기억.
+
+**내가 고른 AI**
+- ChatGPT 로그인(Plus·Pro 요금제), Claude Code CLI, Anthropic API, OpenRouter, OpenAI 호환 엔드포인트(Ollama,
+  vLLM, LM Studio 등). 기능마다 다른 AI를 고를 수 있어요.
+- `snowlit mcp`로 Claude Code·Codex 같은 코딩 에이전트가 내 라이브러리를 검색하고 읽고 요약할 수 있어요.
+
+## AI 연결 (설정 → AI 연결)
+
+| 연결 | 준비할 것 |
+|---|---|
+| `codex` | **ChatGPT로 계속하기**로 로그인해요. ChatGPT Plus·Pro 요금제 사용량으로 써요. CLI 설치나 API 키는 필요 없어요. 모델과 추론 강도를 고를 수 있어요. |
+| `codex-light` | 같은 ChatGPT 로그인으로, 계정에서 가장 가벼운 모델을 낮은 추론 강도로 써요. 수식 인식의 기본값이에요. |
+| `claude` | Claude Code CLI(`claude`)가 설치되어 로그인된 상태. 기본으로 **가볍게 실행**이 켜져 있어요(짧은 시스템 프롬프트, 도구·MCP 끔). |
+| `anthropic` | Anthropic API 키. 설정에 붙여 넣거나 `ANTHROPIC_API_KEY` 환경 변수로 넣어요. |
+| `openrouter` | OpenRouter API 키(`OPENROUTER_API_KEY`). 원하는 모델 ID를 넣어요. |
+| `openai` / 직접 추가 | OpenAI 호환 엔드포인트면 무엇이든 돼요(Ollama `http://127.0.0.1:11434/v1` 등). |
+
+<details>
+<summary>ChatGPT 로그인에 대해</summary>
+
+- OpenAI가 공개한 **Sign in with ChatGPT** 방식이에요(로컬에서 돌리는 개인·오픈소스 앱용). 요청은 공개
+  Responses API(`api.openai.com/v1/responses`)로 가요.
+- 로그인 정보는 `~/.config/snowlit/auth/chatgpt.json`에 소유자만 읽을 수 있게 저장돼요. 라이브러리 폴더로는
+  가지 않아요.
+- 사용량은 ChatGPT 요금제에서 빠져요. [ChatGPT 설정 → 사용량](https://chatgpt.com/settings/usage)에서 확인하고
+  앱별 한도를 정할 수 있어요.
+- 브라우저와 Snowlit 서버가 다른 컴퓨터라면(홈서버 등), 허용한 뒤 뜨는 "연결할 수 없음" 페이지의 주소를 통째로
+  복사해 설정에 붙여 넣으면 로그인이 끝나요.
+</details>
+
+<details>
+<summary>연결 다듬기</summary>
+
+- 연결마다 준비 상태가 보여요(로그인 필요, 환경 변수 없음, 명령 없음 등). 줄을 누르면 세부 설정이 열려요.
+- **＋ 연결 추가**로 같은 종류를 여러 개 두고 설정만 다르게 할 수 있어요(예: 빠른 번역용 `codex-fast`).
+- **사용자 정의 명령**: 프롬프트를 표준입력으로 받아 답을 표준출력으로 내는 명령이면 무엇이든 돼요(예:
+  `ollama run {model}`).
+- **테스트** 버튼은 저장하지 않은 설정으로도 짧은 요청을 보내서 응답 시간을 보여 줘요.
+- 고급 설정의 **Jev**(OpenRouter 결정 모델, 선택): 애매한 dblp 후보를 확률로 확인하거나, 질문 난이도에 따라
+  가벼운 모델과 강한 모델로 나눠 보내요.
+</details>
+
+## 서지 정보가 정확한 이유
+
+1. 찾는 순서는 **dblp(학회·저널판) → Crossref(DOI) → dblp의 arXiv판 → arXiv**예요. 제목이 93% 이상 일치하고
+   저자가 맞아야만 자동으로 받아들여요. dblp는 공식 SPARQL 서비스로 찾아요.
+2. 찾은 정보(저자 순서, 학회, 쪽수, DOI 등)로 **항상 같은 형식의 BibTeX**를 만들고, 출처를 함께 저장해요. LLM은
+   쓰지 않아요. 형식 규칙은 [docs/CITATION_ENGINE.md](docs/CITATION_ENGINE.md)에 있어요.
+3. 프리프린트는 **출판본 확인**으로 학회·저널판이 생겼는지 찾고, 있으면 한 번에 바꿔요. 인용 키는 그대로예요.
+4. 목록마다 상태 배지가 붙어요(`DBLP 확인`, `DOI 확인`, `arXiv`, `직접 입력`, `서지 미확인` 등). 출처에 연결하지
+   못하면 "못 찾음"과 구분해서 이유를 보여 줘요.
+5. **AI는 서지를 고칠 수 없어요.** 고쳐 달라는 요청은 모델을 부르기 전에 거절하고, 서지 파일은 코드 한 곳에서만
+   써요. 파일을 직접 고쳐도 쓰이지 않아요. 자세한 내용은
+   [docs/BIB_GUARDRAILS.md](docs/BIB_GUARDRAILS.md)에 있어요.
+
+## 내 데이터
+
+- 모든 것이 내 컴퓨터에 있어요. 논문마다 폴더 하나(JSON 파일들 + PDF)로 저장돼서, 라이브러리를 Google Drive·
+  Dropbox·iCloud 폴더에 두고 여러 컴퓨터에서 동기화할 수 있어요.
+- 데이터를 받는 곳은 내가 고른 AI와 서지 출처(dblp, Crossref, arXiv)뿐이에요. 계정, 서버, 분석 도구는 없어요.
+
+<details>
+<summary>동기화 폴더와 홈서버</summary>
+
+**Google Drive / Dropbox / iCloud 폴더**
+
+```bash
+snowlit --library "~/Library/CloudStorage/GoogleDrive-내계정/My Drive/Snowlit"
+```
+
+기기끼리 서로 다른 논문을 고치면 충돌하지 않아요. 같은 논문을 두 기기에서 동시에 고치면 나중에 저장한 쪽이
+이겨요.
+
+**자체 서버 (홈서버 등)**
+
+```bash
+snowlit --host 0.0.0.0 --token 긴-임의-문자열
+# 또는 Docker: cd backend && docker build -t snowlit . && docker run -d -p 8765:8765 -e SNOWLIT_TOKEN=... -v ~/snowlit-library:/data -v ~/snowlit-config:/config snowlit
+```
+
+- 다른 기기에서 `http://서버주소:8765`를 열고 토큰을 입력해요. 확장 프로그램에도 같은 주소와 토큰을 넣어요.
+- 인터넷에 직접 노출하지 말고 Tailscale 같은 VPN이나 HTTPS 리버스 프록시 뒤에 두세요.
+- 토큰 없이 실행하면 서버는 `localhost`에서만 응답해요.
+</details>
+
+## Chrome 확장 프로그램
+
+1. `chrome://extensions` → **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → `snowlit/extension` 폴더 선택
+2. 확장 아이콘에서 폴더를 고르고 **가져와서 열기**. 단축키는 `Alt+Shift+F`, 링크 우클릭 메뉴는 **Snowlit으로
+   가져오기**예요.
+3. 학교 인증이 필요한 PDF(IEEE 등)는 브라우저에서 내 로그인 상태로 받아서 서버로 올려요.
+
+## AI 에이전트에서 쓰기 (MCP)
+
+```bash
+pip install ".[mcp]"                                   # backend/ 에서
+claude mcp add snowlit -- "$(which snowlit)" mcp       # 예: Claude Code. Snowlit이 켜져 있어야 해요
+```
+
+- 라이브러리 검색, 페이지별 본문 읽기, BibTeX 복사, 참고문헌 확인, 논문 카드(메타데이터 + BibTeX + 요약 +
+  하이라이트) 도구를 줘요.
+- 서버 주소가 기본값과 다르면 `snowlit mcp --url http://127.0.0.1:포트`, 토큰을 쓰면 `--token`을 붙여요.
+- 서지를 고치거나 논문을 지우는 도구는 없어요. AI를 쓰는 도구(요약, 하이라이트, 질문)는 요청할 때만 실행돼요.
+
+## 자주 묻는 질문
+
+<details>
+<summary>Zotero나 다른 AI 논문 리더와 뭐가 다른가요?</summary>
+
+Zotero는 본격적인 참고문헌 관리 프로그램이고, AI 논문 리더는 읽기를 도와줘요. Snowlit은 LaTeX로 논문을 쓰는
+사람을 위해 그 사이에 있어요. 내가 고른 AI로 읽고, 손으로 고칠 필요 없는 BibTeX를 만들고, 라이브러리는 내
+디스크의 파일일 뿐이에요.
+</details>
+
+<details>
+<summary>비용이 드나요?</summary>
+
+Snowlit 자체는 무료예요. AI 사용료는 연결한 서비스에서 나가고, ChatGPT 요금제로 쓰면 추가 비용은 없어요. 서지
+조회는 무료예요.
+</details>
+
+<details>
+<summary>알려진 한계는요?</summary>
+
+- 하이라이트 위치가 일부 PDF 글꼴에서 몇 글자 밀려 보일 수 있어요.
+- 데스크톱 앱은 아직 없어요. 브라우저에서 `localhost`로 열어 써요.
+- Windows·Linux는 아직 확인하지 않았어요.
+- Word용 인용(CSL)은 지원하지 않아요. BibTeX와 LaTeX 중심이에요.
+</details>
+
+## 이름에 대해
+
+**Snowlit**은 snow(눈)와 lit(빛을 받아 밝혀진)을 합친 말로, "눈빛에 비친"이라는 뜻이에요. 스스로 빛나는 게
+아니라 다른 빛을 받아 환해진 상태를 말해요.
+
+이름은 **형설지공(螢雪之功)**에서 왔어요. 가난한 차윤(車胤)은 여름이면 반딧불이 수십 마리를 주머니에 모아 그
+빛으로 밤새 책을 읽었고(《진서》), 손강(孫康)은 겨울밤 하얀 눈에 비친 빛으로 책을 읽었다고 전해져요. 고생을
+하면서도 부지런히 공부하는 자세를 뜻하는 말이에요. Snowlit은 그중 손강의 눈빛에서 왔어요.
+
+- **밤새 논문을 읽는 사람을 위한 도구.** 등잔 기름 대신 눈빛을 빌려 읽던 학자처럼, 오늘의 연구자는 AI의 도움을
+  빌려 어려운 논문을 읽어요.
+- **빌려 온 빛, 내가 고른 빛.** 눈은 스스로 빛나지 않고 달빛을 받아 밝혀요. Snowlit도 자체 AI가 아니라 내가 고른
+  AI의 빛으로 논문을 비춰요.
+- **조용하고 가벼운 겨울밤.** 내 컴퓨터에서, 내 파일로, 조용히 돌아가는 가벼운 프로그램이에요.
+- **정확함.** 눈빛 아래 글자 하나하나를 짚어 읽듯, 서지 정보는 출처에서 받은 그대로 정확하게 다뤄요.
+
+## 로드맵과 기여
+
+다음 계획(데스크톱 앱, 영어 화면, 다른 OS)은 [docs/ROADMAP.md](docs/ROADMAP.md), 빌드·테스트·릴리스 방법은
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있어요. 이슈와 PR을 환영해요. 기여하기 전에
+[AGENTS.md](AGENTS.md)의 원칙을 먼저 읽어 주세요. 변경 내역은 [CHANGELOG.md](CHANGELOG.md)에 있어요.
+
+## 라이선스
+
+[GNU AGPL v3.0 이상](LICENSE) (`AGPL-3.0-or-later`)으로 배포해요. 고쳐서 배포하거나 서버로 서비스할 때도 소스를
+같은 라이선스로 공개해야 해요.
+
+## 감사의 말
+
+공개 서지 데이터를 제공하는 [dblp](https://dblp.org), [Crossref](https://www.crossref.org),
+[arXiv](https://arxiv.org), 그리고 [PDF.js](https://mozilla.github.io/pdf.js/),
+[PyMuPDF](https://pymupdf.readthedocs.io), [KaTeX](https://katex.org), [FastAPI](https://fastapi.tiangolo.com).
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
