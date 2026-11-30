@@ -17,6 +17,8 @@ DEFAULT: dict[str, Any] = {
     "server": {"host": "127.0.0.1", "port": 8765, "token": ""},
     "citekey_pattern": "{auth}{year}{title}",
     "protect_title": True,
+    # optional BibTeX fields rendered from the record: pages, volume (+number), doi, publisher, url
+    "bib_fields": ["pages", "volume", "doi", "url"],
     "translate_to": "한국어",
     "answer_language": "한국어",
     "providers": {

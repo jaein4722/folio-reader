@@ -3,7 +3,8 @@
 A personal, local AI paper reader for an AI/computer-vision researcher who writes in LaTeX.
 Two goals, in priority order:
 
-1. **Exact BibTeX.** Bibliographic data comes from authoritative sources and is stored verbatim.
+1. **Exact, consistent BibTeX.** Bibliographic data comes from authoritative sources (dblp, Crossref, arXiv)
+   and every entry is rendered by code in one house style.
 2. **Reading help.** 3-line summary, detailed summary, Q&A over the whole paper, explain/translate a
    selection, AI highlights, region (figure/table/equation) capture. All backed by the user's own AI
    (ChatGPT plan via Sign in with ChatGPT, Claude Code CLI, Anthropic API, OpenAI-compatible incl.
@@ -28,7 +29,9 @@ backend/folio/
   config.py          per-machine settings in ~/.config/folio/config.json (secrets live here, never in the library)
   pdftext.py         PyMuPDF text extraction + first-page title/arXiv/DOI sniffing
   bib/bibtex.py      lossless BibTeX parse, set_key, protect_title, make_key
-  bib/resolver.py    DBLP -> DOI (content negotiation) -> DBLP CoRR -> arXiv; optional verifier hook
+  bib/resolver.py    dblp (SPARQL) -> Crossref (DOI) -> dblp CoRR -> arXiv; optional verifier hook
+  bib/dblp.py        dblp SPARQL client (search, by-DOI, record + ordered authors); SourceUnavailable
+  bib/render.py      structured record -> BibTeX in the house style; optional field groups
   ai/providers.py    provider interface: stream() events; Claude/custom CLIs, Anthropic, OpenAI-compat
   ai/chatgpt.py      Sign in with ChatGPT (OAuth + PKCE, 127.0.0.1 callback, refresh) + Responses API provider
   ai/features.py     Job builders for each reading feature; run_job / stream_job
@@ -55,9 +58,15 @@ before committing (the built assets are part of the repo).
 
 ## Invariants — do not break these
 
-- **BibTeX is never regenerated from fields.** The raw entry from DBLP / doi.org / arXiv is stored as-is.
-  The only edits allowed are `set_key()` and `protect_title()` (brace acronyms). Display fields
-  (title/authors/venue/year) are *derived from* the raw entry, never the other way round.
+- **BibTeX is rendered from authoritative records, by code.** A record is structured fields fetched from
+  dblp (SPARQL), Crossref (DOI) or arXiv; `render.render()` turns it into BibTeX in one house style, and the
+  record is stored next to the text (`bib.record`). Never hand-edit fields from other sources (summaries,
+  chat, AI output) into a record. A manually pasted entry (`status: manual`) is stored as pasted and never
+  re-rendered. Display fields (title/authors/venue/year) are derived from the stored entry.
+- **"Couldn't ask" is not "not found".** A source that fails (network, non-200, non-JSON, dblp.org's
+  anti-bot page) raises `SourceUnavailable`; record why in `bib.lookup_error` / `bib.upgrade_error` and fall
+  through to the next source. Never solve or evade bot checks (dblp.org pages, OpenReview); use dblp's SPARQL
+  service, which dblp offers for programs.
 - **No LLM in the bibliographic path.** Identification, lookup, parsing and export are deterministic code.
   The only AI allowed is an *optional, default-off* decision API used as a veto/accept signal for an
   already-found candidate. Its output must never be written into bibliographic data, and it can never
@@ -80,7 +89,7 @@ before committing (the built assets are part of the repo).
 
 ## Conventions
 
-- Every new backend behavior gets a pytest test. Use fixtures/mocks for DBLP, Crossref, arXiv, doi.org,
+- Every new backend behavior gets a pytest test. Use fixtures/mocks for dblp SPARQL, Crossref, arXiv,
   OpenRouter; never hit the network in tests. CLI providers are tested with fake executables
   (see `tests/test_streaming.py`).
 - Streaming protocol: NDJSON lines `{"t":"status"|"delta","text":...}`, ending in `{"t":"done","result":...}`
@@ -91,8 +100,9 @@ before committing (the built assets are part of the repo).
 
 ## Things that were never verified against the live services
 
-The sandbox this was built in had no access to DBLP, arXiv, doi.org, Crossref, OpenRouter or a logged-in
-Claude or a ChatGPT account. Parsers follow the documented formats and are covered by mocks, but the first
-real runs should be watched: DBLP JSON hits, `arxiv.org/bibtex/<id>`, doi.org BibTeX,
-`claude -p --output-format stream-json` deltas, and the whole Sign in with ChatGPT flow (registration
-callback, ID-token validation, refresh rotation, `/v1/models`, Responses SSE with a ChatGPT-plan token).
+The original sandbox had no access to the live services. Since then the ChatGPT sign-in and the
+bibliography path (dblp SPARQL, Crossref, arXiv; recorded in `tests/fixtures/bib_live.json`) were
+checked live on 2026-11-30 (sign-in, ID token, `/v1/models`, Responses SSE; dblp SPARQL/Crossref/arXiv records).
+Not yet seen live: ChatGPT refresh-token rotation (first refresh after an hour) and sign-out revocation,
+`claude -p --output-format stream-json` deltas, dblp SPARQL rate limiting under many imports, and
+Crossref records for book chapters and theses.

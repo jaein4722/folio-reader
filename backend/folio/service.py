@@ -1,4 +1,9 @@
-"""Import papers and manage their verbatim BibTeX."""
+"""Import papers and manage their BibTeX.
+
+BibTeX is rendered by code (bib/render.py) from a structured record taken from
+dblp / Crossref / arXiv; the record and where it came from are stored next to
+the rendered text. A manually pasted entry is stored as pasted.
+"""
 from __future__ import annotations
 
 import re
@@ -8,6 +13,8 @@ import httpx
 
 from .ai import jev
 from .bib.bibtex import make_key, norm_title, parse_entry, protect_title, set_key, strip_latex
+from .bib.dblp import SourceUnavailable
+from .bib.render import DEFAULT_FIELDS, render
 from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi
 from .pdftext import sniff
 from .storage import Library
@@ -37,9 +44,30 @@ def unique_key(lib: Library, key: str, pid: str) -> str:
     return key + pid[-4:]
 
 
+def _trust(status: str, preprint: bool) -> int:
+    """How much a source's record is trusted (higher wins)."""
+    if status == "dblp":
+        return 1 if preprint else 3
+    return {"doi": 2, "arxiv": 1}.get(status, 0)
+
+
+def bib_fields(cfg: dict) -> list[str]:
+    v = cfg.get("bib_fields")
+    return list(DEFAULT_FIELDS) if v is None else list(v)
+
+
+def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: list[str] | None = None) -> dict:
+    """Render a resolved record in the house style and store it (key policy as in apply_bib)."""
+    meta = apply_bib(lib, cfg, meta, render(res.record, "folio", bib_fields(cfg)), res.status, res.source_url,
+                     res.is_preprint, record=res.record)
+    meta["bib"]["alternates"] = res.alternates or []
+    meta["bib"]["lookup_error"] = "; ".join(notes) if notes else None
+    return meta
+
+
 def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_url: str = "",
-              is_preprint: bool = False, key_from_raw: bool = False) -> dict:
-    """Store `raw` verbatim (key + title braces are the only edits) and refresh display fields.
+              is_preprint: bool = False, key_from_raw: bool = False, record: dict | None = None) -> dict:
+    """Store an entry (rendered from `record`, or pasted) and refresh display fields.
 
     Citation-key policy (protects existing LaTeX manuscripts):
       * a paper that already has a key KEEPS it on every refresh / upgrade / re-resolve;
@@ -79,8 +107,33 @@ def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source
                        | {"replaced_at": time.time()})
     meta["bib"] = {"raw": raw, "status": status, "source_url": source_url, "is_preprint": is_preprint,
                    "checked_at": time.time(), "candidate": None, "upgrade": None, "key": e.key,
-                   "history": history[-10:]}
+                   "record": record, "generated": record is not None, "alternates": [], "lookup_error": None,
+                   "key_history": old.get("key_history") or [], "history": history[-10:]}
     return meta
+
+
+def rerender(cfg: dict, meta: dict) -> bool:
+    """Re-render a generated entry with the current field settings (key and record unchanged)."""
+    b = meta.get("bib") or {}
+    if not b.get("record") or not b.get("raw"):
+        return False
+    raw = render(b["record"], b.get("key") or "folio", bib_fields(cfg))
+    if cfg.get("protect_title", True):
+        raw = protect_title(raw)
+    raw = set_key(raw, b.get("key") or "folio")
+    if raw == b["raw"]:
+        return False
+    b["raw"] = raw
+    return True
+
+
+def rerender_all(lib: Library, cfg: dict) -> int:
+    n = 0
+    for m in lib.papers():
+        if rerender(cfg, m):
+            lib.save_meta(m)
+            n += 1
+    return n
 
 
 REQUIRED = {
@@ -134,13 +187,27 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     finally:
         if own:
             await client.aclose()
+    old = meta.get("bib") or {}
+    if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
+            _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
+        # a better source was unreachable: don't replace a published entry with a preprint
+        old.update({"checked_at": time.time(), "lookup_error": "; ".join(r.notes) + " (기존 항목을 유지했어요)"})
+        meta["bib"] = old
+        return lib.save_meta(meta)
     if res:
-        apply_bib(lib, cfg, meta, res.bibtex, res.status, res.source_url, res.is_preprint)
+        try:
+            apply_resolved(lib, cfg, meta, res, r.notes)
+        except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
+            old.update({"checked_at": time.time(), "lookup_error": f"가져온 정보가 불완전해 저장하지 않았어요: {e}"})
+            meta["bib"] = old
+            return lib.save_meta(meta)
         if r.candidate and res.is_preprint:
             meta["bib"]["candidate"] = r.candidate
     else:
         meta.setdefault("bib", {})
-        meta["bib"].update({"status": "unresolved", "checked_at": time.time(), "candidate": r.candidate})
+        meta["bib"].update({"checked_at": time.time(), "candidate": r.candidate,
+                            "lookup_error": "; ".join(r.notes) or "어느 출처에서도 이 논문을 찾지 못했습니다."})
+        meta["bib"].setdefault("status", "unresolved")
     return lib.save_meta(meta)
 
 
@@ -152,10 +219,13 @@ async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
     client = client or _client()
     try:
         hit = await make_resolver(cfg, client).find_published(meta.get("title", ""))
+        meta["bib"]["upgrade"] = hit
+        meta["bib"]["upgrade_error"] = None
+    except SourceUnavailable as e:  # "couldn't ask" is not "no published version"
+        meta["bib"]["upgrade_error"] = str(e)
     finally:
         if own:
             await client.aclose()
-    meta["bib"]["upgrade"] = hit
     meta["bib"]["upgrade_checked_at"] = time.time()
     return lib.save_meta(meta)
 
@@ -166,13 +236,18 @@ async def apply_dblp_key(lib: Library, cfg: dict, pid: str, dblp_key: str, clien
     own = client is None
     client = client or _client()
     try:
-        r = Resolver(client)
-        raw = await r.dblp_bib(dblp_key)
+        res = await Resolver(client)._dblp_resolved(dblp_key, dblp_key.startswith("journals/corr/"))
     finally:
         if own:
             await client.aclose()
-    pre = dblp_key.startswith("journals/corr/")
-    apply_bib(lib, cfg, meta, raw, "dblp", f"https://dblp.org/rec/{dblp_key}", pre)
+    old = meta.get("bib") or {}
+    old_alts = [a for a in old.get("alternates") or [] if a.get("key") != dblp_key]
+    prev = old.get("record") or {}
+    if prev.get("dblp_key") and prev["dblp_key"] != dblp_key and not prev["dblp_key"].startswith("journals/corr/"):
+        old_alts.insert(0, {"key": prev["dblp_key"], "title": prev.get("title", ""), "year": prev.get("year", ""),
+                            "venue": prev.get("venue_short", ""), "type": prev.get("type", "")})
+    apply_resolved(lib, cfg, meta, res)
+    meta["bib"]["alternates"] = old_alts
     return lib.save_meta(meta)
 
 
@@ -202,12 +277,6 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
                 return _file_into(lib, dup, folder) | {"duplicate": True}
             meta = lib.create_paper({"doi": doi, "url": f"https://doi.org/{doi}",
                                      "folders": [folder] if folder else []}, None)
-            try:
-                raw = await r.doi_bib(doi)
-                apply_bib(lib, cfg, meta, raw, "doi", f"https://doi.org/{doi}")
-                lib.save_meta(meta)
-            except Exception:
-                pass
         elif q.startswith("http"):
             resp = await client.get(q)
             if resp.content[:4] != b"%PDF":

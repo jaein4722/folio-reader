@@ -91,9 +91,12 @@ def get_settings():
 @app.put("/api/settings")
 async def put_settings(request: Request):
     upd = await request.json()
-    new = config.apply_update(cfg(), upd)
+    old = cfg()
+    new = config.apply_update(old, upd)
     config.save(new)
     _state["cfg"] = new
+    if (new.get("bib_fields") != old.get("bib_fields") or new.get("protect_title") != old.get("protect_title")):
+        service.rerender_all(lib(), new)  # generated entries follow the field settings
     return config.masked(new)
 
 

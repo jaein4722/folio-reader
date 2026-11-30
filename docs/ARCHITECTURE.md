@@ -1,7 +1,7 @@
 # Architecture
 
 ```
- Chrome extension ──┐                        ┌── DBLP / doi.org / Crossref / arXiv  (bibliography, no AI)
+ Chrome extension ──┐                        ┌── dblp SPARQL / Crossref / arXiv  (bibliography, no AI)
                     ▼                        │
  Browser UI (React + PDF.js) ──HTTP/NDJSON──▶ FastAPI (backend/folio) ──┼── AI providers: ChatGPT plan (OAuth →
                                              │                         │   api.openai.com Responses), claude CLI,
@@ -36,7 +36,13 @@
   "abstract": "…", "arxiv_id": "2408.00714", "doi": "…", "url": "…",
   "folders": ["f_…"], "tags": [], "has_pdf": true, "added_at": 0, "updated_at": 0,
   "bib": {
-    "raw": "@inproceedings{ravi2024sam, …}",   // verbatim from source; only key + title braces edited
+    "raw": "@inproceedings{ravi2024sam, …}",   // rendered from `record` (or pasted, status manual)
+    "record": { "type": "inproceedings", "title": "…", "authors": ["…"], "booktitle": "…", "pages": "…",
+                "year": "…", "doi": "…", "url": "…", "dblp_key": "conf/…", "source": "dblp|crossref|arxiv" },
+    "generated": true,
+    "alternates": [{ "key": "journals/…", "title": "…", "venue": "…", "year": "…" }],  // other published versions
+    "lookup_error": null,                       // why a source could not be asked (not "not found")
+    "upgrade_error": null,
     "key": "ravi2024sam",                      // pinned once assigned
     "status": "dblp|doi|arxiv|manual|unresolved",
     "is_preprint": false,
@@ -56,15 +62,21 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
 
 1. **Identify**: arXiv id / DOI from the import string, or sniff page 1 of the PDF
    (largest font in the top half → title; arXiv stamp; first DOI).
-2. **Resolve** (`Resolver.resolve`): DBLP search by title → best non-CoRR hit with title
-   similarity ≥ 0.93 → `dblp.org/rec/<key>.bib`. Else DOI via `doi.org` content negotiation
-   (`Accept: application/x-bibtex`). Else the DBLP CoRR record. Else `arxiv.org/bibtex/<id>`
-   (fallback: a minimal `@misc` from the arXiv API). 0.75–0.93 matches become `candidate`
+2. **Resolve** (`Resolver.resolve`): dblp through its SPARQL service (`bib/dblp.py`; dblp.org's search API and
+   `.bib` pages answer programs with an anti-bot page): by DOI, then by title with the text index (all words;
+   if nothing scores ≥ 0.93, a looser prefix search on distinctive words). Best non-CoRR hit with title
+   similarity ≥ 0.93 → record (type, title, ordered authors without homonym numbers, proceedings title or
+   journal/volume/issue, pages, DOI, publisher, primary page); same-score versions: conference first, the rest
+   kept as `alternates`. Else Crossref metadata for the DOI. Else the dblp CoRR record. Else the arXiv API
+   (`@misc` with eprint). Each source failure becomes a note (`lookup_error`), never "not found".
+   `bib/render.py` renders the record (optional field groups from `bib_fields`; changing them re-renders all
+   generated entries, keys unchanged). 0.75–0.93 matches become `candidate`
    (optionally checked by the decision API; accepted only above `accept_threshold`).
 3. **Apply** (`apply_bib`): validate required fields per entry type → `protect_title` → pin/assign key
    (`make_key` pattern, de-duplicated with b/c/… suffixes) → derive display fields → push the old record
    to `history`.
-4. **Upgrade**: for preprints, `find_published` looks for a non-CoRR DBLP record; the user accepts it.
+4. **Upgrade**: for preprints, `find_published` looks for a non-CoRR dblp record; the user accepts it. If dblp
+   can't be asked, `upgrade_error` is set and the previous answer is kept.
 5. **Export**: concatenate `bib.raw` of papers in a folder (optionally with subfolders), sorted by key.
 
 ## AI layer (`ai/`)

@@ -53,18 +53,26 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
         {b.source_url && <a href={b.source_url} target="_blank" rel="noreferrer">출처</a>}
       </div>
       <p className="hint">
-        {b.status === "dblp" && !b.is_preprint && "DBLP의 BibTeX 원문을 그대로 저장했습니다. 인용 키와 제목 속 약어 중괄호만 바꿨습니다."}
+        {b.status === "dblp" && !b.is_preprint && "DBLP의 서지 정보로 만든 BibTeX입니다."}
         {b.status === "dblp" && b.is_preprint && "DBLP에 arXiv(CoRR) 판만 있습니다. 학회·저널 판이 생기면 바꿀 수 있습니다."}
-        {b.status === "doi" && "출판사 DOI에서 받은 BibTeX입니다."}
-        {b.status === "arxiv" && "arXiv에서 받은 프리프린트 BibTeX입니다. 출판본이 있는지 확인해 보세요."}
+        {b.status === "doi" && "DBLP에 없어 출판사가 등록한 DOI 정보(Crossref)로 만든 BibTeX입니다."}
+        {b.status === "arxiv" && "arXiv 정보로 만든 프리프린트 BibTeX입니다. 출판본이 있는지 확인해 보세요."}
+        {b.generated && " 모든 항목을 같은 형식으로 만들어요. 넣을 필드는 설정에서 고를 수 있어요."}
         {b.status === "manual" && "직접 입력한 BibTeX입니다 (자동 검증되지 않음)."}
         {b.status === "unresolved" && "아직 확인된 서지 정보가 없습니다. 제목·arXiv ID·DOI를 고친 뒤 다시 찾거나, BibTeX를 직접 붙여넣으세요."}
       </p>
 
+      {b.lookup_error && <div className="notice warn">일부 출처를 확인하지 못했어요: {b.lookup_error}</div>}
+      {b.upgrade_error && <div className="notice warn">출판본 확인 실패(출판본이 없다는 뜻은 아니에요): {b.upgrade_error}</div>}
       {b.upgrade && <><h4>출판본을 찾았습니다</h4>
         <HitCard hit={b.upgrade} action="이 판으로 교체" busy={!!busy} onAccept={() => run("교체 중…", () => api.acceptDblp(paper.id, b.upgrade!.key))} /></>}
       {b.candidate && <><h4>비슷한 후보 (자동 채택 안 함)</h4>
+        {(b.candidate as any).reason === "author_mismatch" && <p className="hint">제목은 같지만 첫 저자가 이 논문의 저자와 달라서(또는 저자 정보가 없어서) 자동으로 고르지 않았어요. 같은 논문이 맞으면 눌러 주세요.</p>}
         <HitCard hit={b.candidate} action="같은 논문 맞음" busy={!!busy} onAccept={() => run("적용 중…", () => api.acceptDblp(paper.id, b.candidate!.key))} /></>}
+
+      {!!b.alternates?.length && <><h4>다른 출판본</h4>
+        {b.alternates.map((a) => <HitCard key={a.key} hit={a} action="이 판으로 바꾸기" busy={!!busy}
+          onAccept={() => run("교체 중…", () => api.acceptDblp(paper.id, a.key))} />)}</>}
 
       {editing ? (
         <>

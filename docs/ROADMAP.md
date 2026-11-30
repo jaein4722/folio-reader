@@ -12,6 +12,10 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
   mode; Drive-folder sync.
 - P0: citation keys pinned across re-resolve/upgrade/paste; explicit key rename; record history;
   required-field validation per entry type.
+- dblp walled off its web API and `.bib` pages for programs (anti-bot page, 2026). Lookup moved to dblp's
+  SPARQL service + Crossref + arXiv; BibTeX is now rendered from structured records in one house style
+  (owner's decision), with optional fields in settings, alternates (conference vs journal version), and
+  source-failure reasons shown instead of silent "unresolved".
 - Streaming for all text features (NDJSON); CLI customization (extra args, presets, Claude lean mode,
   custom CLI provider), command preview and speed test in settings.
 - Codex without the CLI: Sign in with ChatGPT (OpenAI's documented flow for local/open-source apps) and the
@@ -34,6 +38,10 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 6. User-override layer: fields the user corrected are stored separately and survive re-fetch.
 7. Keep linked versions: published record + original arXiv id/record side by side.
 8. When DBLP and Crossref disagree on year/pages/venue, show the diff (code, not AI).
+
+9a. BibTeX house style (owner to decide; today dblp-like): venue names (dblp full proceedings title vs
+    "Full Name (ABBR)" vs abbreviation, via a curated venue table) and author format ("First Last" vs
+    "Last, First"); LaTeX-escape non-ASCII names for classic BibTeX or keep UTF-8 (biblatex).
 
 ## P1: reading quality
 

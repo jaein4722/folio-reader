@@ -1,27 +1,30 @@
-"""Find an authoritative BibTeX entry for a paper.
+"""Find the authoritative record for a paper and render it as BibTeX.
 
 Order of trust:
-  1. DBLP (curated; the reference for CS / ML / vision venues)
-  2. Publisher BibTeX via DOI content negotiation (doi.org)
-  3. arXiv's own BibTeX (for genuine preprints)
+  1. dblp (curated; the reference for CS / ML / vision venues), via its SPARQL service
+  2. Crossref metadata for a DOI (publisher-registered) when dblp has no record
+  3. dblp's CoRR record, then arXiv's own metadata, for genuine preprints
 
-The returned BibTeX string is stored verbatim. Only whitespace may be
-normalised (one-line Crossref output is split into one field per line).
+Records are structured fields from those sources; `render.render()` turns them
+into BibTeX in one house style. No LLM anywhere in this path. A source that
+cannot be reached is reported in `notes`, never treated as "not found".
 """
 from __future__ import annotations
 
 import difflib
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
-from .bibtex import norm_title, parse_entry, strip_latex
+from .bibtex import norm_title, strip_latex
+from .dblp import Dblp, SourceUnavailable, is_corr
+from .render import render
 
-UA = "Folio/0.1 (personal paper reader; mailto:folio@localhost)"
-DBLP_SEARCH = "https://dblp.org/search/publ/api"
+UA = "Folio/0.1 (personal paper reader)"
 ATOM = "{http://www.w3.org/2005/Atom}"
+ARXIV_NS = "{http://arxiv.org/schemas/atom}"
 
 ARXIV_RE = re.compile(r"(?:arxiv[:/\s]*|abs/|pdf/)?(\d{4}\.\d{4,5})(v\d+)?", re.I)
 OLD_ARXIV_RE = re.compile(r"(?:arxiv[:/\s]*|abs/|pdf/)([a-z\-]+(?:\.[A-Z]{2})?/\d{7})(v\d+)?", re.I)
@@ -30,11 +33,19 @@ DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)", re.I)
 
 @dataclass
 class Resolved:
-    bibtex: str
+    record: dict
     status: str  # dblp | doi | arxiv
     source_url: str
-    venue: str = ""
     is_preprint: bool = False
+    alternates: list = field(default_factory=list)  # other published versions (e.g. journal extension)
+
+    @property
+    def venue(self) -> str:
+        return self.record.get("booktitle") or self.record.get("journal") or ""
+
+    @property
+    def bibtex(self) -> str:
+        return render(self.record)
 
 
 def find_arxiv_id(s: str) -> str | None:
@@ -93,6 +104,17 @@ def title_match(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, na, nb).ratio()
 
 
+def _surname(name: str) -> str:
+    from .bibtex import _ascii
+    name = name.strip()
+    last = name.split(",")[0] if "," in name else (name.split()[-1] if name.split() else "")
+    return re.sub(r"[^a-z]", "", _ascii(last).lower())
+
+
+def _is_arxiv_doi(doi: str) -> bool:
+    return doi.lower().startswith("10.48550/")
+
+
 class Resolver:
     """`verify` (optional): async (ours: dict, hit: dict) -> P(same work). Used only for
     ambiguous title matches; anything below `verify_threshold` is left for manual review."""
@@ -103,13 +125,12 @@ class Resolver:
         self.verify = verify
         self.verify_threshold = verify_threshold
         self.candidate: dict | None = None  # ambiguous match the user should review
+        self.notes: list[str] = []          # sources that could not be reached
         self.ours: dict = {}
 
     async def __aenter__(self):
         if self._client is None:
-            self._client = httpx.AsyncClient(
-                timeout=20, follow_redirects=True, headers={"User-Agent": UA}
-            )
+            self._client = httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": UA})
         return self
 
     async def __aexit__(self, *a):
@@ -121,75 +142,105 @@ class Resolver:
         assert self._client is not None
         return self._client
 
-    # ---------------- DBLP ----------------
-    async def dblp_search(self, title: str, n: int = 8) -> list[dict]:
-        q = strip_latex(title)
-        r = await self.c.get(DBLP_SEARCH, params={"q": q, "format": "json", "h": n})
-        r.raise_for_status()
-        hits = r.json().get("result", {}).get("hits", {}).get("hit", []) or []
-        out = []
-        for h in hits:
-            info = h.get("info", {})
-            out.append({
-                "key": info.get("key", ""),
-                "title": info.get("title", ""),
-                "venue": info.get("venue", "") if isinstance(info.get("venue"), str) else ", ".join(info.get("venue") or []),
-                "year": info.get("year", ""),
-                "type": info.get("type", ""),
-                "doi": info.get("doi", ""),
-                "url": info.get("url", ""),
-            })
-        return out
+    @property
+    def dblp(self) -> Dblp:
+        return Dblp(self.c)
 
+    # ---------------- dblp matching ----------------
     @staticmethod
-    def _is_corr(hit: dict) -> bool:
-        return hit["key"].startswith("journals/corr/") or hit.get("type", "").startswith("Informal")
+    def _informal(h: dict) -> bool:
+        return bool(h.get("informal")) or is_corr(h["key"])
 
-    async def dblp_bib(self, key: str) -> str:
-        r = await self.c.get(f"https://dblp.org/rec/{key}.bib")
-        r.raise_for_status()
-        txt = r.text.strip()
-        # dblp sometimes appends a crossref'd proceedings entry; keep the first one only
-        e = parse_entry(txt)
-        return e.raw if e else txt
+    async def _same_authors(self, hits: list[dict]) -> list[dict]:
+        """Keep hits whose first author is one of our authors. Same-title papers by other people
+        (think "Deep Learning") must not be picked on the title alone."""
+        ours = {_surname(a) for a in re.split(r",\s*|\s+and\s+", self.ours.get("authors") or "") if a.strip()}
+        ours.discard("")
+        if not hits:
+            return hits
+        firsts = await self.dblp.first_authors([h["key"] for h in hits])
+        if ours:
+            return [h for h in hits if _surname(firsts.get(h["key"], "")) in ours]
+        # no author list to compare: accept only if every tie has the same first author
+        names = {_surname(firsts.get(h["key"], "")) for h in hits}
+        return hits if len(names) == 1 else []
 
-    async def dblp_best(self, title: str, *, allow_preprint: bool = True, min_score: float = 0.93) -> tuple[dict, bool] | None:
-        hits = await self.dblp_search(title)
-        all_scored = [(title_match(title, h["title"]), h) for h in hits]
-        scored = [(s, h) for s, h in all_scored if s >= min_score]
-        if not scored:
-            grey = sorted([(s, h) for s, h in all_scored if s >= 0.75], key=lambda x: -x[0])
-            for s, h in grey[:2]:
+    async def _pick(self, title: str, hits: list[dict], *, allow_preprint: bool = True,
+                    min_score: float = 0.93) -> tuple[dict, bool, list[dict]] | None:
+        """Best hit -> (hit, is_preprint, other published versions). Thresholds are code, not AI."""
+        scored = sorted(((title_match(title, h["title"]), h) for h in hits), key=lambda x: -x[0])
+        strong = [(s, h) for s, h in scored if s >= min_score]
+        if strong:
+            kept = await self._same_authors([h for _, h in strong][:20])
+            if not kept and self.candidate is None:
+                self.candidate = {**strong[0][1], "score": round(strong[0][0], 3), "reason": "author_mismatch"}
+            strong = [(s, h) for s, h in strong if h in kept]
+        if not strong:
+            for s, h in [(s, h) for s, h in scored if 0.75 <= s < min_score][:2]:
                 if self.verify is not None:
                     try:
                         p = await self.verify(self.ours or {"title": title}, h)
                     except Exception:
                         p = 0.0
                     h = {**h, "jev_p": round(p, 3)}
-                    if p >= self.verify_threshold and (allow_preprint or not self._is_corr(h)):
-                        return h, self._is_corr(h)
+                    if p >= self.verify_threshold and (allow_preprint or not self._informal(h)):
+                        return h, self._informal(h), []
                 if self.candidate is None:
                     self.candidate = {**h, "score": round(s, 3)}
             return None
-        published = [(s, h) for s, h in scored if not self._is_corr(h)]
+        published = [h for s, h in strong if not self._informal(h) and h.get("type") != "proceedings"]
         if published:
-            # highest score, then most recent (journal extensions come later; prefer
-            # the conference version unless titles differ) -> keep first by score
-            published.sort(key=lambda x: -x[0])
-            return published[0][1], False
+            # same score: the conference version first (journal extensions come later)
+            published.sort(key=lambda h: (-title_match(title, h["title"]), h.get("type") != "inproceedings",
+                                          h.get("year") or "9999"))
+            return published[0], False, published[1:]
         if allow_preprint:
-            scored.sort(key=lambda x: -x[0])
-            return scored[0][1], True
+            return strong[0][1], True, []
         return None
 
-    # ---------------- DOI ----------------
-    async def doi_bib(self, doi: str) -> str:
-        r = await self.c.get(f"https://doi.org/{doi}", headers={"Accept": "application/x-bibtex; charset=utf-8"})
-        r.raise_for_status()
-        txt = r.text.strip()
-        if not txt.startswith("@"):
-            raise ValueError("DOI did not return BibTeX")
-        return pretty(txt)
+    async def _search(self, title: str) -> list[dict]:
+        """Exact title first; then every word; then a looser prefix search, each only if needed."""
+        hits = await self.dblp.search(title, exact=True)
+        if not hits:
+            hits = await self.dblp.search(title)
+        if not any(title_match(title, h["title"]) >= 0.93 for h in hits):
+            seen = {h["key"] for h in hits}
+            hits += [h for h in await self.dblp.search(title, loose=True) if h["key"] not in seen]
+        return hits
+
+    async def _dblp_resolved(self, key: str, pre: bool, alternates=()) -> Resolved:
+        rec = await self.dblp.record(key)
+        pre = pre or bool(rec.get("informal"))
+        return Resolved(rec, "dblp", f"https://dblp.org/rec/{key}", pre,
+                        [{k: a.get(k) for k in ("key", "title", "venue", "year", "type")} for a in alternates])
+
+    # ---------------- Crossref ----------------
+    async def crossref_record(self, doi: str) -> dict:
+        try:
+            r = await self.c.get(f"https://api.crossref.org/works/{doi}")
+        except httpx.HTTPError as e:
+            raise SourceUnavailable(f"Crossref 연결 실패: {type(e).__name__}")
+        if r.status_code == 404:
+            raise LookupError(f"Crossref에 없는 DOI: {doi}")
+        if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
+            raise SourceUnavailable(f"Crossref 응답 이상 (HTTP {r.status_code})")
+        m = r.json().get("message", {})
+        strip = lambda s: re.sub(r"<[^>]+>", "", re.sub(r"\s+", " ", s or "")).strip()
+        date = (m.get("published-print") or m.get("published-online") or m.get("issued") or {}).get("date-parts") or [[""]]
+        authors = [" ".join(x for x in (a.get("given"), a.get("family")) if x) or a.get("name", "")
+                   for a in m.get("author") or []]
+        ctype = {"proceedings-article": "inproceedings", "journal-article": "article",
+                 "book-chapter": "incollection", "book": "book", "posted-content": "misc"}.get(m.get("type", ""), "misc")
+        container = strip((m.get("container-title") or [""])[0])
+        rec = {"type": ctype, "title": strip((m.get("title") or [""])[0]), "authors": [a for a in authors if a],
+               "year": str(date[0][0] or ""), "pages": m.get("page", ""), "volume": m.get("volume", ""),
+               "number": m.get("issue", ""), "publisher": m.get("publisher", ""), "doi": m.get("DOI", doi),
+               "url": f"https://doi.org/{m.get('DOI', doi)}", "source": "crossref"}
+        if ctype in ("inproceedings", "incollection"):
+            rec["booktitle"] = container
+        elif ctype == "article":
+            rec["journal"] = container
+        return rec
 
     async def crossref_title_doi(self, title: str) -> str | None:
         r = await self.c.get("https://api.crossref.org/works",
@@ -203,81 +254,87 @@ class Resolver:
 
     # ---------------- arXiv ----------------
     async def arxiv_meta(self, arxiv_id: str) -> dict:
-        r = await self.c.get("https://export.arxiv.org/api/query", params={"id_list": arxiv_id})
-        r.raise_for_status()
-        root = ET.fromstring(r.text)
+        try:
+            r = await self.c.get("https://export.arxiv.org/api/query", params={"id_list": arxiv_id})
+        except httpx.HTTPError as e:
+            raise SourceUnavailable(f"arXiv 연결 실패: {type(e).__name__}")
+        if r.status_code != 200:
+            raise SourceUnavailable(f"arXiv 응답 이상 (HTTP {r.status_code})")
+        try:
+            root = ET.fromstring(r.text)
+        except ET.ParseError:
+            raise SourceUnavailable("arXiv 응답을 해석할 수 없음")
         e = root.find(f"{ATOM}entry")
         if e is None or e.find(f"{ATOM}title") is None:
             raise ValueError(f"arXiv id not found: {arxiv_id}")
         g = lambda tag: re.sub(r"\s+", " ", (e.findtext(f"{ATOM}{tag}") or "")).strip()
         authors = [re.sub(r"\s+", " ", a.findtext(f"{ATOM}name") or "").strip() for a in e.findall(f"{ATOM}author")]
-        doi = e.findtext("{http://arxiv.org/schemas/atom}doi") or ""
+        doi = e.findtext(f"{ARXIV_NS}doi") or ""
+        prim = e.find(f"{ARXIV_NS}primary_category")
         return {"title": g("title"), "abstract": g("summary"), "authors": authors,
-                "year": g("published")[:4], "arxiv_id": arxiv_id, "doi": doi.strip()}
+                "year": g("published")[:4], "arxiv_id": arxiv_id, "doi": doi.strip(),
+                "primary_class": prim.get("term", "") if prim is not None else ""}
 
-    async def arxiv_bib(self, arxiv_id: str, meta: dict | None = None) -> str:
-        try:
-            r = await self.c.get(f"https://arxiv.org/bibtex/{arxiv_id}")
-            if r.status_code == 200 and r.text.strip().startswith("@"):
-                return pretty(r.text.strip())
-        except httpx.HTTPError:
-            pass
+    async def arxiv_record(self, arxiv_id: str, meta: dict | None = None) -> dict:
         meta = meta or await self.arxiv_meta(arxiv_id)
-        # Fallback: construct a minimal @misc from arXiv's own metadata.
-        authors = " and ".join(meta["authors"])
-        return (f"@misc{{arxiv{arxiv_id.replace('.', '').replace('/', '')},\n"
-                f"  title         = {{{meta['title']}}},\n"
-                f"  author        = {{{authors}}},\n"
-                f"  year          = {{{meta['year']}}},\n"
-                f"  eprint        = {{{arxiv_id}}},\n"
-                f"  archivePrefix = {{arXiv}},\n"
-                f"  url           = {{https://arxiv.org/abs/{arxiv_id}}}\n}}")
+        return {"type": "misc", "title": meta["title"], "authors": meta["authors"], "year": meta["year"],
+                "eprint": arxiv_id, "primaryclass": meta.get("primary_class", ""),
+                "url": f"https://arxiv.org/abs/{arxiv_id}", "source": "arxiv"}
 
     # ---------------- orchestration ----------------
     async def resolve(self, *, title: str = "", doi: str = "", arxiv_id: str = "",
                       authors: list[str] | None = None, year: str = "") -> Resolved | None:
-        """Try DBLP (published first) -> DOI -> DBLP preprint -> arXiv."""
+        """dblp published (by DOI, then title) -> Crossref (DOI) -> dblp CoRR -> arXiv."""
         self.ours = {"title": title, "authors": ", ".join(authors or []), "year": year,
                      "doi": doi, "arxiv_id": arxiv_id}
+        self.notes, self.candidate = [], None
+        arx_meta: dict | None = None
         if not title and arxiv_id:
             try:
-                title = (await self.arxiv_meta(arxiv_id))["title"]
-                self.ours["title"] = title
-            except Exception:
-                pass
-        dblp_pre: dict | None = None
-        if title:
+                arx_meta = await self.arxiv_meta(arxiv_id)
+                title = self.ours["title"] = arx_meta["title"]
+            except (SourceUnavailable, ValueError) as e:
+                self.notes.append(str(e))
+        pub_doi = doi if doi and not _is_arxiv_doi(doi) else ""
+        pick = None
+        try:
+            if pub_doi:
+                for k in await self.dblp.by_doi(pub_doi):
+                    if not is_corr(k):
+                        return await self._dblp_resolved(k, False)
+            if title:
+                pick = await self._pick(title, await self._search(title))
+                if pick and not pick[1]:
+                    return await self._dblp_resolved(pick[0]["key"], False, pick[2])
+        except (SourceUnavailable, LookupError) as e:
+            self.notes.append(str(e))
+        if pub_doi:
             try:
-                best = await self.dblp_best(title)
-            except httpx.HTTPError:
-                best = None
-            if best:
-                hit, pre = best
-                if not pre:
-                    return Resolved(await self.dblp_bib(hit["key"]), "dblp",
-                                    f"https://dblp.org/rec/{hit['key']}", hit["venue"], False)
-                dblp_pre = hit
-        if doi and not doi.lower().startswith("10.48550/"):  # 10.48550 = arXiv DOIs
-            try:
-                return Resolved(await self.doi_bib(doi), "doi", f"https://doi.org/{doi}")
-            except (httpx.HTTPError, ValueError):
-                pass
-        if title and not arxiv_id and not dblp_pre:
+                return Resolved(await self.crossref_record(pub_doi), "doi", f"https://doi.org/{pub_doi}")
+            except (SourceUnavailable, LookupError) as e:
+                self.notes.append(str(e))
+        if title and not arxiv_id and not pick:
             try:
                 d = await self.crossref_title_doi(title)
                 if d:
-                    return Resolved(await self.doi_bib(d), "doi", f"https://doi.org/{d}")
-            except (httpx.HTTPError, ValueError):
+                    return Resolved(await self.crossref_record(d), "doi", f"https://doi.org/{d}")
+            except (httpx.HTTPError, SourceUnavailable, LookupError, ValueError):
                 pass
-        if dblp_pre:
-            return Resolved(await self.dblp_bib(dblp_pre["key"]), "dblp",
-                            f"https://dblp.org/rec/{dblp_pre['key']}", "CoRR", True)
+        if pick:
+            try:
+                return await self._dblp_resolved(pick[0]["key"], True)
+            except (SourceUnavailable, LookupError) as e:
+                self.notes.append(str(e))
         if arxiv_id:
-            return Resolved(await self.arxiv_bib(arxiv_id), "arxiv",
-                            f"https://arxiv.org/abs/{arxiv_id}", "arXiv", True)
+            try:
+                return Resolved(await self.arxiv_record(arxiv_id, arx_meta), "arxiv",
+                                f"https://arxiv.org/abs/{arxiv_id}", True)
+            except (SourceUnavailable, ValueError) as e:
+                self.notes.append(str(e))
         return None
 
     async def find_published(self, title: str) -> dict | None:
-        """For a preprint: is there a published (non-CoRR) version on DBLP?"""
-        best = await self.dblp_best(title, allow_preprint=False)
-        return best[0] if best else None
+        """For a preprint: is there a published (non-CoRR) version on dblp?
+        Raises SourceUnavailable when dblp can't be asked (that is not "no")."""
+        pick = await self._pick(title, await self._search(title), allow_preprint=False)
+        return pick[0] if pick else None

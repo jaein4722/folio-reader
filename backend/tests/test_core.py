@@ -9,6 +9,7 @@ from folio.bib.bibtex import make_key, parse_entry, protect_title, set_key
 from folio.bib.resolver import Resolver, find_arxiv_id, find_doi, pretty
 from folio.storage import Library
 from folio import service
+from tests.dblp_fake import FakeDblp, client as dclient
 
 DBLP_SAM = """@inproceedings{DBLP:conf/iccv/KirillovMRMRGXW23,
   author       = {Alexander Kirillov and
@@ -39,8 +40,12 @@ ARXIV_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 </entry></feed>"""
 
 
-def dblp_hits(*hits):
-    return {"result": {"hits": {"hit": [{"info": h} for h in hits]}}}
+SAM_ICCV = {"title": "Segment Anything", "type": "Inproceedings", "year": "2023", "venue": "ICCV",
+            "authors": ["Alexander Kirillov", "Eric Mintun", "Nikhila Ravi"], "pages": "3992-4003",
+            "procTitle": "IEEE/CVF International Conference on Computer Vision, ICCV 2023, Paris, France, October 1-6, 2023",
+            "doi": "10.1109/ICCV51070.2023.00371", "procPub": "IEEE"}
+SAM_CORR = {"title": "Segment Anything", "type": "Article", "year": "2023", "venue": "CoRR", "journal": "CoRR",
+            "volume": "abs/2304.02643", "authors": ["Alexander Kirillov", "Eric Mintun"]}
 
 
 def make_pdf(title="Segment Anything", body="We introduce the Segment Anything project. Our model is promptable.") -> bytes:
@@ -118,51 +123,45 @@ def run(coro):
 
 
 def test_resolver_prefers_published_over_corr():
-    c = mock_client({
-        "search/publ/api": dblp_hits(
-            {"key": "journals/corr/abs-2304-02643", "title": "Segment Anything.", "venue": "CoRR", "type": "Informal Publications"},
-            {"key": "conf/iccv/KirillovMRMRGXW23", "title": "Segment Anything.", "venue": "ICCV", "type": "Conference and Workshop Papers"}),
-        "rec/conf/iccv/KirillovMRMRGXW23.bib": DBLP_SAM,
-    })
-    r = run(Resolver(c).resolve(title="Segment Anything"))
-    assert r.status == "dblp" and not r.is_preprint and r.bibtex == DBLP_SAM
+    f = FakeDblp({"journals/corr/abs-2304-02643": SAM_CORR, "conf/iccv/KirillovMRMRGXW23": SAM_ICCV})
+    r = run(Resolver(dclient(f)).resolve(title="Segment Anything"))
+    assert r.status == "dblp" and not r.is_preprint and r.source_url.endswith("conf/iccv/KirillovMRMRGXW23")
+    e = parse_entry(r.bibtex)
+    assert e.type == "inproceedings" and e.fields["pages"] == "3992--4003"
+    assert e.fields["author"] == "Alexander Kirillov and Eric Mintun and Nikhila Ravi"
 
 
 def test_resolver_preprint_then_arxiv_fallback():
-    c = mock_client({"search/publ/api": dblp_hits(), "export.arxiv.org": ARXIV_ATOM, "arxiv.org/bibtex": (404, "")})
+    c = dclient(FakeDblp({}), {"export.arxiv.org": ARXIV_ATOM})
     r = run(Resolver(c).resolve(title="Segment Anything", arxiv_id="2304.02643"))
     assert r.status == "arxiv" and r.is_preprint
     e = parse_entry(r.bibtex)
-    assert e.fields["eprint"] == "2304.02643"
+    assert e.type == "misc" and e.fields["eprint"] == "2304.02643" and e.fields["archiveprefix"] == "arXiv"
 
 
 def test_resolver_ambiguous_uses_verifier():
-    c = mock_client({
-        "search/publ/api": dblp_hits({"key": "conf/x/Y23", "title": "Segment Anything Model for Videos.", "venue": "X"}),
-        "rec/conf/x/Y23.bib": DBLP_SAM,
-    })
+    vid = {**SAM_ICCV, "title": "Segment Anything Model for Videos", "venue": "X"}
     called = []
 
     async def no(ours, hit):
         called.append(hit["key"])
         return 0.2
 
-    r = Resolver(c, verify=no)
+    r = Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=no)
     res = run(r.resolve(title="Segment Anything for Video"))
     assert called and res is None and r.candidate["key"] == "conf/x/Y23"
 
     async def yes(ours, hit):
         return 0.97
-    c2 = mock_client({
-        "search/publ/api": dblp_hits({"key": "conf/x/Y23", "title": "Segment Anything Model for Videos.", "venue": "X"}),
-        "rec/conf/x/Y23.bib": DBLP_SAM})
-    res2 = run(Resolver(c2, verify=yes).resolve(title="Segment Anything for Video"))
+    res2 = run(Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=yes).resolve(title="Segment Anything for Video"))
     assert res2 and res2.status == "dblp"
 
 
-def test_doi_rejects_non_bibtex():
-    c = mock_client({"search/publ/api": dblp_hits(), "doi.org": "<html>nope</html>", "api.crossref.org": {"message": {"items": []}}})
-    assert run(Resolver(c).resolve(title="Unknown thing", doi="10.1/abc")) is None
+def test_unknown_doi_is_none():
+    c = dclient(FakeDblp({}), {"api.crossref.org/works/10.1/abc": (404, {"status": "not found"}),
+                               "api.crossref.org": {"message": {"items": []}}})
+    r = Resolver(c)
+    assert run(r.resolve(title="Unknown thing", doi="10.1/abc")) is None
 
 
 # ---------------- storage + service ----------------
@@ -187,30 +186,23 @@ def test_import_arxiv_upgrades_to_dblp_and_exports(tmp_path):
     L = Library(tmp_path)
     f = L.create_folder("SAM")
     pdf = make_pdf()
-    c = mock_client({
-        "export.arxiv.org": ARXIV_ATOM,
-        "arxiv.org/pdf/2304.02643": pdf,
-        "search/publ/api": dblp_hits({"key": "journals/corr/abs-2304-02643", "title": "Segment Anything.", "venue": "CoRR", "type": "Informal Publications"}),
-        "rec/journals/corr/abs-2304-02643.bib": DBLP_CORR,
-    })
+    fake = FakeDblp({"journals/corr/abs-2304-02643": SAM_CORR})
+    c = dclient(fake, {"export.arxiv.org": ARXIV_ATOM, "arxiv.org/pdf/2304.02643": pdf})
     meta = run(service.import_query(L, CFG, "https://arxiv.org/abs/2304.02643", f["id"], client=c))
     assert meta["bib"]["status"] == "dblp" and meta["bib"]["is_preprint"]
     assert meta["bib"]["key"] == "kirillov2023segment" and meta["has_pdf"]
-    # later the ICCV version appears on DBLP
-    c2 = mock_client({
-        "search/publ/api": dblp_hits({"key": "conf/iccv/KirillovMRMRGXW23", "title": "Segment Anything.", "venue": "ICCV", "type": "Conference and Workshop Papers"}),
-        "rec/conf/iccv/KirillovMRMRGXW23.bib": DBLP_SAM})
-    m2 = run(service.check_upgrade(L, CFG, meta["id"], client=c2))
+    assert parse_entry(meta["bib"]["raw"]).fields["volume"] == "abs/2304.02643"
+    # later the ICCV version appears on dblp
+    fake.records["conf/iccv/KirillovMRMRGXW23"] = SAM_ICCV
+    m2 = run(service.check_upgrade(L, CFG, meta["id"], client=dclient(fake)))
     assert m2["bib"]["upgrade"]["key"] == "conf/iccv/KirillovMRMRGXW23"
-    c3 = mock_client({"rec/conf/iccv/KirillovMRMRGXW23.bib": DBLP_SAM})
-    m3 = run(service.apply_dblp_key(L, CFG, meta["id"], "conf/iccv/KirillovMRMRGXW23", client=c3))
+    m3 = run(service.apply_dblp_key(L, CFG, meta["id"], "conf/iccv/KirillovMRMRGXW23", client=dclient(fake)))
     assert not m3["bib"]["is_preprint"] and m3["venue"].startswith("IEEE/CVF International Conference")
     out = service.export_bib(L, f["id"])
-    # verbatim except the key
-    assert out.strip() == set_key(DBLP_SAM, "kirillov2023segment").replace("{{IEEE/CVF}", "{{IEEE/CVF}")
+    e = parse_entry(out)
+    assert e.key == "kirillov2023segment" and e.fields["doi"] == "10.1109/ICCV51070.2023.00371"
     # duplicate import is detected
-    c4 = mock_client({"export.arxiv.org": ARXIV_ATOM})
-    d = run(service.import_query(L, CFG, "2304.02643", None, client=c4))
+    d = run(service.import_query(L, CFG, "2304.02643", None, client=dclient(fake, {"export.arxiv.org": ARXIV_ATOM})))
     assert d.get("duplicate")
 
 
@@ -225,7 +217,7 @@ def test_unique_keys(tmp_path):
 
 def test_upload_pdf_sniffs_arxiv(tmp_path):
     L = Library(tmp_path)
-    c = mock_client({"search/publ/api": dblp_hits(), "export.arxiv.org": ARXIV_ATOM, "arxiv.org/bibtex": (404, "")})
+    c = dclient(FakeDblp({}), {"export.arxiv.org": ARXIV_ATOM})
     m = run(service.import_pdf(L, CFG, make_pdf(), None, client=c))
     assert m["arxiv_id"] == "2304.02643" and m["title"] == "Segment Anything"
     assert m["bib"]["status"] == "arxiv"
@@ -343,17 +335,17 @@ def test_upgrade_keeps_citation_key_and_history(tmp_path):
     p = L.create_paper({"title": "SAM 2"}, None)
     service.apply_bib(L, CFG, p, SAM2_CORR, "dblp", "u1", True); L.save_meta(p)
     assert p["bib"]["key"] == "ravi2024sam"
-    c = mock_client({"rec/conf/iclr/RaviGHHMKRRGMPC25.bib": SAM2_ICLR})
-    m = run(service.apply_dblp_key(L, CFG, p["id"], "conf/iclr/RaviGHHMKRRGMPC25", client=c))
+    iclr = {"title": "SAM 2: Segment Anything in Images and Videos", "type": "Inproceedings", "year": "2025",
+            "venue": "ICLR", "authors": ["Nikhila Ravi", "Valentin Gabeur"],
+            "procTitle": "The Thirteenth International Conference on Learning Representations, ICLR 2025"}
+    fake = FakeDblp({"conf/iclr/RaviGHHMKRRGMPC25": iclr})
+    m = run(service.apply_dblp_key(L, CFG, p["id"], "conf/iclr/RaviGHHMKRRGMPC25", client=dclient(fake)))
     assert m["bib"]["key"] == "ravi2024sam"          # NOT ravi2025sam
     assert m["year"] == "2025" and not m["bib"]["is_preprint"]
     assert "@inproceedings{ravi2024sam," in service.export_bib(L)
     assert m["bib"]["history"][-1]["raw"].startswith("@article{ravi2024sam")
     # re-resolving later also keeps the key
-    c2 = mock_client({
-        "search/publ/api": dblp_hits({"key": "conf/iclr/RaviGHHMKRRGMPC25", "title": "SAM 2: Segment Anything in Images and Videos.", "venue": "ICLR", "type": "Conference and Workshop Papers"}),
-        "rec/conf/iclr/RaviGHHMKRRGMPC25.bib": SAM2_ICLR})
-    m2 = run(service.resolve_bib(L, CFG, p["id"], client=c2))
+    m2 = run(service.resolve_bib(L, CFG, p["id"], client=dclient(fake)))
     assert m2["bib"]["key"] == "ravi2024sam"
 
 

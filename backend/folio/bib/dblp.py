@@ -1,0 +1,171 @@
+"""DBLP through its public SPARQL query service (https://sparql.dblp.org).
+
+dblp.org's search API and `.bib` record pages now answer programs with an
+anti-bot challenge page; the SPARQL service is dblp's documented interface for
+programmatic queries (blog.dblp.org, 2024-09-09: public service, rate limited,
+"don't overload"). Folio sends one or two small queries per paper.
+
+Everything here is deterministic retrieval. Matching thresholds stay in the
+resolver; a response that is not HTTP 200 + SPARQL JSON is "unavailable", which
+callers must keep apart from "not found".
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+from urllib.parse import quote
+
+import httpx
+
+ENDPOINT = "https://sparql.dblp.org/sparql"
+REC = "https://dblp.org/rec/"
+PREFIX = ("PREFIX dblp: <https://dblp.org/rdf/schema#>\n"
+          "PREFIX ql: <http://qlever.cs.uni-freiburg.de/builtin-functions/>\n")
+BIBTEX_TYPE = "http://purl.org/net/nknouf/ns/bibtex#"
+_HOMONYM = re.compile(r"\s+\d{4}$")  # dblp disambiguation suffix: "Qian Wang 0001"
+_STOP = {"with", "from", "into", "over", "under", "using", "towards", "toward", "via", "their", "your", "that",
+         "this", "what", "when", "where", "which", "while", "about", "through", "beyond", "without"}
+
+
+class SourceUnavailable(RuntimeError):
+    """A bibliographic source could not be queried (network, challenge page, bad response)."""
+
+
+KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-./]{2,200}$")
+
+
+def is_corr(key: str) -> bool:
+    return key.startswith("journals/corr/")
+
+
+def check_key(key: str) -> str:
+    if not KEY_RE.match(key or "") or ".." in key:
+        raise ValueError(f"dblp 키 형식이 아닙니다: {key!r}")
+    return key
+
+
+def _lit(s: str) -> str:
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+
+
+def _val(b: dict, k: str) -> str:
+    return (b.get(k) or {}).get("value", "")
+
+
+def _iri_doi(doi: str) -> str:
+    return "https://doi.org/" + quote(doi.strip(), safe="/.:;()-_")
+
+
+class Dblp:
+    def __init__(self, client: httpx.AsyncClient):
+        self.c = client
+
+    async def query(self, sparql: str) -> list[dict]:
+        try:
+            r = await self.c.get(ENDPOINT, params={"query": PREFIX + sparql},
+                                 headers={"Accept": "application/sparql-results+json"})
+        except httpx.HTTPError as e:
+            raise SourceUnavailable(f"DBLP 연결 실패: {type(e).__name__}")
+        ctype = r.headers.get("content-type", "")
+        if r.status_code != 200 or "json" not in ctype:
+            raise SourceUnavailable(f"DBLP 응답 이상 (HTTP {r.status_code}, {ctype.split(';')[0] or '형식 없음'})")
+        try:
+            return r.json()["results"]["bindings"]
+        except Exception:
+            raise SourceUnavailable("DBLP 응답을 해석할 수 없음")
+
+    async def search(self, title: str, limit: int = 300, loose: bool = False, exact: bool = False) -> list[dict]:
+        """Records whose title contains every word of `title` (dblp's text index).
+        exact=True: only titles equal to `title` ignoring case and a final period (finds "Deep Learning"
+        even when thousands of titles contain those words). loose=True: only the distinctive words, as
+        prefixes ("videos" -> "vide*"), so near-identical titles still come back for scoring."""
+        toks = re.findall(r"[a-z0-9]+", title.lower())
+        if loose:
+            toks = sorted({t for t in toks if len(t) >= 4 and t not in _STOP}, key=len, reverse=True)[:5]
+            words = " ".join(t[:max(4, len(t) - 2)] + "*" for t in toks)
+        else:
+            words = " ".join(w for w in toks if len(w) >= 2)
+        if not words:
+            return []
+        t = _lit(re.sub(r"\s+", " ", title.strip().lower()).rstrip("."))
+        flt = f'FILTER(LCASE(STR(?title)) IN ("{t}", "{t}.")) ' if exact else ""
+        rows = await self.query(
+            f'SELECT ?publ ?title ?type ?year ?venue ?informal WHERE {{ ?publ dblp:title ?title . '
+            f'?text ql:contains-entity ?title . ?text ql:contains-word "{words}" . {flt}'
+            f'OPTIONAL {{ ?publ dblp:bibtexType ?type }} OPTIONAL {{ ?publ dblp:yearOfPublication ?year }} '
+            f'OPTIONAL {{ ?publ dblp:publishedIn ?venue }} '
+            f'OPTIONAL {{ ?publ a ?informal . FILTER(?informal = dblp:Informal) }} }} LIMIT {int(limit)}')
+        out: dict[str, dict] = {}
+        for b in rows:
+            key = _val(b, "publ").removeprefix(REC)
+            if key and key not in out:
+                out[key] = {"key": key, "title": _val(b, "title").rstrip("."), "year": _val(b, "year"),
+                            "venue": _val(b, "venue"), "type": _val(b, "type").removeprefix(BIBTEX_TYPE).lower(),
+                            "informal": bool(_val(b, "informal")) or is_corr(key)}
+        return list(out.values())
+
+    async def first_authors(self, keys: list[str]) -> dict[str, str]:
+        """First author's name for each key (one query), to tell same-title papers apart."""
+        keys = [check_key(k) for k in keys]
+        if not keys:
+            return {}
+        values = " ".join(f"<{REC}{k}>" for k in keys)
+        rows = await self.query(f"SELECT ?publ ?name WHERE {{ VALUES ?publ {{ {values} }} ?publ dblp:hasSignature ?s . "
+                                f"?s dblp:signatureOrdinal 1 ; dblp:signatureDblpName ?name }}")
+        return {_val(b, "publ").removeprefix(REC): _HOMONYM.sub("", _val(b, "name")) for b in rows}
+
+    async def by_doi(self, doi: str) -> list[str]:
+        """dblp keys of records carrying this DOI (dblp keeps the DOI's original case)."""
+        d = doi.strip()
+        variants = list(dict.fromkeys([d, d.upper(), d.lower()]))  # fixed order: same query text every time
+        values = " ".join(f"<{_iri_doi(d)}>" for d in variants)
+        rows = await self.query(f"SELECT DISTINCT ?publ WHERE {{ VALUES ?doi {{ {values} }} ?publ dblp:doi ?doi }}")
+        return [_val(b, "publ").removeprefix(REC) for b in rows if _val(b, "publ").startswith(REC)]
+
+    async def record(self, key: str) -> dict:
+        """Structured record for one dblp key: what Folio renders BibTeX from."""
+        iri = f"<{REC}{check_key(key)}>"
+        fields_q = self.query(
+            f"SELECT ?title ?type ?year ?pages ?venue ?journal ?volume ?issue ?doi ?ee ?procTitle ?procPub ?pub ?informal "
+            f"WHERE {{ VALUES ?publ {{ {iri} }} ?publ dblp:title ?title . "
+            f"OPTIONAL {{ ?publ dblp:bibtexType ?type }} OPTIONAL {{ ?publ dblp:yearOfPublication ?year }} "
+            f"OPTIONAL {{ ?publ dblp:pagination ?pages }} OPTIONAL {{ ?publ dblp:publishedIn ?venue }} "
+            f"OPTIONAL {{ ?publ dblp:publishedInJournal ?journal }} "
+            f"OPTIONAL {{ ?publ dblp:publishedInJournalVolume ?volume }} "
+            f"OPTIONAL {{ ?publ dblp:publishedInJournalVolumeIssue ?issue }} "
+            f"OPTIONAL {{ ?publ dblp:doi ?doi }} OPTIONAL {{ ?publ dblp:primaryDocumentPage ?ee }} "
+            f"OPTIONAL {{ ?publ dblp:publishedBy ?pub }} "
+            f"OPTIONAL {{ ?publ a ?informal . FILTER(?informal = dblp:Informal) }} "
+            f"OPTIONAL {{ ?publ dblp:publishedAsPartOf ?proc . OPTIONAL {{ ?proc dblp:title ?procTitle }} "
+            f"OPTIONAL {{ ?proc dblp:publishedBy ?procPub }} }} }}")
+        authors_q = self.query(
+            f"SELECT ?ord ?name WHERE {{ {iri} dblp:hasSignature ?s . ?s dblp:signatureOrdinal ?ord ; "
+            f"dblp:signatureDblpName ?name }}")
+        rows, arows = await asyncio.gather(fields_q, authors_q)
+        if not rows:
+            raise LookupError(f"dblp 레코드 없음: {key}")
+        first = lambda k: next((_val(b, k) for b in rows if _val(b, k)), "")
+        seen: dict[int, str] = {}
+        for b in arows:
+            try:
+                seen.setdefault(int(_val(b, "ord")), _HOMONYM.sub("", _val(b, "name")).strip())
+            except ValueError:
+                continue
+        btype = first("type").removeprefix(BIBTEX_TYPE).lower() or "misc"
+        rec = {
+            "type": btype, "title": first("title").rstrip("."),
+            "authors": [seen[i] for i in sorted(seen)], "year": first("year"),
+            "pages": first("pages"), "volume": first("volume"), "number": first("issue"),
+            "doi": first("doi").removeprefix("https://doi.org/"), "url": first("ee"),
+            "publisher": first("procPub") or first("pub"), "venue_short": first("venue"),
+            "dblp_key": key, "source": "dblp", "informal": bool(first("informal")) or is_corr(key),
+        }
+        if btype in ("inproceedings", "incollection"):
+            rec["booktitle"] = (first("procTitle") or first("venue")).rstrip(".")
+        elif btype == "article":
+            rec["journal"] = first("journal") or first("venue")
+        if is_corr(key):
+            m = re.search(r"abs/([\w.\-/]+)", rec["volume"])
+            if m:
+                rec["eprint"] = m.group(1)
+        return rec

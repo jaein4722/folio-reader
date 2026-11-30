@@ -13,6 +13,8 @@ export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" 
   abstract: string; url: string;
   bib: { raw: string; status: PaperSummary["bib_status"]; source_url: string; is_preprint: boolean;
          key?: string; candidate?: DblpHit | null; upgrade?: DblpHit | null; checked_at: number;
+         generated?: boolean; record?: Record<string, any> | null; alternates?: DblpHit[];
+         lookup_error?: string | null; upgrade_error?: string | null;
          history?: { raw: string; status: string; source_url: string; replaced_at: number }[];
          key_history?: { from: string; to: string; at: number }[] };
 };
