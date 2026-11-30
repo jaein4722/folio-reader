@@ -1,0 +1,120 @@
+{
+  "extName": {
+    "message": "Folio — 논문 가져오기",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "보고 있는 논문(arXiv, DOI, PDF)을 내 Folio 라이브러리로 가져와 엽니다.",
+    "description": "Store description"
+  },
+  "actionTitle": {
+    "message": "Folio로 가져오기",
+    "description": "Toolbar button tooltip and link context menu"
+  },
+  "commandImport": {
+    "message": "현재 페이지를 Folio로 가져오기",
+    "description": "Keyboard shortcut description"
+  },
+  "menuPage": {
+    "message": "이 페이지를 Folio로 가져오기",
+    "description": "Page context menu"
+  },
+  "errorTitle": {
+    "message": "Folio 오류: $ERROR$",
+    "description": "Toolbar tooltip after a failed import",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupNoFolder": {
+    "message": "(폴더 없음)",
+    "description": "Folder picker: no folder"
+  },
+  "popupImport": {
+    "message": "가져와서 열기",
+    "description": "Import button"
+  },
+  "popupLibrary": {
+    "message": "라이브러리 열기",
+    "description": "Open library button"
+  },
+  "popupSettings": {
+    "message": "서버 설정",
+    "description": "Link to options"
+  },
+  "popupNoServer": {
+    "message": "서버($SERVER$)에 연결할 수 없습니다: $ERROR$",
+    "description": "Server unreachable",
+    "placeholders": {
+      "server": {
+        "content": "$1"
+      },
+      "error": {
+        "content": "$2"
+      }
+    }
+  },
+  "popupImporting": {
+    "message": "가져오는 중… (서지 정보 확인까지 몇 초 걸려요)",
+    "description": "Import in progress"
+  },
+  "popupDuplicate": {
+    "message": "이미 있는 논문입니다. 여는 중…",
+    "description": "Paper already in library"
+  },
+  "popupDone": {
+    "message": "완료. 여는 중…",
+    "description": "Import finished"
+  },
+  "notPdf": {
+    "message": "이 페이지는 PDF가 아닙니다. PDF 링크에서 실행하거나, PDF를 연 탭에서 실행하세요.",
+    "description": "Fetched page is not a PDF"
+  },
+  "optionsTitle": {
+    "message": "Folio 설정",
+    "description": "Options page title"
+  },
+  "optionsHeading": {
+    "message": "Folio 확장 프로그램 설정",
+    "description": "Options page heading"
+  },
+  "optionsServer": {
+    "message": "서버 주소",
+    "description": "Server address label"
+  },
+  "optionsServerHint": {
+    "message": "로컬이면 http://localhost:8765, 홈서버면 그 주소",
+    "description": "Server address hint"
+  },
+  "optionsToken": {
+    "message": "접속 토큰",
+    "description": "Token label"
+  },
+  "optionsTokenHint": {
+    "message": "서버를 토큰으로 보호했다면 같은 값",
+    "description": "Token hint"
+  },
+  "optionsSave": {
+    "message": "저장",
+    "description": "Save button"
+  },
+  "optionsSavedOk": {
+    "message": "저장됨 · 연결 확인 완료",
+    "description": "Saved and server reachable"
+  },
+  "optionsSavedFail": {
+    "message": "저장됨 · 연결 실패 ($STATUS$)",
+    "description": "Saved, server answered with an error",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSavedOffline": {
+    "message": "저장됨 · 서버에 연결할 수 없음",
+    "description": "Saved, server unreachable"
+  }
+}

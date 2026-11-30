@@ -1,120 +1,120 @@
-# Moonlight 기능 대비 현황 (2026-11-30 조사)
+# Feature parity with Moonlight (surveyed 2026-11-30)
 
-목표: Moonlight에 있는 기능 대부분을 Folio에 갖추고, 그 위에 BibTeX 사용자를 위한 문서 정보 관리를 더 강하게 만든다.
+Goal: give Folio most of Moonlight's features, and on top of that make document information management stronger for BibTeX users.
 
-출처는 Moonlight 홈페이지·가격·블로그·Chrome 웹 스토어·자체 안내 PDF예요(themoonlight.io). 도움말 센터는 로그인이 필요해 보지 못했고, 일부 항목(⚠)은 홈페이지에 들어 있는 UI 문자열에서만 확인했어요. 기능은 비슷하게 만들되 Moonlight의 코드·디자인 소스·브랜딩은 쓰지 않아요.
+Sources are Moonlight's homepage, pricing page, blog, Chrome Web Store listing and its own guide PDF (themoonlight.io). The help center needs a login, so it was not checked; some items (⚠) were confirmed only from UI strings found in the homepage. Features are built to work similarly, but Moonlight's code, design sources and branding are not used.
 
-표기: ✅ 있음 · 🟡 일부 · ❌ 없음 · 🚫 ROADMAP에서 "범위 밖"으로 정해 둔 것
+Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in ROADMAP
 
-## 1. 읽기 화면
+## 1. Reading screen
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| 확장 프로그램이 Chrome 기본 PDF 뷰어가 되어 논문을 바로 Moonlight 화면으로 엶 | 확장은 "가져와서 열기"만 함 | 🟡 | PDF 탭을 감지해 "Folio로 열기" 배너를 띄우는 정도가 현실적 |
-| 로컬 PDF (파일 URL 권한) | 업로드·드래그 | 🟡 | ROADMAP #19 |
-| 목차가 없는 논문에 AI 목차 생성 | PDF 목차 패널 | 🟡 | 목차 없는 PDF용 생성은 남음 |
-| 본문 속 섹션·그림·표·참고문헌 링크에 마우스를 올리면 미리보기 | 있음 | ✅ | 그림은 캡션 위 그림 전체 |
-| 외부 링크 설명 | 없음 | ❌ | 우선순위 낮음 |
-| 논문 정보 헤더(저자, 초록, 인용 수) | 제목·저자·학회 | 🟡 | 인용 수는 Semantic Scholar/OpenAlex로 |
-| 활동 패널(하이라이트·설명·메모·저장한 인용 모음) | 하이라이트 탭 | 🟡 | 설명·채팅 기록까지 모으기 |
+| The extension becomes Chrome's default PDF viewer and opens papers straight in the Moonlight screen | The extension only does "가져와서 열기" (import and open) | 🟡 | Detecting PDF tabs and showing an "Open in Folio" banner is realistic |
+| Local PDFs (file URL permission) | Upload, drag and drop | 🟡 | ROADMAP #19 |
+| AI-generated outline for papers without one | PDF outline panel | 🟡 | Generation for PDFs without an outline remains |
+| Hover previews for section, figure, table and reference links in the text | Have | ✅ | Figures show the whole figure above the caption |
+| Explanations of external links | None | ❌ | Low priority |
+| Paper info header (authors, abstract, citation count) | Title, authors, venue | 🟡 | Citation count via Semantic Scholar/OpenAlex |
+| Activity panel (highlights, explanations, notes, saved citations) | 하이라이트 (highlights) tab | 🟡 | Also collect explanations and chat history |
 
-## 2. 요약
+## 2. Summaries
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| 키워드 사전(용어 풀이) | 없음 | ❌ | 요약과 같이 생성해 캐시. 태그로 넣기도 가능 |
-| 3줄 요약 / 전체 요약 | 3줄 / 상세 요약 | ✅ | |
-| 방법 요약(반 페이지) | 상세 요약에 포함 | 🟡 | |
+| Keyword glossary (term explanations) | None | ❌ | Generate together with the summary and cache. Can also become tags |
+| 3-line summary / full summary | 3-line / detailed summary | ✅ | |
+| Method summary (half a page) | Part of the detailed summary | 🟡 | |
 
-## 3. 설명·번역
+## 3. Explain and translate
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| 선택 문장 설명 + 이어서 질문 | 설명 카드, 질문은 채팅으로 | ✅ | |
-| 그림·표·수식 자동 감지(마우스 올리면 박스) + 설명 | ⬚ 영역 드래그로 캡처 | 🟡 | 자동 감지는 PDF 이미지 객체·캡션 위치로 시작 |
-| Cmd/Ctrl+드래그 영역 캡처 | ⬚ 버튼 | 🟡 | ROADMAP #15 |
-| 수식 LaTeX 복사(fx 버튼) | 수식에 마우스 → fx → LaTeX 미리보기·수정·복사, 못 찾은 수식은 ⬚ 영역 | ✅ | 위치는 수식 글꼴로 찾음(AI 없음). 스캔 PDF·Word 수식은 ⬚ 영역으로 |
-| 인포그래픽 설명(이미지 생성) | 없음 | 🚫 | ROADMAP에서 범위 밖 |
-| 선택 번역 / 페이지 번역 | 있음 | ✅ | |
-| 레이아웃 유지 번역(원문 옆 문단 1:1) | 페이지 텍스트 번역 | 🟡 | 문단 위치 매핑이 필요 |
+| Explain a selected sentence + follow-up questions | Explanation card; questions go to chat | ✅ | |
+| Automatic detection of figures, tables and equations (box on hover) + explanation | Capture by dragging with ⬚ 영역 (region capture) | 🟡 | Start auto-detection from PDF image objects and caption positions |
+| Cmd/Ctrl+drag region capture | ⬚ button | 🟡 | ROADMAP #15 |
+| Copy equation as LaTeX (fx button) | Hover an equation → fx → LaTeX preview, edit, copy; equations it cannot find go through ⬚ 영역 | ✅ | Located by math fonts (no AI). Scanned PDFs and Word equations go through ⬚ 영역 |
+| Infographic explanations (image generation) | None | 🚫 | Out of scope in ROADMAP |
+| Selection translation / page translation | Have | ✅ | |
+| Layout-preserving translation (paragraph by paragraph next to the original) | Page text translation | 🟡 | Needs paragraph position mapping |
 
-## 4. 채팅
+## 4. Chat
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| 선택 부분 채팅 / 논문 전체 대화 | 질문 탭(인용 첨부, [p.N]) | ✅ | |
-| 추천 질문 | 없음 | ❌ | 요약 생성 때 같이 만들면 저렴 |
-| 대화 중 모델 선택 | 기능별 배정 + Jev 자동 배정 | 🟡 | 채팅 입력창 옆 모델 선택 추가 |
-| 퀴즈 | 없음 | ❌ | 확인 안 된 기능 |
+| Chat about a selection / about the whole paper | 질문 (Q&A) tab (attach quotes, [p.N]) | ✅ | |
+| Suggested questions | None | ❌ | Cheap if generated together with the summary |
+| Model choice during a conversation | Per-feature assignment + Jev auto-assignment | 🟡 | Add a model picker next to the chat input |
+| Quizzes | None | 🚫 | Out of scope: owner decided it is not useful |
 
-## 5. 하이라이트·메모·통계
+## 5. Highlights, notes, stats
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| AI 자동 하이라이트 | 있음(본문에 없는 문장은 버림) | ✅ | |
-| 색 하이라이트 | 4색 | ✅ | |
-| 여백 메모(우클릭 → 메모) | 하이라이트마다 메모 | 🟡 | 본문 위 메모 표시 |
-| 논문별 노트 | 없음 | ❌ | ROADMAP #17 (Markdown) |
-| 읽기 연속 기록, 대시보드·순위 | 없음 | 🚫 | 범위 밖 |
+| AI auto-highlights | Have (sentences not found in the text are dropped) | ✅ | |
+| Color highlights | 4 colors | ✅ | |
+| Margin notes (right-click → note) | A note per highlight | 🟡 | Show notes over the text |
+| Per-paper notes | None | ❌ | ROADMAP #17 (Markdown) |
+| Reading streaks, dashboard, rankings | None | 🚫 | Out of scope |
 
-## 6. 인용·참고문헌 (BibTeX와 가장 가까운 부분)
+## 6. Citations and references (closest to BibTeX)
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| 스마트 인용: 본문 `[12]` 클릭 → 카드(제목·저자·초록) | 인용 카드: 검증된 서지, BibTeX 복사, 라이브러리 추가 | ✅ | 초록·피인용 수는 아직 없음 |
-| 인용 카드의 BibTeX, "Keep It" → .bib 일괄 내보내기 | 없음 | ❌ | 위와 함께. 카드에서 바로 라이브러리에 추가 |
-| 현재 논문 BibTeX | 검증된 출처(DBLP·Crossref·arXiv) 정보로 같은 형식 생성, 상태 배지, 출판본 교체, 키 고정 | ✅+ | Moonlight보다 강함 |
-| APA·Vancouver·Harvard, DOI 복사 ⚠ | 없음 | ❌ | CSL 스타일. README 한계 항목 |
+| Smart citations: click `[12]` in the text → card (title, authors, abstract) | Citation card: verified bibliography, BibTeX 복사 (Copy BibTeX), 라이브러리에 추가 (add to library) | ✅ | No abstract or citation count yet |
+| BibTeX on citation cards, "Keep It" → bulk .bib export | Citation card copies BibTeX and adds the cited paper to the library; the library export makes the .bib | 🟡 | Bulk "keep" list not yet; add to library + folder export works |
+| Current paper's BibTeX | Generated in one format from verified sources (DBLP, Crossref, arXiv), status badge, swap to the published version, pinned key | ✅+ | Stronger than Moonlight |
+| APA, Vancouver, Harvard, DOI copy ⚠ | None | ❌ | CSL styles. Listed under limitations in README |
 
-## 7. 찾기·추천
+## 7. Discovery and recommendations
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| 폴더 기반 논문 추천(Scholar Deep Search) | 없음 | ❌ | Semantic Scholar 추천 API |
-| 학회 모음 페이지, 공개 리뷰 페이지 | 없음 | 🚫 | 서비스 운영형 기능 |
+| Folder-based paper recommendations (Scholar Deep Search) | None | ❌ | Semantic Scholar recommendations API |
+| Conference collection pages, public review pages | None | 🚫 | Features that need a hosted service |
 
-## 8. 라이브러리
+## 8. Library
 
-| Moonlight | Folio 지금 | 상태 | 메모 |
+| Moonlight | Folio now | Status | Notes |
 |---|---|---|---|
-| 북마크, 메타데이터 자동 입력 | 가져오기 + 검증된 서지 | ✅ | |
-| 하위 폴더, 정렬 | 하위 폴더, 끌어서 정리 | ✅ | |
-| 표 보기(열 선택: 인용 수, 별점, 태그, 3줄 요약 등) ⚠ | 목록 | 🟡 | |
-| 태그, AI 키워드 → 태그 ⚠ | 필드만 있음 | ❌ | ROADMAP #18 |
-| 별점 ⚠ | 없음 | ❌ | |
-| 최근 연 논문 ⚠ | 없음 | ❌ | |
-| 휴지통(30일 복원) ⚠ | 바로 영구 삭제 | ❌ | 동기화 폴더라 휴지통이 특히 중요 |
-| PDF ZIP 내보내기 ⚠ | 없음 | ❌ | |
-| Zotero 가져오기 ⚠ | 없음 | ❌ | .bib 가져오기(#14)와 함께 |
+| Bookmarks, automatic metadata | Import + verified bibliography | ✅ | |
+| Subfolders, sorting | Subfolders, drag to organize | ✅ | |
+| Table view (choose columns: citation count, rating, tags, 3-line summary, etc.) ⚠ | List | 🟡 | |
+| Tags, AI keywords → tags ⚠ | Field only | ❌ | ROADMAP #18 |
+| Star ratings ⚠ | None | ❌ | |
+| Recently opened papers ⚠ | None | ❌ | |
+| Trash (restore within 30 days) ⚠ | Permanent delete right away | ❌ | A trash matters even more because the library is a synced folder |
+| PDF ZIP export ⚠ | None | ❌ | |
+| Zotero import ⚠ | None | ❌ | Together with .bib import (#14) |
 
-## 9. 공유·팀·플랫폼
+## 9. Sharing, teams, platforms
 
-| Moonlight | 상태 | 메모 |
+| Moonlight | Status | Notes |
 |---|---|---|
-| 하이라이트 포함 공유 링크, 팀 요금제 | 🚫 | 로컬 앱이라 범위 밖 |
-| iOS·Android 앱 | 🚫 | 모바일은 홈서버 + 브라우저로 대신 |
-| 8개 언어 UI | 🟡 | Folio는 한국어 UI. 답변·번역 언어는 설정 가능 |
+| Share links with highlights, team plans | 🚫 | Out of scope for a local app |
+| iOS and Android apps | 🚫 | Mobile is covered by a home server + browser |
+| UI in 8 languages | 🟡 | Folio has a Korean UI. Answer and translation languages are configurable |
 
-## 10. Folio만의 강점 (지킬 것)
+## 10. Folio's own strengths (keep these)
 
-- 서지 정보: 검증된 출처의 정보로 일관된 형식의 BibTeX 생성(LLM 없음), 상태 배지, 프리프린트 → 출판본 교체, 학회판/저널판 선택, 인용 키 고정·이름 변경 이력
-- 내 AI를 그대로 씀: ChatGPT 요금제, Claude CLI, API 키, 로컬 모델. 기능마다 다르게 배정
-- 데이터가 내 폴더에 평문(JSON + PDF)으로 있어서 Drive·Dropbox로 동기화
+- Bibliographic data: consistently formatted BibTeX generated from verified sources (no LLM), status badges, preprint → published version swap, choice of conference/journal version, pinned citation keys and rename history
+- Uses my own AI as is: ChatGPT plan, Claude CLI, API keys, local models. Assigned differently per feature
+- Data sits in my folder as plain files (JSON + PDF), so it syncs through Drive or Dropbox
 
-## 제안: 다음 순서
+## Proposed: next steps
 
-1. **스마트 인용 + 인용 카드 → 라이브러리 추가** (#21). Moonlight와 같은 기능이면서 Folio의 BibTeX 강점이 가장 잘 드러나요.
-2. **라이브러리 관리 묶음**: 태그 UI(#18), 휴지통, 표 보기·정렬, 최근 연 논문, .bib/Zotero 가져오기(#14).
-3. **읽기 보조 묶음**: 링크 미리보기(#22), 목차, 키워드 사전 + 추천 질문(요약과 한 번에 생성), Cmd/Ctrl+드래그(#15).
-4. ~~수식 LaTeX 복사~~(#16, fx 버튼 완료), 그림·표 자동 감지.
-5. **인용 형식**(CSL: APA 등)과 레이아웃 유지 번역.
+1. ~~**Smart citations + citation card → add to library**~~ (#21, done). The same feature as in Moonlight, and the one that shows Folio's BibTeX strength best.
+2. **Library management bundle**: tag UI (#18), trash, table view and sorting, recently opened papers, .bib/Zotero import (#14).
+3. **Reading-aid bundle**: ~~link previews~~ (#22, done), ~~outline~~ (PDF outline, done), keyword glossary + suggested questions (generated in one pass with the summary), Cmd/Ctrl+drag (#15).
+4. ~~Copy equation as LaTeX~~ (#16, fx button done), automatic figure and table detection.
+5. **Citation styles** (CSL: APA etc.) and layout-preserving translation.
 
-BibTeX 쪽으로 Moonlight보다 더 나아갈 수 있는 것:
-- `.tex`를 스캔해서 `\cite{}`에 쓰인 키 중 라이브러리에 없는 것·바뀐 것 찾기
-- 폴더별 `.bib`을 지정한 파일 경로(Overleaf Git 저장소 등)에 자동으로 내보내기
-- 중복 논문 감지(같은 DOI/arXiv, 프리프린트와 출판본)
-- 항목 유형별 필수 필드 점검 결과를 목록에서 한눈에 보기
+Where Folio can go further than Moonlight on BibTeX:
+- Scan a `.tex` and find keys used in `\cite{}` that are missing from the library or have changed
+- Export each folder's `.bib` automatically to a chosen file path (an Overleaf Git repository, etc.)
+- Detect duplicate papers (same DOI/arXiv, preprint and published version)
+- See the result of the required-field check per entry type at a glance in the list
 
-## 정해야 할 것
+## To decide
 
-ROADMAP의 "범위 밖" 목록 중 Moonlight에 있는 기능이 있어요: 인포그래픽, 공유 링크, 읽기 연속 기록, 팀 요금제, 모바일 앱. Moonlight와 거의 같은 기능 범위를 목표로 한다면, 이 중 무엇을 다시 넣을지 정해야 해요. 제안은 공유 링크·팀·모바일은 그대로 두고(로컬 앱과 맞지 않음), 인포그래픽은 이미지 생성 모델이 연결된 경우에만 켜는 선택 기능으로 다시 검토하는 것이에요.
+Some features on ROADMAP's "out of scope" list exist in Moonlight: infographics, share links, reading streaks, team plans, mobile apps. If the goal is nearly the same feature set as Moonlight, we need to decide which of these to bring back. The proposal is to keep share links, teams and mobile out (they don't fit a local app) and to reconsider infographics as an optional feature that is on only when an image-generation model is connected.

@@ -7,11 +7,13 @@ import BibPanel, { CopyBibButton } from "./BibPanel";
 import { copyText } from "./clipboard";
 import EquationDialog from "./Equation";
 import CitationCard, { entryAt } from "./Citation";
+import { t, type Key } from "./i18n";
 import type { EqRegion, RefEntry } from "./api";
 import type { CiteClick, LinkTarget } from "./PdfView";
 
 type Tab = "summary" | "chat" | "highlights" | "translate" | "bib";
-const CAT_LABEL: Record<string, string> = { contribution: "기여", method: "방법", result: "결과", limitation: "한계" };
+const CAT_LABEL: Record<string, Key> = { contribution: "reader.cat.contribution", method: "reader.cat.method", result: "reader.cat.result", limitation: "reader.cat.limitation" };
+const TABS: [Tab, Key][] = [["summary", "reader.tab.summary"], ["chat", "reader.tab.chat"], ["highlights", "reader.tab.highlights"], ["translate", "reader.tab.translate"], ["bib", "reader.tab.bib"]];
 const COLORS = ["yellow", "green", "blue", "pink"];
 const SWATCH: Record<string, string> = { yellow: "#ffe146", green: "#6ed282", blue: "#6eaaff", pink: "#ff82be" };
 
@@ -29,7 +31,7 @@ type Live = { text: string; status: string };
 
 function LiveText({ live, onPage, hint }: { live?: Live; onPage: (p: number) => void; hint?: string }) {
   if (live?.text) return <><Markdown text={live.text} onPage={onPage} /><span className="cursor" /></>;
-  return <p className="muted"><span className="spin" /> {live?.status || hint || "생각 중…"}</p>;
+  return <p className="muted"><span className="spin" /> {live?.status || hint || t("reader.thinking")}</p>;
 }
 
 function AIBlock({ title, data, loading, live, onRun, onPage, cta }: {
@@ -38,8 +40,8 @@ function AIBlock({ title, data, loading, live, onRun, onPage, cta }: {
   return (
     <section className="aiblock">
       <div className="row between"><h3>{title}</h3>
-        {data && !loading && <button className="link" onClick={() => onRun(true)}>다시 생성</button>}</div>
-      {loading ? <LiveText live={live} onPage={onPage} hint="요청 중…" />
+        {data && !loading && <button className="link" onClick={() => onRun(true)}>{t("reader.regenerate")}</button>}</div>
+      {loading ? <LiveText live={live} onPage={onPage} hint={t("reader.requesting")} />
         : data ? <><Markdown text={data.text} onPage={onPage} /><div className="prov">{data.provider}</div></>
         : <button onClick={() => onRun(false)}>{cta}</button>}
     </section>
@@ -66,10 +68,10 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [cite, setCite] = useState<{ entry: RefEntry; x: number; y: number } | null>(null);
   const refs = useRef<Promise<RefEntry[]> | null>(null);
   const references = () => (refs.current ??= api.references(id).then((r) => r.entries).catch(() => { refs.current = null; return []; }));
-  const onLink = async (t: LinkTarget) => {
-    const e = entryAt(await references(), t.page, t.x, t.y, t.name);
+  const onLink = async (l: LinkTarget) => {
+    const e = entryAt(await references(), l.page, l.x, l.y, l.name);
     if (!e) return false;
-    setCite({ entry: e, x: t.clientX, y: t.clientY });
+    setCite({ entry: e, x: l.clientX, y: l.clientY });
     return true;
   };
   useEffect(() => { refs.current = null; setCite(null); restored.current = false; }, [id]);
@@ -130,7 +132,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
       try {
         return await api.stream<T>(id, kind, body, {
           onDelta: (_, full) => setLiveKey(key, { text: full }),
-          onStatus: (t) => setLiveKey(key, { status: t }),
+          onStatus: (s) => setLiveKey(key, { status: s }),
         }, force);
       } finally { setLive((l) => { const n = { ...l }; delete n[key]; return n; }); }
     });
@@ -139,7 +141,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     try {
       const res = await api.stream(id, kind, body, {
         onDelta: (_, full) => setCard((c) => c && { ...c, text: full }),
-        onStatus: (t) => setCard((c) => c && { ...c, status: t }),
+        onStatus: (s) => setCard((c) => c && { ...c, status: s }),
       });
       setCard((c) => c && { ...c, text: res.text, loading: false });
     } catch (e: any) { setCard((c) => c && { ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false }); }
@@ -150,11 +152,11 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
 
   const explainSel = (s: { text: string; page: number; rect: DOMRect }, image?: string) => {
     setSel(null); setCap(null);
-    streamCard("설명", "explain", { text: s.text, page: s.page, image }, s.rect);
+    streamCard(t("reader.card.explain"), "explain", { text: s.text, page: s.page, image }, s.rect);
   };
   const translateSel = (s: Selection) => {
     setSel(null);
-    streamCard("번역", "translate", { text: s.text, page: s.page }, s.rect);
+    streamCard(t("reader.card.translate"), "translate", { text: s.text, page: s.page }, s.rect);
   };
   const askSel = (s: Selection) => { setQuote({ text: s.text, page: s.page }); setTab("chat"); setSel(null); };
   const highlightSel = (s: Selection, color: string) => {
@@ -168,16 +170,17 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     let cid = chatId;
     if (!cid) { const c = await api.newChat(id); setChats((cs) => [c, ...cs]); cid = c.id; setChatId(c.id); }
     const q = quote, a = attach;
+    const text = msg || t("reader.explainRegionPrompt");
     setDraft(""); setQuote(null); setAttach(null);
     // optimistic user bubble
-    setChats((cs) => cs.map((c) => c.id === cid ? { ...c, messages: [...c.messages, { role: "user", content: (q ? `> ${q.text}\n\n` : "") + (msg || "이 영역을 설명해 줘"), has_image: !!a }] } : c));
+    setChats((cs) => cs.map((c) => c.id === cid ? { ...c, messages: [...c.messages, { role: "user", content: (q ? `> ${q.text}\n\n` : "") + text, has_image: !!a }] } : c));
     const res = await run("chat", async () => {
       setLiveKey("chat", { text: "", status: "" });
       try {
-        return await api.streamChat(id, cid!, msg || "이 영역을 설명해 줘", {
+        return await api.streamChat(id, cid!, text, {
           quote: q?.text, page: q?.page ?? a?.page, images: a ? [a.image] : undefined }, {
           onDelta: (_, full) => setLiveKey("chat", { text: full }),
-          onStatus: (t) => setLiveKey("chat", { status: t }),
+          onStatus: (s) => setLiveKey("chat", { status: s }),
         });
       } finally { setLive((l) => { const n = { ...l }; delete n.chat; return n; }); }
     });
@@ -192,18 +195,18 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   return (
     <div className="reader">
       <header className="rbar">
-        <button className="ghost" onClick={() => go("/")}>← 라이브러리</button>
-        <div className="rtitle" title={paper.title}>{paper.title || "제목 없음"}
-          <small>{paper.authors.slice(0, 3).join(", ")}{paper.authors.length > 3 ? " 외" : ""} · {paper.venue} {paper.venue?.includes(paper.year) ? "" : paper.year}</small></div>
+        <button className="ghost" onClick={() => go("/")}>{t("reader.back")}</button>
+        <div className="rtitle" title={paper.title}>{paper.title || t("common.untitled")}
+          <small>{paper.authors.length > 3 ? t("common.etAl", { authors: paper.authors.slice(0, 3).join(", ") }) : paper.authors.join(", ")} · {paper.venue} {paper.venue?.includes(paper.year) ? "" : paper.year}</small></div>
         <div className="rtools">
           <span className="pager"><input value={page} onChange={(e) => { const n = +e.target.value; if (n >= 1 && n <= numPages) toPage(n); }} /> / {numPages}</span>
           <button className="ghost" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}>−</button>
           <span className="zoom">{Math.round(zoom * 100)}%</span>
           <button className="ghost" onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}>＋</button>
-          <button className={showOutline ? "" : "ghost"} title="PDF 목차" onClick={() => setShowOutline(!showOutline)}>목차</button>
-          <button className={captureMode ? "" : "ghost"} title="그림·표·수식 영역 캡처" onClick={() => setCaptureMode(!captureMode)}>⬚ 영역</button>
+          <button className={showOutline ? "" : "ghost"} title={t("reader.outlineTitle")} onClick={() => setShowOutline(!showOutline)}>{t("pdf.outline")}</button>
+          <button className={captureMode ? "" : "ghost"} title={t("reader.captureTitle")} onClick={() => setCaptureMode(!captureMode)}>{t("reader.capture")}</button>
           <CopyBibButton paper={paper} />
-          <button className="ghost" onClick={onSettings}>설정</button>
+          <button className="ghost" onClick={onSettings}>{t("common.settings")}</button>
         </div>
       </header>
       <div className="rbody">
@@ -212,35 +215,35 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
             <PdfView ref={pdf} url={api.pdfUrl(id)} zoom={zoom} highlights={shownHl} captureMode={captureMode}
               onPage={setPage} onNumPages={setNumPages} onSelect={setSel}
               onCapture={(c) => setCap(c)} onCaptureEnd={() => setCaptureMode(false)} onLink={onLink} onCite={onCite}
-              previewText={async (t) => entryAt(await references(), t.page, t.x, t.y, t.name)?.text ?? null}
+              previewText={async (l) => entryAt(await references(), l.page, l.x, l.y, l.name)?.text ?? null}
               showOutline={showOutline} onCloseOutline={() => setShowOutline(false)} initialPage={saved?.page}
               equations={eqs} onEquation={(c) => { setSel(null); setCap(null); setEqCap(c); }} />
           ) : (
             <div className="center-msg">
-              <p>이 논문에는 PDF가 없습니다.</p>
-              {paper.url && <p><a href={paper.url} target="_blank" rel="noreferrer">원문 페이지 열기</a></p>}
-              <label className="btn">PDF 첨부<input type="file" accept="application/pdf" hidden
+              <p>{t("reader.noPdf")}</p>
+              {paper.url && <p><a href={paper.url} target="_blank" rel="noreferrer">{t("reader.openSource")}</a></p>}
+              <label className="btn">{t("reader.attachPdf")}<input type="file" accept="application/pdf" hidden
                 onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPaper(await api.attachPdf(id, f)); }} /></label>
             </div>
           )}
           {sel && (
             <div className="popover" style={{ left: Math.min(innerWidth - 360, Math.max(8, sel.rect.left)), top: Math.max(8, sel.rect.top - 54) }}
               onMouseDown={(e) => e.preventDefault()}>
-              <button onClick={() => explainSel(sel)}>설명</button>
-              <button onClick={() => translateSel(sel)}>번역</button>
-              <button onClick={() => askSel(sel)}>질문</button>
+              <button onClick={() => explainSel(sel)}>{t("reader.sel.explain")}</button>
+              <button onClick={() => translateSel(sel)}>{t("reader.sel.translate")}</button>
+              <button onClick={() => askSel(sel)}>{t("reader.sel.ask")}</button>
               <span className="sep" />
-              {COLORS.map((c) => <button key={c} className="swatch" style={{ background: SWATCH[c] }} title="하이라이트" onClick={() => highlightSel(sel, c)} />)}
+              {COLORS.map((c) => <button key={c} className="swatch" style={{ background: SWATCH[c] }} title={t("reader.highlight")} onClick={() => highlightSel(sel, c)} />)}
               <span className="sep" />
-              <button onClick={() => { copyText(sel.text); setSel(null); }}>복사</button>
+              <button onClick={() => { copyText(sel.text); setSel(null); }}>{t("common.copy")}</button>
             </div>
           )}
           {cap && (
             <div className="popover" style={{ left: Math.min(innerWidth - 300, cap.rect.left), top: Math.min(innerHeight - 60, cap.rect.bottom + 8) }}>
               <img className="cap-thumb" src={"data:image/png;base64," + cap.image} />
-              <button onClick={() => explainSel({ text: "(선택한 영역의 이미지)", page: cap.page, rect: cap.rect }, cap.image)}>설명</button>
-              <button onClick={() => { setEqCap(cap); setCap(null); }} title="수식을 LaTeX로 읽어 복사">LaTeX</button>
-              <button onClick={() => { setAttach({ image: cap.image, page: cap.page }); setTab("chat"); setCap(null); }}>채팅에 첨부</button>
+              <button onClick={() => explainSel({ text: t("reader.regionImageText"), page: cap.page, rect: cap.rect }, cap.image)}>{t("reader.sel.explain")}</button>
+              <button onClick={() => { setEqCap(cap); setCap(null); }} title={t("reader.latexTitle")}>LaTeX</button>
+              <button onClick={() => { setAttach({ image: cap.image, page: cap.page }); setTab("chat"); setCap(null); }}>{t("reader.attachToChat")}</button>
               <button className="ghost" onClick={() => setCap(null)}>✕</button>
             </div>
           )}
@@ -252,8 +255,8 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
             <div className="card-float" style={{ left: card.x, top: card.y }}>
               <div className="row between"><b>{card.title}</b>
                 <span>
-                  {!card.loading && card.text && <button className="link" onClick={() => copyText(card.text)}>복사</button>}
-                  <button className="link" onClick={() => setCard(null)}>닫기</button>
+                  {!card.loading && card.text && <button className="link" onClick={() => copyText(card.text)}>{t("common.copy")}</button>}
+                  <button className="link" onClick={() => setCard(null)}>{t("common.close")}</button>
                 </span></div>
               {card.loading ? <LiveText live={{ text: card.text, status: card.status || "" }} onPage={(n) => toPage(n)} /> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}
             </div>
@@ -269,91 +272,91 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
 
         <aside className="rpanel" style={{ width: panelW }}>
           <nav className="tabs">
-            {([["summary", "요약"], ["chat", "질문"], ["highlights", "하이라이트"], ["translate", "번역"], ["bib", "서지·폴더"]] as [Tab, string][]).map(([k, l]) =>
-              <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+            {TABS.map(([k, l]) =>
+              <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{t(l)}</button>)}
           </nav>
           <div className="tabbody">
-            {err && <div className="notice warn">{err} <button className="link" onClick={() => setErr("")}>닫기</button></div>}
+            {err && <div className="notice warn">{err} <button className="link" onClick={() => setErr("")}>{t("common.close")}</button></div>}
 
             {tab === "summary" && <>
-              <AIBlock title="3줄 요약" data={s3} loading={!!busy.s3} live={live.s3} cta="3줄 요약 만들기" onPage={toPage}
+              <AIBlock title={t("reader.summary3")} data={s3} loading={!!busy.s3} live={live.s3} cta={t("reader.summary3Cta")} onPage={toPage}
                 onRun={(f) => runStream("s3", "summary3", {}, f).then((r) => r && setS3(r))} />
-              <AIBlock title="상세 요약" data={sum} loading={!!busy.sum} live={live.sum} cta="상세 요약 만들기" onPage={toPage}
+              <AIBlock title={t("reader.summary")} data={sum} loading={!!busy.sum} live={live.sum} cta={t("reader.summaryCta")} onPage={toPage}
                 onRun={(f) => runStream("sum", "summary", {}, f).then((r) => r && setSum(r))} />
-              {paper.abstract && <section className="aiblock"><h3>초록</h3><p className="abstract">{paper.abstract}</p></section>}
+              {paper.abstract && <section className="aiblock"><h3>{t("reader.abstract")}</h3><p className="abstract">{paper.abstract}</p></section>}
             </>}
 
             {tab === "chat" && <div className="chat">
               <div className="row between chat-head">
                 <select value={chatId || ""} onChange={(e) => setChatId(e.target.value || null)}>
-                  {!chats.length && <option value="">새 대화</option>}
+                  {!chats.length && <option value="">{t("reader.newChat")}</option>}
                   {chats.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                 </select>
                 <span>
-                  <button className="link" onClick={async () => { const c = await api.newChat(id); setChats([c, ...chats]); setChatId(c.id); }}>새 대화</button>
-                  {chatId && <button className="link danger" onClick={async () => { if (!confirm("이 대화를 삭제할까요?")) return; await api.deleteChat(id, chatId); const rest = chats.filter((c) => c.id !== chatId); setChats(rest); setChatId(rest[0]?.id || null); }}>삭제</button>}
+                  <button className="link" onClick={async () => { const c = await api.newChat(id); setChats([c, ...chats]); setChatId(c.id); }}>{t("reader.newChat")}</button>
+                  {chatId && <button className="link danger" onClick={async () => { if (!confirm(t("reader.deleteChatConfirm"))) return; await api.deleteChat(id, chatId); const rest = chats.filter((c) => c.id !== chatId); setChats(rest); setChatId(rest[0]?.id || null); }}>{t("common.delete")}</button>}
                 </span>
               </div>
               <div className="msgs">
-                {!curChat?.messages.length && <p className="hint">논문 전체를 읽은 상태로 답합니다. 본문을 드래그해 “질문”을 누르거나, ⬚ 영역으로 그림을 캡처해 물어볼 수 있어요.</p>}
+                {!curChat?.messages.length && <p className="hint">{t("reader.chatHint")}</p>}
                 {curChat?.messages.map((m, i) => (
                   <div key={i} className={"msg " + m.role}>
-                    {m.role === "assistant" ? <Markdown text={m.content} onPage={toPage} /> : <div className="utext">{m.has_image && <span className="badge muted">이미지</span>} {m.content}</div>}
+                    {m.role === "assistant" ? <Markdown text={m.content} onPage={toPage} /> : <div className="utext">{m.has_image && <span className="badge muted">{t("reader.image")}</span>} {m.content}</div>}
                     {m.role === "assistant" && <div className="prov">{m.provider}{m.routed ? ` · Jev: ${m.routed}` : ""}</div>}
                   </div>
                 ))}
-                {busy.chat && <div className="msg assistant"><LiveText live={live.chat} onPage={toPage} hint="답변 작성 중…" /></div>}
+                {busy.chat && <div className="msg assistant"><LiveText live={live.chat} onPage={toPage} hint={t("reader.answering")} /></div>}
                 <div ref={chatEnd} />
               </div>
               <div className="composer">
                 {quote && <div className="quote">“{quote.text.slice(0, 220)}{quote.text.length > 220 ? "…" : ""}” <small>p.{quote.page}</small><button className="link" onClick={() => setQuote(null)}>✕</button></div>}
                 {attach && <div className="quote"><img className="cap-thumb" src={"data:image/png;base64," + attach.image} /> <small>p.{attach.page}</small><button className="link" onClick={() => setAttach(null)}>✕</button></div>}
-                <textarea value={draft} placeholder="논문에 대해 질문하세요 (Enter 전송, Shift+Enter 줄바꿈)" onChange={(e) => setDraft(e.target.value)}
+                <textarea value={draft} placeholder={t("reader.chatPlaceholder")} onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendChat(); } }} />
-                <button onClick={sendChat} disabled={!!busy.chat}>보내기</button>
+                <button onClick={sendChat} disabled={!!busy.chat}>{t("reader.send")}</button>
               </div>
             </div>}
 
             {tab === "highlights" && <>
               <section className="aiblock">
-                <div className="row between"><h3>AI 하이라이트</h3>
-                  <label className="check"><input type="checkbox" checked={showAiHl} onChange={(e) => setShowAiHl(e.target.checked)} /> 본문에 표시</label></div>
-                <div className="legend">{Object.entries(CAT_LABEL).map(([k, l]) => <span key={k} className={"hl hl-" + k}>{l}</span>)}</div>
-                {busy.hl ? <p className="muted"><span className="spin" /> 핵심 문장을 고르는 중…</p>
+                <div className="row between"><h3>{t("reader.aiHighlights")}</h3>
+                  <label className="check"><input type="checkbox" checked={showAiHl} onChange={(e) => setShowAiHl(e.target.checked)} /> {t("reader.showInText")}</label></div>
+                <div className="legend">{Object.entries(CAT_LABEL).map(([k, l]) => <span key={k} className={"hl hl-" + k}>{t(l)}</span>)}</div>
+                {busy.hl ? <p className="muted"><span className="spin" /> {t("reader.picking")}</p>
                   : <button className={aiHl.length ? "link" : ""} onClick={() => run("hl", () => api.ai<{ items: Highlight[] }>(id, "highlights", {}, aiHl.length > 0)).then((r) => r && setAiHl(r.items))}>
-                      {aiHl.length ? "다시 고르기" : "핵심 문장 자동 하이라이트"}</button>}
+                      {t(aiHl.length ? "reader.repick" : "reader.autoHighlight")}</button>}
                 {Object.keys(CAT_LABEL).map((cat) => {
                   const xs = aiHl.filter((h) => h.category === cat);
                   if (!xs.length) return null;
-                  return <div key={cat}><h4>{CAT_LABEL[cat]}</h4>
+                  return <div key={cat}><h4>{t(CAT_LABEL[cat])}</h4>
                     {xs.map((h) => <div key={h.id} className={"hlitem hlb-" + cat} onClick={() => toPage(h.page, h.text)}>{h.text}<small> p.{h.page}</small></div>)}</div>;
                 })}
               </section>
               <section className="aiblock">
-                <h3>내 하이라이트</h3>
-                {!myHl.length && <p className="hint">본문을 드래그하고 색을 고르면 저장됩니다.</p>}
+                <h3>{t("reader.myHighlights")}</h3>
+                {!myHl.length && <p className="hint">{t("reader.myHighlightsHint")}</p>}
                 {myHl.map((h) => (
                   <div key={h.id} className={"hlitem hlb-" + (h.color || "yellow")}>
                     <div onClick={() => toPage(h.page, h.text)}>{h.text}<small> p.{h.page}</small></div>
-                    <input className="note" placeholder="메모" value={h.note || ""} onChange={(e) => saveMine(myHl.map((x) => x.id === h.id ? { ...x, note: e.target.value } : x))} />
-                    <button className="link danger" onClick={() => saveMine(myHl.filter((x) => x.id !== h.id))}>삭제</button>
+                    <input className="note" placeholder={t("reader.note")} value={h.note || ""} onChange={(e) => saveMine(myHl.map((x) => x.id === h.id ? { ...x, note: e.target.value } : x))} />
+                    <button className="link danger" onClick={() => saveMine(myHl.filter((x) => x.id !== h.id))}>{t("common.delete")}</button>
                   </div>
                 ))}
               </section>
             </>}
 
             {tab === "translate" && <section className="aiblock">
-              <div className="row between"><h3>{page}쪽 번역</h3>
-                {pageTr[page] && <button className="link" onClick={() => runStream("tp", "translate-page", { page }, true).then((r) => r && setPageTr((t) => ({ ...t, [page]: r })))}>다시 번역</button>}</div>
-              <p className="hint">문장 단위 번역은 본문을 드래그해 “번역”을 누르세요. 페이지 번역은 한 번 만들면 저장됩니다.</p>
-              {busy.tp ? <LiveText live={live.tp} onPage={toPage} hint="번역 요청 중…" />
+              <div className="row between"><h3>{t("reader.pageTranslation", { page })}</h3>
+                {pageTr[page] && <button className="link" onClick={() => runStream("tp", "translate-page", { page }, true).then((r) => r && setPageTr((o) => ({ ...o, [page]: r })))}>{t("reader.retranslate")}</button>}</div>
+              <p className="hint">{t("reader.translateHint")}</p>
+              {busy.tp ? <LiveText live={live.tp} onPage={toPage} hint={t("reader.translateRequesting")} />
                 : pageTr[page] ? <Markdown text={pageTr[page].text} onPage={toPage} />
-                : <button onClick={() => runStream("tp", "translate-page", { page }).then((r) => r && setPageTr((t) => ({ ...t, [page]: r })))}>이 페이지 번역</button>}
+                : <button onClick={() => runStream("tp", "translate-page", { page }).then((r) => r && setPageTr((o) => ({ ...o, [page]: r })))}>{t("reader.translatePage")}</button>}
             </section>}
 
             {tab === "bib" && <>
               <section className="aiblock">
-                <h3>폴더</h3>
+                <h3>{t("common.folders")}</h3>
                 <div className="folderpick">
                   {folders.map((f) => (
                     <label key={f.id} className="check">
@@ -363,7 +366,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                       }} /> {pathOf(f, folders)}
                     </label>
                   ))}
-                  {!folders.length && <p className="hint">라이브러리 화면에서 폴더를 만드세요.</p>}
+                  {!folders.length && <p className="hint">{t("reader.noFolders")}</p>}
                 </div>
               </section>
               <section className="aiblock"><h3>BibTeX</h3><BibPanel paper={paper} onChange={setPaper} /></section>

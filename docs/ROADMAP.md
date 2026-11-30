@@ -19,7 +19,7 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 - Streaming for all text features (NDJSON); CLI customization (extra args, presets, Claude lean mode,
   custom CLI provider), command preview and speed test in settings.
 - Codex without the CLI: Sign in with ChatGPT (OpenAI's documented flow for local/open-source apps) and the
-  public Responses API; account models in the picker. Settings → AI 연결 redesigned (account block, readiness
+  public Responses API; account models in the picker. Settings → AI 연결 (AI connections) redesigned (account block, readiness
   badges, add-connection picker, rename that updates feature assignments).
 
 - Reader features (logic adapted from a colleague's private project, rewritten): citation cards from in-text
@@ -69,7 +69,7 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 15. Shortcuts: `E` explain, `T` translate, `Cmd/Ctrl+drag` region capture.
 16. ~~Equation region → LaTeX~~ and ~~auto-detected equations with an fx button~~ (done; `equations.py`, font-based,
     checked on 13 papers). Gaps: adjacent displays with no text between can merge into one box; algorithm
-    boxes without step numbers are sometimes offered; Word/scanned PDFs have no math fonts (use ⬚ 영역).
+    boxes without step numbers are sometimes offered; Word/scanned PDFs have no math fonts; use ⬚ 영역 (region capture).
 17. Per-paper Markdown notes; export highlights + notes to Markdown.
 18. Tag UI (field exists).
 19. README: Chrome "Allow access to file URLs" for local PDFs.
@@ -83,6 +83,22 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
     for PDFs without one.
 23. Matching evaluation set (same version, renamed published version, similar-but-different papers):
     measure false-accept and abstain rates per verifier.
+
+## Platform (from the principles in AGENTS.md)
+
+24. Config and secrets in OS-conventional places: config dir per OS (macOS Application Support, Windows
+    %APPDATA%, Linux XDG), secrets (API keys, ChatGPT tokens) in the OS secret store (Keychain, Credential
+    Manager, Secret Service) with a file fallback. Migrate without losing anything: copy, keep reading
+    `~/.config/folio`, never delete the old files automatically.
+25. Packaged app on the OS webview (no bundled browser), near-zero CPU when idle.
+26. Windows and Linux: run the tests and the app; file permissions (0600 means nothing on Windows), paths,
+    shells for CLI providers. Only macOS has been run so far.
+27. Languages: a UI language setting and `en.json` for frontend, backend and extension; messages already
+    stored in the library (`lookup_error`, `upgrade_error`, `render_warnings`) become key + values.
+28. Equations: exact LaTeX from the paper's arXiv source when there is one (match detected displays to the
+    source by number and text), AI recognition only as the fallback and only on request. Check arXiv's terms
+    for source downloads first. Proposed, not decided.
+29. Overleaf companion (docs/OVERLEAF_COMPANION.md), after the citation-check groundwork.
 
 ## Decisions pending
 

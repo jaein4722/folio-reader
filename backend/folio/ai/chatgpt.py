@@ -30,6 +30,7 @@ import jwt
 
 from .. import config
 from .providers import Msg, Provider, ProviderError, _sse
+from ..i18n import t as tr
 
 ISSUER = "https://auth.openai.com"
 AUTHORIZE_URL = f"{ISSUER}/api/accounts/authorize"
@@ -190,7 +191,7 @@ class ChatGPTAuth:
         """Finish a sign-in from a pasted callback URL (browser on another computer)."""
         q = parse_qs(urlsplit(redirect_url.strip()).query)
         if not q:
-            raise ValueError("붙여 넣은 주소에 로그인 결과(code, state)가 없습니다. 주소창의 전체 주소를 복사하세요.")
+            raise ValueError(tr("chatgpt.pasteNoCode"))
         ok, msg = await self._finish({k: v[0] for k, v in q.items()})
         if not ok:
             raise ValueError(msg)
@@ -204,15 +205,15 @@ class ChatGPTAuth:
     async def _expire_later(self, state: str):
         await asyncio.sleep(LOGIN_TIMEOUT)
         if self._pending and self._pending.get("state") == state:
-            self._pending = {**self._pending, "error": "로그인 시간이 지났습니다. 다시 시도하세요.", "state": None}
+            self._pending = {**self._pending, "error": tr("chatgpt.loginTimeout"), "state": None}
             await self._stop_listener()
 
     async def _finish(self, q: dict) -> tuple[bool, str]:
         pe = self._pending
         if not pe or not pe.get("state"):
-            return False, "진행 중인 로그인이 없습니다. 설정에서 다시 시작하세요."
+            return False, tr("chatgpt.noPending")
         if not hmac.compare_digest(str(q.get("state") or ""), pe["state"]):
-            return False, "로그인 요청이 일치하지 않습니다(state). 설정에서 다시 시작하세요."
+            return False, tr("chatgpt.stateMismatch")
         self._pending = {**pe, "state": None}  # single use from here on
 
         def fail(msg: str) -> tuple[bool, str]:
@@ -222,18 +223,18 @@ class ChatGPTAuth:
         try:
             if q.get("error"):
                 if q["error"] == "access_denied":
-                    return fail("ChatGPT에서 허용하지 않았습니다.")
+                    return fail(tr("chatgpt.denied"))
                 return fail(f"{q['error']}: {q.get('error_description', '')}".strip(": "))
             if not q.get("code"):
-                return fail("응답에 인증 코드가 없습니다.")
+                return fail(tr("chatgpt.noCode"))
             client_id = pe["client_id"]
             got = q.get("client_id")
             if client_id:
                 if got and got != client_id:
-                    return fail("다른 앱 등록으로 돌아왔습니다. '다른 계정으로 로그인'을 사용하세요.")
+                    return fail(tr("chatgpt.otherClient"))
             else:
                 if not got or got == REGISTER_CLIENT_ID:
-                    return fail("앱 등록이 끝나지 않았습니다(client_id 없음). 다시 시도하세요.")
+                    return fail(tr("chatgpt.noClientId"))
                 client_id = got
             async with _http() as c:
                 r = await c.post(TOKEN_URL, data={
@@ -241,11 +242,11 @@ class ChatGPTAuth:
                     "code_verifier": pe["verifier"], "redirect_uri": pe["redirect_uri"], "resource": RESOURCE})
             if r.status_code != 200:
                 code, msg = _error_code(_json(r))
-                return fail(f"토큰 교환 실패 ({r.status_code} {code}) {msg}".strip())
+                return fail(tr("chatgpt.tokenExchange", status=r.status_code, code=code, message=msg).strip())
             tok = r.json()
             claims = await self._validate_id_token(tok.get("id_token") or "", client_id, pe["nonce"])
             if pe.get("subject") and claims.get("sub") != pe["subject"]:
-                return fail("저장된 계정과 다른 ChatGPT 계정입니다. '다른 계정으로 로그인'을 사용하세요.")
+                return fail(tr("chatgpt.otherAccount"))
             d = self._load()
             d.update({
                 "issuer": ISSUER, "client_id": client_id, "subject": claims.get("sub"),
@@ -260,17 +261,17 @@ class ChatGPTAuth:
             self._models = None
             self._pending = None
             if PLAN_SCOPE not in d["scopes"]:
-                return True, "로그인했지만 ChatGPT 요금제 사용 권한이 허용되지 않았습니다. 설정에서 권한을 다시 요청하세요."
-            return True, "로그인했습니다. 이 창을 닫고 Folio로 돌아가세요."
+                return True, tr("chatgpt.noPlanScope")
+            return True, tr("chatgpt.signedIn")
         except Exception as e:  # network, invalid ID token, ...
-            return fail(f"로그인 실패: {e}")
+            return fail(tr("chatgpt.loginFailed", error=e))
         finally:
             if self._pending is None or self._pending.get("error"):
                 asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(self._stop_listener()))
 
     async def _validate_id_token(self, id_token: str, client_id: str, nonce: str) -> dict:
         if not id_token:
-            raise ValueError("ID 토큰이 없습니다.")
+            raise ValueError(tr("chatgpt.noIdToken"))
         disc = await self.discovery()
         async with _http() as c:
             r = await c.get(disc["jwks_uri"])
@@ -279,15 +280,15 @@ class ChatGPTAuth:
         header = jwt.get_unverified_header(id_token)
         alg = header.get("alg")
         if alg not in set(disc.get("id_token_signing_alg_values_supported") or ["RS256"]) or alg == "none":
-            raise ValueError(f"지원하지 않는 ID 토큰 서명 방식: {alg}")
+            raise ValueError(tr("chatgpt.badAlg", alg=alg))
         keys = [k for k in jwks.get("keys", []) if not header.get("kid") or k.get("kid") == header["kid"]]
         if not keys:
-            raise ValueError("ID 토큰 서명 키를 찾을 수 없습니다.")
+            raise ValueError(tr("chatgpt.noSigningKey"))
         key = jwt.PyJWK(keys[0], algorithm=alg)
         claims = jwt.decode(id_token, key.key, algorithms=[alg], audience=client_id, issuer=ISSUER,
                             leeway=ID_TOKEN_LEEWAY, options={"require": ["exp", "iss", "aud", "sub"]})
         if not hmac.compare_digest(str(claims.get("nonce") or ""), nonce):
-            raise ValueError("ID 토큰의 nonce가 일치하지 않습니다.")
+            raise ValueError(tr("chatgpt.nonce"))
         return claims
 
     # ------------------------------------------------------------ loopback listener
@@ -319,7 +320,7 @@ class ChatGPTAuth:
             await _respond(writer, 200 if ok else 400, msg, ok)
         except Exception:
             try:
-                await _respond(writer, 400, "잘못된 요청입니다.")
+                await _respond(writer, 400, tr("chatgpt.badRequest"))
             except Exception:
                 pass
         finally:
@@ -330,9 +331,9 @@ class ChatGPTAuth:
         async with self._refresh_lock:
             d = self._load()
             if not (d.get("access_token") or d.get("refresh_token")):
-                raise ProviderError("ChatGPT 로그인이 필요합니다 (설정 → AI 연결 → ChatGPT로 계속하기).")
+                raise ProviderError(tr("chatgpt.loginNeeded"))
             if PLAN_SCOPE not in (d.get("scopes") or []):
-                raise ProviderError("ChatGPT 요금제 사용 권한이 허용되지 않았습니다. 설정에서 권한을 다시 요청하세요.")
+                raise ProviderError(tr("chatgpt.planNotAllowed"))
             now = time.time()
             still_valid = bool(d.get("access_token")) and float(d.get("expires_at") or 0) - now > 30
             if not force_refresh and d.get("access_token") and float(d.get("expires_at") or 0) - now > REFRESH_MARGIN:
@@ -340,7 +341,7 @@ class ChatGPTAuth:
             if not force_refresh and still_valid and now < float(d.get("earliest_refresh_at") or 0):
                 return d["access_token"]  # the server asked us not to refresh yet
             if not d.get("refresh_token"):
-                raise ProviderError("ChatGPT 로그인이 만료되었습니다. 다시 로그인하세요.")
+                raise ProviderError(tr("chatgpt.expired"))
             try:
                 async with _http(timeout=45) as c:
                     r = await c.post(TOKEN_URL, data={
@@ -349,17 +350,17 @@ class ChatGPTAuth:
             except httpx.HTTPError as e:
                 if still_valid and not force_refresh:
                     return d["access_token"]  # early refresh failed; the current token still works
-                raise ProviderError(f"ChatGPT 토큰 갱신 중 네트워크 오류: {e}")
+                raise ProviderError(tr("chatgpt.refreshNetwork", error=e))
             if r.status_code != 200:
                 code, msg = _error_code(_json(r))
                 if code in TERMINAL_REFRESH_ERRORS:
                     for k in ("access_token", "refresh_token", "expires_at", "scopes"):
                         d.pop(k, None)
                     self._save(d)
-                    raise ProviderError("ChatGPT 로그인이 만료되었습니다. 설정에서 다시 로그인하세요.")
+                    raise ProviderError(tr("chatgpt.expiredSettings"))
                 if still_valid and not force_refresh:
                     return d["access_token"]
-                raise ProviderError(f"ChatGPT 토큰 갱신 실패 ({r.status_code} {code}) {msg}".strip())
+                raise ProviderError(tr("chatgpt.refreshFailed", status=r.status_code, code=code, message=msg).strip())
             tok = r.json()
             d["access_token"] = tok["access_token"]
             d["refresh_token"] = tok.get("refresh_token") or d["refresh_token"]
@@ -419,7 +420,7 @@ class ChatGPTAuth:
     async def default_model(self) -> str:
         ms = await self.models()
         if not ms:
-            raise ProviderError("이 ChatGPT 계정에서 쓸 수 있는 모델이 없습니다.")
+            raise ProviderError(tr("chatgpt.noModels"))
         return ms[0]["slug"]
 
 
@@ -431,7 +432,7 @@ def _json(r: httpx.Response) -> Any:
 
 
 async def _respond(writer: asyncio.StreamWriter, status: int, msg: str, ok: bool = False):
-    title = "Folio · ChatGPT 로그인"
+    title = tr("chatgpt.loginTitle")
     body = (f"<!doctype html><meta charset=utf-8><title>{title}</title>"
             f"<body style='font:15px system-ui;max-width:520px;margin:15vh auto;line-height:1.6'>"
             f"<h2>{'✓ ' if ok else ''}{html.escape(title)}</h2><p>{html.escape(msg)}</p></body>").encode()
@@ -442,14 +443,14 @@ async def _respond(writer: asyncio.StreamWriter, status: int, msg: str, ok: bool
 
 
 _ERROR_TEXT = {
-    "subscription_sharing_usage_limit_exceeded": f"ChatGPT 사용 한도에 도달했어요. 요금제 또는 이 앱의 한도를 {USAGE_URL} 에서 확인하세요.",
-    "subscription_sharing_usage_unavailable": "ChatGPT 사용 가능량을 확인할 수 없어요. 잠시 후 다시 시도하세요.",
-    "subscription_sharing_user_not_eligible": "이 계정(또는 워크스페이스)은 앱에서 ChatGPT 요금제를 쓸 수 없어요. Plus 또는 Pro 요금제가 필요해요.",
-    "subscription_sharing_invalid_user": "ChatGPT 계정을 확인할 수 없어요. 설정에서 다시 로그인하세요.",
-    "subscription_sharing_user_unavailable": "ChatGPT 계정 정보를 잠시 가져올 수 없어요. 잠시 후 다시 시도하세요.",
-    "subscription_sharing_route_not_supported": "이 요청 경로는 ChatGPT 요금제로 쓸 수 없어요.",
-    "chatpass_v2_scope_not_authorized": "ChatGPT 요금제 사용 권한이 이 요청을 허용하지 않아요. 설정에서 다시 로그인하세요.",
-    "chatpass_v2_invalid_authorization_context": "ChatGPT 요금제 사용 권한이 이 요청을 허용하지 않아요. 설정에서 다시 로그인하세요.",
+    "subscription_sharing_usage_limit_exceeded": "chatgpt.usageLimit",
+    "subscription_sharing_usage_unavailable": "chatgpt.usageUnavailable",
+    "subscription_sharing_user_not_eligible": "chatgpt.notEligible",
+    "subscription_sharing_invalid_user": "chatgpt.invalidUser",
+    "subscription_sharing_user_unavailable": "chatgpt.userUnavailable",
+    "subscription_sharing_route_not_supported": "chatgpt.routeUnsupported",
+    "chatpass_v2_scope_not_authorized": "chatgpt.scopeDenied",
+    "chatpass_v2_invalid_authorization_context": "chatgpt.scopeDenied",
 }
 
 
@@ -458,12 +459,12 @@ def _describe(status: int | None, body: Any, headers: Any = None, param: str = "
     if isinstance(body, dict) and isinstance(body.get("error"), dict):
         param = param or str(body["error"].get("param") or "")
     rid = (headers or {}).get("x-request-id") if headers is not None else None
-    text = _ERROR_TEXT.get(code)
+    text = tr(_ERROR_TEXT[code], url=USAGE_URL) if code in _ERROR_TEXT else None
     if code == "subscription_sharing_unsupported_capability":
-        text = f"ChatGPT 요금제에서 지원하지 않는 요청이에요{f' ({param})' if param else ''}. 모델이나 설정을 바꿔 보세요."
+        text = tr("chatgpt.unsupported", param=f" ({param})" if param else "")
     if not text:
-        text = f"ChatGPT 오류{f' {status}' if status else ''}{f' {code}' if code else ''}: {msg or body}"
-    return text + (f" [요청 ID {rid}]" if rid else "")
+        text = tr("chatgpt.error", status=f" {status}" if status else "", code=f" {code}" if code else "", message=msg or body)
+    return tr("chatgpt.requestId", text=text, id=rid) if rid else text
 
 
 class ChatGPTPlan(Provider):
@@ -479,8 +480,8 @@ class ChatGPTPlan(Provider):
         if st["logged_in"]:
             return True, ""
         if st["signed_in"]:
-            return False, "요금제 사용 권한 없음"
-        return False, "ChatGPT 로그인 필요"
+            return False, tr("chatgpt.noPlanShort")
+        return False, tr("chatgpt.loginNeededShort")
 
     def _body(self, model: str, system: str, messages: list[Msg], images: list[bytes] | None) -> dict:
         items: list[dict] = [{"role": m.role, "content": m.content} for m in messages]
@@ -522,7 +523,7 @@ class ChatGPTPlan(Provider):
                         elif not thinking and (t.startswith("response.reasoning") or
                                                (t == "response.output_item.added" and (ev.get("item") or {}).get("type") == "reasoning")):
                             thinking = True
-                            yield {"t": "status", "text": "생각 중…"}
+                            yield {"t": "status", "text": tr("ai.thinking")}
                         elif t == "response.completed":
                             completed = True
                         elif t == "response.failed":
@@ -530,11 +531,11 @@ class ChatGPTPlan(Provider):
                             raise ProviderError(_describe(None, {"error": resp.get("error") or {}}, r.headers))
                         elif t == "response.incomplete":
                             why = ((ev.get("response") or {}).get("incomplete_details") or {}).get("reason") or "unknown"
-                            raise ProviderError(f"ChatGPT 응답이 끝까지 오지 않았어요 ({why}).")
+                            raise ProviderError(tr("chatgpt.incomplete", why=why))
                         elif t == "error":
                             raise ProviderError(_describe(None, {"error": ev.get("error") or ev}, r.headers))
                     if not completed:
-                        raise ProviderError("ChatGPT 응답이 완료되지 않고 끊겼어요. 다시 시도하세요.")
+                        raise ProviderError(tr("chatgpt.cutOff"))
                     return
 
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8" />
+<html><head><meta charset="utf-8" />
 <style>
   body { font: 13px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; width: 320px; margin: 0; padding: 14px; color: #1d1f1e; }
   h1 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
@@ -14,10 +14,11 @@
 <body>
   <h1><span class="logo">F</span> Folio</h1>
   <div class="url" id="url"></div>
-  <select id="folder"><option value="">(폴더 없음)</option></select>
-  <button id="go">가져와서 열기</button>
-  <button id="lib" class="ghost">라이브러리 열기</button>
+  <select id="folder"><option value="" data-i18n="popupNoFolder"></option></select>
+  <button id="go" data-i18n="popupImport"></button>
+  <button id="lib" class="ghost" data-i18n="popupLibrary"></button>
   <div class="msg" id="msg"></div>
-  <a href="options.html" target="_blank">서버 설정</a>
+  <a href="options.html" target="_blank" data-i18n="popupSettings"></a>
+  <script src="i18n.js"></script>
   <script type="module" src="popup.js"></script>
 </body></html>

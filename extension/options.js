@@ -5,6 +5,6 @@ $("save").onclick = async () => {
   await chrome.storage.sync.set({ server, token });
   try {
     const r = await fetch(server + "/api/health", { headers: token ? { "x-folio-token": token } : {} });
-    $("msg").textContent = r.ok ? "저장됨 · 연결 확인 완료" : `저장됨 · 연결 실패 (${r.status})`;
-  } catch (e) { $("msg").textContent = "저장됨 · 서버에 연결할 수 없음"; }
+    $("msg").textContent = r.ok ? chrome.i18n.getMessage("optionsSavedOk") : chrome.i18n.getMessage("optionsSavedFail", [String(r.status)]);
+  } catch (e) { $("msg").textContent = chrome.i18n.getMessage("optionsSavedOffline"); }
 };

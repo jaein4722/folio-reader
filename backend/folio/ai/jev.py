@@ -11,6 +11,7 @@ from __future__ import annotations
 import httpx
 
 from ..config import secret
+from ..i18n import t as tr
 
 URL = "https://openrouter.ai/api/alpha/decisions"
 
@@ -23,7 +24,7 @@ async def decide(cfg: dict, state, questions: dict, client: httpx.AsyncClient | 
     j = cfg.get("jev", {})
     key = secret(j.get("api_key"))
     if not key:
-        raise JevError("OpenRouter API 키가 없습니다 (Jev).")
+        raise JevError(tr("jev.noKey"))
     body = {"model": j.get("model") or "~typesafe/jev-latest", "state": state, "questions": questions}
     own = client is None
     client = client or httpx.AsyncClient(timeout=30)

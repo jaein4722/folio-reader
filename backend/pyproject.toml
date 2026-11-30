@@ -26,7 +26,7 @@ build-backend = "setuptools.build_meta"
 include = ["folio*"]
 
 [tool.setuptools.package-data]
-folio = ["web/**/*"]
+folio = ["web/**/*", "locales/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

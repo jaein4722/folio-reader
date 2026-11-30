@@ -1,8 +1,8 @@
 import { importUrl, openPaper, realUrl } from "./common.js";
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: "folio-link", title: "Folio로 가져오기", contexts: ["link"] });
-  chrome.contextMenus.create({ id: "folio-page", title: "이 페이지를 Folio로 가져오기", contexts: ["page"] });
+  chrome.contextMenus.create({ id: "folio-link", title: chrome.i18n.getMessage("actionTitle"), contexts: ["link"] });
+  chrome.contextMenus.create({ id: "folio-page", title: chrome.i18n.getMessage("menuPage"), contexts: ["page"] });
 });
 
 async function run(url, tabId) {
@@ -13,7 +13,7 @@ async function run(url, tabId) {
     await openPaper(p.id);
   } catch (e) {
     chrome.action.setBadgeText({ text: "!", tabId });
-    chrome.action.setTitle({ title: "Folio 오류: " + e.message, tabId });
+    chrome.action.setTitle({ title: chrome.i18n.getMessage("errorTitle", [e.message]), tabId });
   }
 }
 

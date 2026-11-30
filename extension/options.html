@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8" /><title>Folio 설정</title>
+<html><head><meta charset="utf-8" /><title data-i18n="optionsTitle"></title>
 <style>
   body { font: 14px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; max-width: 520px; margin: 40px auto; color: #1d1f1e; }
   label { display: block; margin: 14px 0 4px; } small { color: #5b605d; }
@@ -7,11 +7,12 @@
   button { margin-top: 16px; padding: 8px 16px; background: #2f5d50; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
 </style></head>
 <body>
-  <h2>Folio 확장 프로그램 설정</h2>
-  <label>서버 주소 <small>로컬이면 http://localhost:8765, 홈서버면 그 주소</small></label>
+  <h2 data-i18n="optionsHeading"></h2>
+  <label><span data-i18n="optionsServer"></span> <small data-i18n="optionsServerHint"></small></label>
   <input id="server" />
-  <label>접속 토큰 <small>서버를 토큰으로 보호했다면 같은 값</small></label>
+  <label><span data-i18n="optionsToken"></span> <small data-i18n="optionsTokenHint"></small></label>
   <input id="token" type="password" />
-  <button id="save">저장</button> <span id="msg"></span>
+  <button id="save" data-i18n="optionsSave"></button> <span id="msg"></span>
+  <script src="i18n.js"></script>
   <script src="options.js"></script>
 </body></html>

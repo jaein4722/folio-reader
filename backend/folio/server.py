@@ -21,6 +21,7 @@ from .ai import chatgpt
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
 from .storage import Library
+from .i18n import t as tr
 
 WEB_DIR = Path(os.environ.get("FOLIO_WEB", Path(__file__).resolve().parent / "web"))
 
@@ -63,19 +64,19 @@ async def guard(request: Request, call_next):
         if token:
             got = request.headers.get("x-folio-token") or request.query_params.get("token") or ""
             if not hmac.compare_digest(got, token):
-                return JSONResponse({"detail": "인증 토큰이 필요합니다."}, status_code=401)
+                return JSONResponse({"detail": tr("server.tokenRequired")}, status_code=401)
         else:
             # No token => local-only mode. Block DNS-rebinding and LAN access.
             host = (request.headers.get("host") or "").rsplit(":", 1)[0]
             if host not in LOCAL_HOSTS:
-                return JSONResponse({"detail": "토큰 없이 원격 접속은 허용되지 않습니다. 설정에서 토큰을 지정하세요."},
+                return JSONResponse({"detail": tr("server.remoteNeedsToken")},
                                     status_code=403)
     return await call_next(request)
 
 
 def _err(e: Exception):
     if isinstance(e, KeyError):
-        raise HTTPException(404, "찾을 수 없습니다.")
+        raise HTTPException(404, tr("server.notFound"))
     if isinstance(e, (ValueError, ProviderError)):
         raise HTTPException(400, str(e))
     raise HTTPException(502, f"{type(e).__name__}: {e}")
@@ -205,7 +206,7 @@ def get_pdf(pid: str):
     except Exception as e:
         _err(e)
     if not p.exists():
-        raise HTTPException(404, "PDF가 없습니다.")
+        raise HTTPException(404, tr("server.noPdf"))
     return FileResponse(p, media_type="application/pdf")
 
 
@@ -213,7 +214,7 @@ def get_pdf(pid: str):
 async def attach_pdf(pid: str, file: UploadFile = File(...)):
     data = await file.read()
     if data[:4] != b"%PDF":
-        raise HTTPException(400, "PDF 파일이 아닙니다.")
+        raise HTTPException(400, tr("import.notPdf"))
     return lib().attach_pdf(pid, data)
 
 
@@ -388,7 +389,7 @@ def _ndjson(gen_factory):
                 yield json.dumps(ev, ensure_ascii=False) + "\n"
         except Exception as e:  # report errors in-band; HTTP status is already 200
             msg = str(e) if isinstance(e, (ValueError, ProviderError, KeyError)) else f"{type(e).__name__}: {e}"
-            yield json.dumps({"t": "error", "message": msg or "오류"}, ensure_ascii=False) + "\n"
+            yield json.dumps({"t": "error", "message": msg or tr("server.error")}, ensure_ascii=False) + "\n"
     return StreamingResponse(body(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
@@ -424,7 +425,7 @@ async def ai_stream(pid: str, kind: str, request: Request, force: bool = False):
                 return
             job = ai.job_translate_page(L, C, pid, page)
         else:
-            raise ValueError(f"스트리밍을 지원하지 않는 기능: {kind}")
+            raise ValueError(tr("server.noStreaming", kind=kind))
         async for ev in ai.stream_job(C, job):
             yield ev
     return _ndjson(gen)
@@ -649,7 +650,7 @@ def main():
         c["server"]["token"] = a.token
     host = a.host or c["server"]["host"]
     if host not in ("127.0.0.1", "localhost") and not c["server"].get("token"):
-        raise SystemExit("외부 접속(--host)에는 --token 이 필요합니다.")
+        raise SystemExit(tr("server.hostNeedsToken"))
     port = a.port or c["server"]["port"]
     print(f"Folio: http://{'localhost' if host in ('127.0.0.1','0.0.0.0') else host}:{port}  library={Path(c['library_dir']).expanduser()}")
     uvicorn.run(app, host=host, port=port, log_level="warning")

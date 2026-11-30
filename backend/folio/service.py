@@ -19,6 +19,7 @@ from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi
 from .pdftext import sniff
 from .netfetch import fetch_pdf
 from .storage import Library
+from .i18n import t as tr
 
 
 def _client() -> httpx.AsyncClient:
@@ -98,7 +99,7 @@ def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source
     """
     e = parse_entry(raw)
     if not e:
-        raise ValueError("BibTeX를 해석할 수 없습니다.")
+        raise ValueError(tr("bib.unparsable"))
     validate_entry(e)
     if record is None and cfg.get("protect_title", True) and status != "manual":
         raw = protect_title(raw)  # rendered entries were protected on the Unicode title already
@@ -181,7 +182,7 @@ def validate_entry(e) -> None:
     if e.type == "book" and not (e.fields.get("author") or e.fields.get("editor")):
         missing.append("author/editor")
     if missing:
-        raise ValueError(f"@{e.type} 항목에 필수 필드가 없습니다: {', '.join(missing)}")
+        raise ValueError(tr("bib.missingFields", type=e.type, fields=", ".join(missing)))
 
 
 _KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
@@ -190,13 +191,13 @@ _KEY_RE = re.compile(r"^[A-Za-z0-9_:\-./+]+$")
 def rename_key(lib: Library, pid: str, new_key: str) -> dict:
     new_key = new_key.strip()
     if not _KEY_RE.match(new_key):
-        raise ValueError("인용 키에는 영문, 숫자, _ : - . / + 만 쓸 수 있습니다.")
+        raise ValueError(tr("bib.keyChars"))
     if unique_key(lib, new_key, pid) != new_key:
-        raise ValueError(f"'{new_key}' 키는 다른 논문이 이미 쓰고 있습니다.")
+        raise ValueError(tr("bib.keyTaken", key=new_key))
     meta = lib.get(pid)
     b = meta.get("bib") or {}
     if not b.get("raw"):
-        raise ValueError("BibTeX가 없는 논문입니다.")
+        raise ValueError(tr("bib.none"))
     old_key = b.get("key", "")
     b["raw"] = set_key(b["raw"], new_key)
     b["key"] = new_key
@@ -221,14 +222,14 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
             _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
         # a better source was unreachable: don't replace a published entry with a preprint
-        old.update({"checked_at": time.time(), "lookup_error": "; ".join(r.notes) + " (기존 항목을 유지했어요)"})
+        old.update({"checked_at": time.time(), "lookup_error": tr("bib.keptExisting", notes="; ".join(r.notes))})
         meta["bib"] = old
         return lib.save_meta(meta)
     if res:
         try:
             apply_resolved(lib, cfg, meta, res, r.notes)
         except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
-            old.update({"checked_at": time.time(), "lookup_error": f"가져온 정보가 불완전해 저장하지 않았어요: {e}"})
+            old.update({"checked_at": time.time(), "lookup_error": tr("bib.incomplete", error=e)})
             meta["bib"] = old
             return lib.save_meta(meta)
         if r.candidate and res.is_preprint:
@@ -236,7 +237,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     else:
         meta.setdefault("bib", {})
         meta["bib"].update({"checked_at": time.time(), "candidate": r.candidate,
-                            "lookup_error": "; ".join(r.notes) or "어느 출처에서도 이 논문을 찾지 못했습니다."})
+                            "lookup_error": "; ".join(r.notes) or tr("bib.notFound")})
         meta["bib"].setdefault("status", "unresolved")
     return lib.save_meta(meta)
 
@@ -311,7 +312,7 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
             final_url, pdf = await fetch_pdf(client, q)  # public addresses only, size-capped, must be a PDF
             return await import_pdf(lib, cfg, pdf, folder, url=final_url, client=client)
         else:
-            raise ValueError("arXiv ID/URL, DOI, 또는 PDF URL을 입력하세요.")
+            raise ValueError(tr("import.badQuery"))
         return await resolve_bib(lib, cfg, meta["id"], client)
     finally:
         if own:
@@ -321,7 +322,7 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
 async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = None, url: str = "",
                      client=None) -> dict:
     if pdf[:4] != b"%PDF":
-        raise ValueError("PDF 파일이 아닙니다.")
+        raise ValueError(tr("import.notPdf"))
     meta = lib.create_paper({"url": url, "folders": [folder] if folder else []}, pdf)
     s = sniff(lib.pdf_path(meta["id"]))
     dup = lib.find_duplicate(arxiv_id=s["arxiv_id"], doi=s["doi"], norm=norm_title(s["title"]))
@@ -438,7 +439,7 @@ async def add_reference(lib: Library, cfg: dict, pid: str, i: int, client=None) 
             lib.save_meta(meta)
         return meta
     if not look["found"]:
-        raise ValueError("이 참고문헌을 어느 출처에서도 확인하지 못해서 라이브러리에 넣지 않았어요.")
+        raise ValueError(tr("refs.notVerified"))
     meta = lib.create_paper({"title": rec.get("title", ""), "authors": rec.get("authors", []), "year": rec.get("year", ""),
                              "folders": folders}, None)
     res = Resolved(rec, look["status"], look["source_url"], look["is_preprint"])

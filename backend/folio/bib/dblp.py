@@ -18,6 +18,8 @@ from urllib.parse import quote
 
 import httpx
 
+from ..i18n import t as tr
+
 ENDPOINT = "https://sparql.dblp.org/sparql"
 REC = "https://dblp.org/rec/"
 PREFIX = ("PREFIX dblp: <https://dblp.org/rdf/schema#>\n"
@@ -47,7 +49,7 @@ def _preprint(key: str, informal_type: str, venue: str) -> bool:
 
 def check_key(key: str) -> str:
     if not KEY_RE.match(key or "") or ".." in key:
-        raise ValueError(f"dblp 키 형식이 아닙니다: {key!r}")
+        raise ValueError(tr("dblp.badKey", key=repr(key)))
     return key
 
 
@@ -72,14 +74,14 @@ class Dblp:
             r = await self.c.get(ENDPOINT, params={"query": PREFIX + sparql},
                                  headers={"Accept": "application/sparql-results+json"})
         except httpx.HTTPError as e:
-            raise SourceUnavailable(f"DBLP 연결 실패: {type(e).__name__}")
+            raise SourceUnavailable(tr("source.connectFailed", source="DBLP", error=type(e).__name__))
         ctype = r.headers.get("content-type", "")
         if r.status_code != 200 or "json" not in ctype:
-            raise SourceUnavailable(f"DBLP 응답 이상 (HTTP {r.status_code}, {ctype.split(';')[0] or '형식 없음'})")
+            raise SourceUnavailable(tr("source.badStatusType", source="DBLP", status=r.status_code, type=ctype.split(";")[0] or tr("source.noType")))
         try:
             return r.json()["results"]["bindings"]
         except Exception:
-            raise SourceUnavailable("DBLP 응답을 해석할 수 없음")
+            raise SourceUnavailable(tr("source.unparsable", source="DBLP"))
 
     async def search(self, title: str, limit: int = 300, loose: bool = False, exact: bool = False) -> list[dict]:
         """Records whose title contains every word of `title` (dblp's text index).
@@ -164,7 +166,7 @@ class Dblp:
             f"?s dblp:signatureOrdinal ?ord ; dblp:signatureDblpName ?name }}")
         rows, arows, erows = await asyncio.gather(fields_q, authors_q, editors_q)
         if not rows:
-            raise LookupError(f"dblp 레코드 없음: {key}")
+            raise LookupError(tr("dblp.noRecord", key=key))
         first = lambda k: next((_val(b, k) for b in rows if _val(b, k)), "")
         def ordered(bindings) -> list[str]:
             seen: dict[int, str] = {}

@@ -377,3 +377,35 @@ def test_validation_rejects_incomplete_entries(tmp_path):
     with pytest.raises(ValueError, match="booktitle"):
         service.apply_bib(L, CFG, p, "@inproceedings{k, author={A}, title={T}, year={2020}}", "manual")
     assert p["bib"]["raw"] == ""  # nothing stored
+
+
+def test_atomic_write_retries_while_the_file_is_held(tmp_path, monkeypatch):
+    from folio import storage
+    real, calls = storage.os.replace, []
+
+    def held(src, dst):
+        calls.append(dst)
+        if len(calls) < 3:
+            raise PermissionError("in use by the sync app")
+        real(src, dst)
+
+    monkeypatch.setattr(storage.os, "replace", held)
+    monkeypatch.setattr(storage.time, "sleep", lambda s: None)
+    target = tmp_path / "meta.json"
+    storage.atomic_write_json(target, {"a": 1})
+    assert storage.read_json(target) == {"a": 1} and len(calls) == 3
+    assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_atomic_write_gives_up_and_cleans_up(tmp_path, monkeypatch):
+    import pytest
+    from folio import storage
+
+    def held(src, dst):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(storage.os, "replace", held)
+    monkeypatch.setattr(storage.time, "sleep", lambda s: None)
+    with pytest.raises(PermissionError):
+        storage.atomic_write_json(tmp_path / "meta.json", {"a": 1})
+    assert not list(tmp_path.glob(".*.tmp"))

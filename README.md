@@ -114,7 +114,7 @@ folio --host 0.0.0.0 --token 긴-임의-문자열
 
 ## 7. 개발
 
-Claude Code로 개발을 이어 간다면 `CLAUDE.md`(규칙과 불변 조건), `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`를 먼저 읽게 하세요. `.claude/settings.json`은 커밋·PR에 AI 표시가 붙지 않게 설정되어 있어요.
+코딩 에이전트(Claude Code 등)로 개발을 이어 간다면 `AGENTS.md`(원칙·규칙·불변 조건), `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`를 먼저 읽게 하세요. `CLAUDE.md`는 `AGENTS.md`를 불러오고 Claude 전용 메모만 담아요. `.claude/settings.json`은 커밋·PR에 AI 표시가 붙지 않게 설정되어 있어요.
 
 ```bash
 cd backend && pip install -e ".[dev]" && pytest          # 서지·저장·API 테스트

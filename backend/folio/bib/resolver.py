@@ -22,6 +22,7 @@ import httpx
 from .bibtex import norm_title, strip_latex
 from .dblp import Dblp, SourceUnavailable, is_corr
 from .render import render
+from ..i18n import t as tr
 
 UA = "Folio/0.1 (personal paper reader)"
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -227,11 +228,11 @@ class Resolver:
         try:
             r = await self.c.get(f"https://api.crossref.org/works/{doi}")
         except httpx.HTTPError as e:
-            raise SourceUnavailable(f"Crossref 연결 실패: {type(e).__name__}")
+            raise SourceUnavailable(tr("source.connectFailed", source="Crossref", error=type(e).__name__))
         if r.status_code == 404:
-            raise LookupError(f"Crossref에 없는 DOI: {doi}")
+            raise LookupError(tr("source.noDoi", doi=doi))
         if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
-            raise SourceUnavailable(f"Crossref 응답 이상 (HTTP {r.status_code})")
+            raise SourceUnavailable(tr("source.badStatus", source="Crossref", status=r.status_code))
         m = r.json().get("message", {})
         strip = lambda s: re.sub(r"<[^>]+>", "", re.sub(r"\s+", " ", s or "")).strip()
         date = (m.get("published-print") or m.get("published-online") or m.get("issued") or {}).get("date-parts") or [[""]]
@@ -265,13 +266,13 @@ class Resolver:
         try:
             r = await self.c.get("https://export.arxiv.org/api/query", params={"id_list": arxiv_id})
         except httpx.HTTPError as e:
-            raise SourceUnavailable(f"arXiv 연결 실패: {type(e).__name__}")
+            raise SourceUnavailable(tr("source.connectFailed", source="arXiv", error=type(e).__name__))
         if r.status_code != 200:
-            raise SourceUnavailable(f"arXiv 응답 이상 (HTTP {r.status_code})")
+            raise SourceUnavailable(tr("source.badStatus", source="arXiv", status=r.status_code))
         try:
             root = ET.fromstring(r.text)
         except ET.ParseError:
-            raise SourceUnavailable("arXiv 응답을 해석할 수 없음")
+            raise SourceUnavailable(tr("source.unparsable", source="arXiv"))
         e = root.find(f"{ATOM}entry")
         if e is None or e.find(f"{ATOM}title") is None:
             raise ValueError(f"arXiv id not found: {arxiv_id}")

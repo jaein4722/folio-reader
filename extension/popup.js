@@ -15,16 +15,19 @@ try {
   });
   $("folder").value = conf.folder || "";
 } catch (e) {
-  $("msg").innerHTML = `<span class="err">서버(${conf.server})에 연결할 수 없습니다: ${e.message}</span>`;
+  const err = document.createElement("span");
+  err.className = "err";
+  err.textContent = chrome.i18n.getMessage("popupNoServer", [conf.server, e.message]);
+  $("msg").replaceChildren(err);
 }
 
 $("folder").onchange = () => chrome.storage.sync.set({ folder: $("folder").value });
 $("lib").onclick = () => chrome.tabs.create({ url: conf.server + "/" });
 $("go").onclick = async () => {
-  $("go").disabled = true; $("msg").textContent = "가져오는 중… (서지 정보 확인까지 몇 초 걸려요)";
+  $("go").disabled = true; $("msg").textContent = chrome.i18n.getMessage("popupImporting");
   try {
     const p = await importUrl(url, $("folder").value);
-    $("msg").textContent = p.duplicate ? "이미 있는 논문입니다. 여는 중…" : "완료. 여는 중…";
+    $("msg").textContent = chrome.i18n.getMessage(p.duplicate ? "popupDuplicate" : "popupDone");
     await openPaper(p.id);
     window.close();
   } catch (e) {

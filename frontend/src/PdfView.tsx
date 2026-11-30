@@ -3,6 +3,7 @@ import { Document, Outline, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import type { EqRegion, Highlight } from "./api";
+import { t } from "./i18n";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
@@ -103,7 +104,7 @@ function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, o
         <>
           <div className="eq-zone" style={{ left: `${eq.rect[0] * 100}%`, top: `${eq.rect[1] * 100}%`,
             width: `${eq.rect[2] * 100}%`, height: `${eq.rect[3] * 100}%` }} />
-          <button className="eq-fx" title="수식을 LaTeX로 보기·편집" aria-label={`수식 ${eq.number ? `(${eq.number}) ` : ""}LaTeX로 보기`}
+          <button className="eq-fx" title={t("eq.fxTitle")} aria-label={eq.number ? t("eq.fxLabelNumbered", { label: `(${eq.number})` }) : t("eq.fxLabel")}
             style={{ left: `${eq.rect[0] * 100}%`, top: `${(eq.rect[1] + eq.rect[3] / 2) * 100}%` }}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => onEquation(eq, e.currentTarget.getBoundingClientRect())}>fx</button>
@@ -290,13 +291,13 @@ const PdfView = forwardRef<PdfHandle, {
     if (!section || !pageEl || !pdfDoc.current) return;
     const hit = await destOf(+pageEl.dataset.page!, section.dataset.annotationId!);
     if (!hit) return;
-    const t = { ...(await locate(hit.dest, hit.page)), name: hit.name };
-    const text = previewText ? await previewText(t) : null;
+    const target = { ...(await locate(hit.dest, hit.page)), name: hit.name };
+    const text = previewText ? await previewText(target) : null;
     if (text) { setPreview({ x, y, text }); return; }
     // a figure caption sits under its figure: show up to half a page above it, ending just below it
-    const caption = await captionAt(hit.page, t.y);
-    const top = Math.max(0, caption ? t.y - 0.5 : t.y - 0.02);
-    const bottom = Math.min(1, caption ? t.y + 0.07 : top + 0.4);
+    const caption = await captionAt(hit.page, target.y);
+    const top = Math.max(0, caption ? target.y - 0.5 : target.y - 0.02);
+    const bottom = Math.min(1, caption ? target.y + 0.07 : top + 0.4);
     const c = await pageShot(hit.page);
     const h = Math.max(20, Math.round(c.height * (bottom - top))), sy = Math.min(c.height - h, Math.round(top * c.height));
     const crop = document.createElement("canvas");
@@ -317,9 +318,9 @@ const PdfView = forwardRef<PdfHandle, {
 
   const followLink = async ({ dest, pageNumber }: { dest?: any; pageNumber: number }) => {
     setPreview(null);
-    const t = await locate(dest, pageNumber);
-    if (onLink && await onLink(t)) return;
-    (ref as any)?.current?.scrollToPage?.(t.page, undefined, t.y);
+    const target = await locate(dest, pageNumber);
+    if (onLink && await onLink(target)) return;
+    (ref as any)?.current?.scrollToPage?.(target.page, undefined, target.y);
   };
 
   // A printed "[12]" (or "[3, 5-7]") that is not a link: the number nearest the click.
@@ -415,11 +416,11 @@ const PdfView = forwardRef<PdfHandle, {
       onPointerOver={onLinkOver} onPointerOut={onLinkOut}>
       <Document file={url} onLoadSuccess={(d) => { pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); }}
         onItemClick={followLink} externalLinkTarget="_blank" externalLinkRel="noopener noreferrer"
-        loading={<div className="center-msg"><span className="spin" /> PDF 불러오는 중…</div>}
-        error={<div className="center-msg err">PDF를 열 수 없습니다.</div>}>
+        loading={<div className="center-msg"><span className="spin" /> {t("pdf.loading")}</div>}
+        error={<div className="center-msg err">{t("pdf.loadError")}</div>}>
         <div className={"outline-panel" + (showOutline ? " open" : "")}>
-          <div className="row between"><b>목차</b><button className="link" onClick={onCloseOutline}>닫기</button></div>
-          {hasOutline === false && <p className="hint">이 PDF에는 목차 정보가 없어요.</p>}
+          <div className="row between"><b>{t("pdf.outline")}</b><button className="link" onClick={onCloseOutline}>{t("common.close")}</button></div>
+          {hasOutline === false && <p className="hint">{t("pdf.noOutline")}</p>}
           <Outline onItemClick={(a: any) => { followLink(a); }} onLoadSuccess={(o: any) => setHasOutline(!!o?.length)} />
         </div>
         {Array.from({ length: num }, (_, i) => i + 1).map((n) => (
@@ -433,7 +434,7 @@ const PdfView = forwardRef<PdfHandle, {
       {preview && (
         <div className="link-preview" style={{ left: Math.max(8, Math.min(innerWidth - 470, preview.x - 40)),
           top: preview.y + 18 + 360 > innerHeight ? Math.max(8, preview.y - 380) : preview.y + 18 }}>
-          {preview.img ? <img src={preview.img} alt="링크 대상 미리보기" /> : <p>{preview.text}</p>}
+          {preview.img ? <img src={preview.img} alt={t("pdf.linkPreviewAlt")} /> : <p>{preview.text}</p>}
         </div>
       )}
       {captureMode && (
@@ -444,7 +445,7 @@ const PdfView = forwardRef<PdfHandle, {
           {drag && <div className="capture-rect" style={{
             left: Math.min(drag.x0, drag.x1), top: Math.min(drag.y0, drag.y1),
             width: Math.abs(drag.x1 - drag.x0), height: Math.abs(drag.y1 - drag.y0) }} />}
-          {!drag && <div className="capture-hint">그림·표·수식 영역을 드래그하세요 (Esc 취소)</div>}
+          {!drag && <div className="capture-hint">{t("pdf.captureHint")}</div>}
         </div>
       )}
     </div>

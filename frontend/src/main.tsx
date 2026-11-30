@@ -3,24 +3,25 @@ import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
 import "./styles.css";
 import { api, conn } from "./api";
+import { t } from "./i18n";
 
 // The extension may open "#/paper/<id>?token=..." — store the token and drop it from the URL.
 (() => {
   const [p, q] = location.hash.split("?");
   const sp = new URLSearchParams(q || "");
-  const t = sp.get("token");
-  if (t) { conn.token = t; sp.delete("token"); history.replaceState(null, "", location.pathname + p + (sp.toString() ? "?" + sp : "")); }
+  const tok = sp.get("token");
+  if (tok) { conn.token = tok; sp.delete("token"); history.replaceState(null, "", location.pathname + p + (sp.toString() ? "?" + sp : "")); }
 })();
 
 function TokenGate() {
-  const [t, setT] = useState("");
+  const [tok, setTok] = useState("");
   return (
     <div className="center-msg">
-      <h2>접속 토큰이 필요합니다</h2>
-      <p className="hint">이 Folio 서버는 토큰으로 보호되어 있습니다.</p>
-      <div className="row"><input type="password" value={t} onChange={(e) => setT(e.target.value)} placeholder="토큰"
-        onKeyDown={(e) => { if (e.key === "Enter") { conn.token = t; location.reload(); } }} />
-        <button onClick={() => { conn.token = t; location.reload(); }}>확인</button></div>
+      <h2>{t("app.tokenTitle")}</h2>
+      <p className="hint">{t("app.tokenHint")}</p>
+      <div className="row"><input type="password" value={tok} onChange={(e) => setTok(e.target.value)} placeholder={t("common.token")}
+        onKeyDown={(e) => { if (e.key === "Enter") { conn.token = tok; location.reload(); } }} />
+        <button onClick={() => { conn.token = tok; location.reload(); }}>{t("common.ok")}</button></div>
     </div>
   );
 }
@@ -50,8 +51,8 @@ function ImportFromLink({ q }: { q: URLSearchParams }) {
   }, []);
   return (
     <div className="center-msg">
-      {err ? <><p className="err">가져오기 실패: {err}</p><button onClick={() => go("/")}>라이브러리로</button></>
-           : <p><span className="spin" /> 논문을 가져오는 중… <br /><small>{q.get("url")}</small></p>}
+      {err ? <><p className="err">{t("app.importFailed", { message: err })}</p><button onClick={() => go("/")}>{t("app.toLibrary")}</button></>
+           : <p><span className="spin" /> {t("app.importing")} <br /><small>{q.get("url")}</small></p>}
     </div>
   );
 }
@@ -60,7 +61,8 @@ function App() {
   const hash = useHash();
   const [showSettings, setShowSettings] = useState(false);
   const [needToken, setNeedToken] = useState(false);
-  useEffect(() => { api.health().catch((e) => { if (String(e.message).includes("토큰")) setNeedToken(true); }); }, []);
+  // 401 = wrong/missing token, 403 = remote access without a server token: both need the token gate.
+  useEffect(() => { api.health().catch((e) => { if (e.status === 401 || e.status === 403) setNeedToken(true); }); }, []);
   const [path, query] = hash.replace(/^#/, "").split("?");
   const q = new URLSearchParams(query || "");
   if (needToken) return <TokenGate />;

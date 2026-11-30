@@ -2,7 +2,7 @@
 
 Every provider implements `stream()`, an async iterator of events:
     {"t": "delta", "text": "..."}   a piece of the answer
-    {"t": "status", "text": "..."}  progress (e.g. "생각 중…"), not part of the answer
+    {"t": "status", "text": "..."}  progress (e.g. "thinking…"), not part of the answer
 `complete()` collects the deltas into one string.
 
 CLI providers (Claude Code, any custom command) are configured in settings,
@@ -26,6 +26,7 @@ from typing import AsyncIterator
 import httpx
 
 from ..config import secret
+from ..i18n import t as tr
 
 Event = dict
 
@@ -60,7 +61,7 @@ def _split(s: str | None) -> list[str]:
     try:
         return shlex.split(s or "")
     except ValueError as e:
-        raise ProviderError(f"명령 인자를 해석할 수 없습니다: {e}")
+        raise ProviderError(tr("ai.badArgs", error=e))
 
 
 class Provider:
@@ -85,7 +86,7 @@ class Provider:
                 out.append(ev["text"])
         text = "".join(out).strip()
         if not text:
-            raise ProviderError(f"{self.kind}: 빈 응답")
+            raise ProviderError(tr("ai.empty", provider=self.kind))
         return text
 
 
@@ -102,16 +103,16 @@ class CLIProvider(Provider):
         except ProviderError as e:
             return False, str(e)
         if not shutil.which(cmd[0]):
-            return False, f"'{cmd[0]}' 명령 없음"
+            return False, tr("ai.noCommand", command=cmd[0])
         return True, ""
 
     def preview_command(self) -> list[str]:
-        return self.build(Path("<임시폴더>"), ["<이미지.png>"] if self.conf.get("_preview_images") else [])
+        return self.build(Path(tr("ai.previewTmp")), [tr("ai.previewImage")] if self.conf.get("_preview_images") else [])
 
     async def _spawn(self, cmd: list[str], cwd: Path):
         exe = shutil.which(cmd[0])
         if not exe:
-            raise ProviderError(f"'{cmd[0]}' 명령을 찾을 수 없습니다. 설치 후 PATH에 있는지 확인하세요.")
+            raise ProviderError(tr("ai.commandNotFound", command=cmd[0]))
         return await asyncio.create_subprocess_exec(
             exe, *cmd[1:], cwd=str(cwd), stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -140,7 +141,7 @@ class CLIProvider(Provider):
             await asyncio.wait_for(proc.wait(), 30)
         except asyncio.TimeoutError:
             proc.kill()
-            raise ProviderError(f"{cmd[0]} 응답 시간 초과")
+            raise ProviderError(tr("ai.timeout", command=cmd[0]))
         finally:
             if proc.returncode is None:
                 proc.kill()
@@ -206,20 +207,20 @@ class ClaudeCLI(CLIProvider):
                         got_any = True
                         yield {"t": "delta", "text": d["text"]}
                     elif e.get("type") == "content_block_start" and (e.get("content_block") or {}).get("type") == "thinking":
-                        yield {"t": "status", "text": "생각 중…"}
+                        yield {"t": "status", "text": tr("ai.thinking")}
                 elif typ == "assistant" and not got_any:
                     blocks = (ev.get("message") or {}).get("content") or []
                     final = "".join(b.get("text", "") for b in blocks if b.get("type") == "text") or final
                 elif typ == "result":
                     if ev.get("is_error"):
-                        raise ProviderError(f"claude 오류: {str(ev.get('result') or ev)[:500]}")
+                        raise ProviderError(tr("ai.claudeError", error=str(ev.get("result") or ev)[:500]))
                     final = ev.get("result") or final
             if not got_any:
                 if final.strip():
                     yield {"t": "delta", "text": final.strip()}
                     return
-                raise ProviderError(f"claude 실패 (exit {getattr(self, 'returncode', '?')}): "
-                                    f"{(getattr(self, 'stderr', '') or '')[-800:]}")
+                raise ProviderError(tr("ai.claudeFailed", code=getattr(self, "returncode", "?"),
+                                      stderr=(getattr(self, "stderr", "") or "")[-800:]))
 
 
 # ---------------------------------------------------------------- custom CLI
@@ -231,19 +232,19 @@ class CustomCLI(CLIProvider):
     def build(self, workdir, image_paths):
         tmpl = self.conf.get("command") or ""
         if not tmpl.strip():
-            raise ProviderError("사용자 정의 명령이 비어 있습니다.")
+            raise ProviderError(tr("ai.customEmpty"))
         return _split(tmpl.replace("{model}", self.conf.get("model") or ""))
 
     async def stream(self, system, messages, images=None, max_tokens=4000):
         if images:
-            yield {"t": "status", "text": "이 명령은 이미지를 받지 않아 텍스트만 보냅니다."}
+            yield {"t": "status", "text": tr("ai.noImages")}
         with tempfile.TemporaryDirectory(prefix="folio-cli-") as td:
             got = False
             async for line in self._lines(self.build(Path(td), []), Path(td), _flatten(system, messages)):
                 got = got or bool(line.strip())
                 yield {"t": "delta", "text": line}
             if getattr(self, "returncode", 0) not in (0, None) and not got:
-                raise ProviderError(f"명령 실패 (exit {self.returncode}): {(self.stderr or '')[-800:]}")
+                raise ProviderError(tr("ai.commandFailed", code=self.returncode, stderr=(self.stderr or "")[-800:]))
 
 
 # ---------------------------------------------------------------- HTTP APIs
@@ -264,8 +265,8 @@ def _key_status(value: str | None) -> tuple[bool, str]:
     if secret(value) or (value or "").startswith("••••"):
         return True, ""
     if (value or "").startswith("env:"):
-        return False, f"환경 변수 {value[4:]} 없음"
-    return False, "API 키 없음"
+        return False, tr("ai.noEnv", name=value[4:])
+    return False, tr("ai.noKey")
 
 
 class AnthropicAPI(Provider):
@@ -277,7 +278,7 @@ class AnthropicAPI(Provider):
     async def stream(self, system, messages, images=None, max_tokens=4000):
         key = secret(self.conf.get("api_key"))
         if not key:
-            raise ProviderError("Anthropic API 키가 없습니다 (설정 또는 ANTHROPIC_API_KEY).")
+            raise ProviderError(tr("ai.anthropicNoKey"))
         msgs: list[dict] = [{"role": m.role, "content": m.content} for m in messages]
         if images:
             blocks = [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
@@ -295,7 +296,7 @@ class AnthropicAPI(Provider):
                     if ev.get("type") == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
                         yield {"t": "delta", "text": ev["delta"]["text"]}
                     elif ev.get("type") == "error":
-                        raise ProviderError(f"Anthropic API 오류: {ev.get('error')}")
+                        raise ProviderError(tr("ai.anthropicError", error=ev.get("error")))
 
 
 class OpenAICompat(Provider):
@@ -305,7 +306,7 @@ class OpenAICompat(Provider):
     def ready(self):
         base = self.conf.get("base_url") or ""
         if not base:
-            return False, "Base URL 없음"
+            return False, tr("ai.noBaseUrl")
         if any(h in base for h in ("localhost", "127.0.0.1", "[::1]")):
             return True, ""
         return _key_status(self.conf.get("api_key"))
@@ -320,7 +321,7 @@ class OpenAICompat(Provider):
             headers["HTTP-Referer"] = "http://localhost/folio"
             headers["X-Title"] = "Folio"
             if not key:
-                raise ProviderError("OpenRouter API 키가 없습니다 (설정 또는 OPENROUTER_API_KEY).")
+                raise ProviderError(tr("ai.openrouterNoKey"))
         msgs: list[dict] = [{"role": "system", "content": system}]
         msgs += [{"role": m.role, "content": m.content} for m in messages]
         if images:
@@ -334,7 +335,7 @@ class OpenAICompat(Provider):
                     raise ProviderError(f"API {r.status_code}: {(await r.aread()).decode()[:500]}")
                 async for ev in _sse(r):
                     if ev.get("error"):
-                        raise ProviderError(f"API 오류: {ev['error']}")
+                        raise ProviderError(tr("ai.apiError", error=ev["error"]))
                     for ch in ev.get("choices") or []:
                         t = (ch.get("delta") or {}).get("content")
                         if t:
@@ -349,7 +350,7 @@ class EchoProvider(Provider):
         if '"highlights"' in system:
             yield {"t": "delta", "text": '{"highlights": []}'}
             return
-        yield {"t": "status", "text": "생각 중…"}
+        yield {"t": "status", "text": tr("ai.thinking")}
         for w in f"[echo] {messages[-1].content[:200]}".split(" "):
             await asyncio.sleep(float(self.conf.get("delay", 0)))
             yield {"t": "delta", "text": w + " "}
@@ -365,14 +366,14 @@ def make_provider(conf: dict) -> Provider:
         return ChatGPTPlan(conf)
     cls = TYPES.get(conf.get("type", ""))
     if not cls:
-        raise ProviderError(f"지원하지 않는 provider type: {conf.get('type')}")
+        raise ProviderError(tr("ai.badType", type=conf.get("type")))
     return cls(conf)
 
 
 def get_provider(cfg: dict, name: str) -> Provider:
     conf = cfg["providers"].get(name)
     if not conf:
-        raise ProviderError(f"알 수 없는 provider: {name}")
+        raise ProviderError(tr("ai.unknownProvider", name=name))
     return make_provider(conf)
 
 
@@ -385,7 +386,7 @@ def preview(conf: dict) -> str | None:
     shown = []
     for a in argv:
         if a == LEAN_SYSTEM:
-            shown.append("'<짧은 시스템 프롬프트>'")
+            shown.append(tr("ai.previewSystem"))
         else:
             shown.append(shlex.quote(a))
-    return " ".join(shown) + "  < (프롬프트는 표준입력으로 전달)"
+    return tr("ai.previewStdin", command=" ".join(shown))

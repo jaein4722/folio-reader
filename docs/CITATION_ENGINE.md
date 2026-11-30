@@ -1,133 +1,133 @@
-# Folio — Citation Engine 조사 결과 및 개발 인계 문서
+# Folio — Citation Engine: research findings and development handoff
 
-- 작성일: 2026-11-30
-- 상태: 개발 전 설계 초안 (v0.1, 규격 후보)
-- 대상: Folio 개발 에이전트
-- 범위: PDF Reader 내부의 source-backed BibTeX 조회·정규화·복사 기능
-- 표기: **확정 방향**은 제품 소유자의 요구사항, **제안**은 조사 후 도출한 구현 정책, **검증 필요**는 실제 테스트 또는 추가 확인이 필요한 항목이다.
+- Date: 2026-11-30
+- Status: pre-development design draft (v0.1, candidate spec)
+- Audience: Folio development agent
+- Scope: source-backed BibTeX lookup, normalization and copy inside the PDF Reader
+- Labels: **Decided** marks the product owner's requirements, **Proposed** an implementation policy derived from the research, and **Needs verification** an item that needs real testing or further checking. These three labels are used consistently throughout this document.
 
-## 구현 현황과 정정 (2026-11-30, 개발 중 확인)
+## Implementation status and corrections (2026-11-30, found during development)
 
-이 문서는 제품 소유자의 설계 초안이며 본문은 그대로 둔다. 개발하면서 확인한 사실과 결정은 여기에 모은다.
+This document is the product owner's design draft, and its body is left as written. Facts and decisions found during development are collected here.
 
-**정정**
-- §3.2의 `dblp.org/search/publ/api`, `dblp.org/rec/<key>.bib`는 프로그램 요청에 anti-bot 페이지(HTTP 202, HTML)를 돌려준다. dblp가 프로그램용으로 공개한 **SPARQL 서비스(`sparql.dblp.org`)**로 조회한다. bot check는 풀거나 우회하지 않는다.
-- OpenReview API(`api.openreview.net`, `api2.openreview.net`)도 `403 ChallengeRequiredError`를 돌려준다. ICLR 정식 출판본은 dblp SPARQL로 판별한다.
-- dblp SPARQL의 저자 이름은 성/이름이 나뉘지 않은 문자열이다(`signatureDblpName`). 구조화된 이름(given/family)은 Crossref에만 있다.
-- arXiv 레코드는 `arxiv.org/bibtex`가 아니라 arXiv API로 만든다. 연도는 최초 공개일(§2.3의 2023 문제 없음).
+**Corrections**
+- §3.2's `dblp.org/search/publ/api` and `dblp.org/rec/<key>.bib` return an anti-bot page (HTTP 202, HTML) to programmatic requests. Lookups go through the **SPARQL service (`sparql.dblp.org`)** that dblp offers for programs. Bot checks are never solved or bypassed.
+- The OpenReview API (`api.openreview.net`, `api2.openreview.net`) also returns `403 ChallengeRequiredError`. ICLR published versions are identified through dblp SPARQL.
+- Author names in dblp SPARQL are single strings with no family/given split (`signatureDblpName`). Structured names (given/family) exist only in Crossref.
+- arXiv records are built from the arXiv API, not from `arxiv.org/bibtex`. The year is the first-release date (no §2.3 2023 problem).
 
-**결정 (소유자)**
-- 출력 프리셋: Compact / Standard(기본) / Extended **+ Custom**(필드 직접 선택).
-- 표준이 있는 부분은 표준을 따르고, 없는 부분은 Folio 규칙으로 정하고 이 문서에 적는다.
-  - arXiv: arXiv 공식 필드(`eprint`/`archivePrefix`/`primaryClass`) **+ `howpublished = {arXiv preprint arXiv:ID}`**. 컴파일 결과 고전 스타일은 `eprint`를 출력하지 않아 공식 형식만으로는 arXiv 번호가 참고문헌에 전혀 나오지 않았다(5개 스타일 모두 0회). `howpublished`를 함께 넣으면 정확히 1회 출력, 중복 없음(§7.3 제안이 맞았음).
-  - 비ASCII 문자: Classic BibTeX 표준 표기(`{\"a}`, `{\'e}`, `{\ss}` 등)로 변환. 표현할 수 없는 문자는 그대로 두고 경고.
-  - 필드 순서: §7.6 순서(title, author, booktitle/journal, year, pages, volume, number, doi, url, …).
+**Decisions (owner)**
+- Output presets: Compact / Standard (default) / Extended **+ Custom** (fields chosen by the user).
+- Where a standard exists, follow it; where none exists, define a Folio rule and write it down in this document.
+  - arXiv: the official arXiv fields (`eprint`/`archivePrefix`/`primaryClass`) **+ `howpublished = {arXiv preprint arXiv:ID}`**. Compiling showed that the classic styles do not print `eprint`, so with the official form alone the arXiv number never appeared in the references (0 times in all 5 styles). With `howpublished` added it is printed exactly once, with no duplication (the §7.3 proposal was right).
+  - Non-ASCII characters: converted to standard Classic BibTeX notation (`{\"a}`, `{\'e}`, `{\ss}`, etc.). Characters that cannot be represented are left as they are, with a warning.
+  - Field order: the §7.6 order (title, author, booktitle/journal, year, pages, volume, number, doi, url, …).
 
-**구현됨**
-- 프리셋 Compact / Standard(기본) / Extended / Custom, §7.6 필드 순서, 모든 프리셋에서 같은 값. 규칙(Folio 정의):
-  - Compact: title, author, booktitle/journal, year, pages, volume/number, arXiv 식별자. 학회명 + 쪽수/권으로 특정되지 않으면 DOI(없으면 URL) 추가.
-  - Standard: Compact + DOI, DOI가 없으면 공식 URL, 시리즈(LNCS 등)가 있으면 series + volume, 책·챕터는 publisher.
-  - Extended: 확인된 필드 전부(URL, publisher, series, editor, ISBN). 데이터가 없으면 Standard와 같아도 정상.
-  - Custom: 필수 필드 + 사용자가 고른 그룹(쪽수, 권호, DOI, URL, 시리즈, 출판사, 편집자, ISBN).
-- 비ASCII → Classic BibTeX 악센트(`{\"a}`, `{\'e}`, `{\c{c}}`, `{\ss}`…); 변환할 수 없는 문자는 그대로 두고 경고 목록에 남김. 식별자 필드(DOI/URL/eprint)는 변환·escape하지 않음.
-- 읽기 화면 툴바의 **BibTeX 복사** + 프리셋 선택(브라우저별 기억). `bib.txt?preset=`로 저장 없이 렌더.
-- 같은 논문 판정에 저자 목록 비교(첫 저자 일치 + 짧은 쪽 목록의 절반 이상 공통). 저자 정보가 없으면 동점 후보의 첫 저자가 모두 같을 때만 자동 선택.
-- Provider: dblp(SPARQL: DOI → 정확한 제목 → 모든 단어 → prefix 검색), Crossref(DOI), arXiv API. 소스 실패는 `lookup_error`로 기록하고 "못 찾음"과 구분. 장애 중에는 출판본을 preprint로 낮추지 않음.
-- 같은 논문 판정: 제목 유사도(0.93 / 회색 지대 0.75, 보정 필요) + 저자 목록 비교. 학회판 우선, 다른 출판본은 `alternates`.
-- 레코드와 출처 저장(`bib.record`), 인용 키 고정, 직접 붙여 넣은 항목은 그대로.
-- 실제 응답 녹화 테스트(`backend/tests/fixtures/bib_live.json`).
+**Implemented**
+- Presets Compact / Standard (default) / Extended / Custom, §7.6 field order, the same values in every preset. Rules (defined by Folio):
+  - Compact: title, author, booktitle/journal, year, pages, volume/number, arXiv identifier. If the venue + pages/volume does not pin the paper down, add the DOI (or the URL if there is none).
+  - Standard: Compact + DOI; the official URL if there is no DOI; series + volume if there is a series (LNCS etc.); publisher for books and chapters.
+  - Extended: every verified field (URL, publisher, series, editor, ISBN). Being identical to Standard when there is no extra data is normal.
+  - Custom: required fields + the groups the user picks (pages, volume/number, DOI, URL, series, publisher, editor, ISBN).
+- Non-ASCII → Classic BibTeX accents (`{\"a}`, `{\'e}`, `{\c{c}}`, `{\ss}`…); characters that cannot be converted are left as they are and added to a warning list. Identifier fields (DOI/URL/eprint) are not converted or escaped.
+- **BibTeX 복사** (Copy BibTeX) in the reader toolbar + preset choice (remembered per browser). `bib.txt?preset=` renders without saving.
+- The same-paper decision compares author lists (first author matches + at least half of the shorter list in common). Without author data, a candidate is auto-selected only when all tied candidates have the same first author.
+- Providers: dblp (SPARQL: DOI → exact title → all words → prefix search), Crossref (DOI), arXiv API. A source failure is recorded in `lookup_error` and kept distinct from "not found". During an outage a published version is not downgraded to a preprint.
+- Same-paper decision: title similarity (0.93 / grey zone 0.75, needs calibration) + author-list comparison. The conference version is preferred; other published versions go to `alternates`.
+- The record and its source are stored (`bib.record`), citation keys are pinned, manually pasted entries are kept as pasted.
+- Tests with recorded real responses (`backend/tests/fixtures/bib_live.json`).
 
-**검증 (2026-11-30)**
-- 컴파일 매트릭스: 4 프리셋 × 5 스타일(plain, unsrt, plainnat, abbrvnat, IEEEtran; TeX Live 2026, pdfLaTeX + T1) = 20회, 9개 항목(NeurIPS, ICLR, CVPR, ECCV/LNCS, TPAMI, Crossref 저널, arXiv, 악센트·베트남어 이름, 깨진 중괄호 + 약어). 모두 컴파일 성공, BibTeX 경고 0·오류 0, PDF 텍스트·이미지로 악센트(베트남어 겹악센트 포함)·약어 보호·arXiv 번호 확인.
-- 학회 전용 `.bst`(CVPR `ieee_fullname`, ACL `acl_natbib`, ICML)는 아직 미검증(템플릿 다운로드 필요).
-- 독립 코드 리뷰 11건 반영: LaTeX 변환이 표시 이름·인용 키를 망가뜨리던 문제(García → garca, 재검색 시 저자 불일치), 같은 성(Kim, Lee) 반복 시 저자 비교 실패, 겹악센트·분해된 문자·아래 악센트 순서, 변환 불가 문자 경고, 악센트 대문자 약어 보호, LNCS volume/series 짝, Compact의 식별자·`@book` publisher, 깨진 중괄호, 설정 마이그레이션. 각 항목 회귀 테스트 있음.
-- Folio 규칙 추가: 아래 악센트(`\d`, `\c`, `\b`, `\k`)는 가장 바깥에(`{\d{\u{a}}}`) — 반대 순서는 pdfLaTeX에서 위 악센트가 떨어져 나온다. Classic BibTeX 표기가 없는 문자(`Đ`, CJK 등)는 그대로 두고 서지 탭에 경고.
+**Verification (2026-11-30)**
+- Compile matrix: 4 presets × 5 styles (plain, unsrt, plainnat, abbrvnat, IEEEtran; TeX Live 2026, pdfLaTeX + T1) = 20 runs, 9 entries (NeurIPS, ICLR, CVPR, ECCV/LNCS, TPAMI, Crossref journal, arXiv, accents and Vietnamese names, broken braces + acronyms). All compiled; 0 BibTeX warnings, 0 errors; accents (including Vietnamese double accents), acronym protection and arXiv numbers checked in the PDF text and images.
+- Conference-specific `.bst` files (CVPR `ieee_fullname`, ACL `acl_natbib`, ICML) are not verified yet (the templates need to be downloaded).
+- 11 findings from an independent code review fixed: LaTeX conversion corrupting display names and citation keys (García → garca, author mismatch on re-lookup), author comparison failing on repeated family names (Kim, Lee), the order of double accents, decomposed characters and below-accents, warnings for unconvertible characters, acronym protection for accented capitals, LNCS volume/series pairing, Compact's identifier and `@book` publisher, broken braces, settings migration. Each has a regression test.
+- Folio rule added: below-accents (`\d`, `\c`, `\b`, `\k`) go outermost (`{\d{\u{a}}}`) — in the reverse order pdfLaTeX detaches the upper accent. Characters with no Classic BibTeX notation (`Đ`, CJK, etc.) are left as they are, with a warning in the 서지 (bibliography) tab.
 
-**남은 일 (이 문서의 §11과 대응)**
-- Venue Registry(학회별 공식 명칭; 지금은 dblp의 프로시딩스 제목), 저자 "Last, First" 정책(dblp 이름이 나뉘지 않음), 같은 출판본 안의 필드 보완(DOI → Crossref), 철회 논문 표시, `.bst` 컴파일 테스트, 회귀 코퍼스와 임계값 보정, TheRightBibTeX 검토(라이선스 확인 후).
+**Remaining work (corresponds to §11 of this document)**
+- Venue Registry (official name per venue; for now dblp's proceedings title), author "Last, First" policy (dblp names are not split), filling fields within the same published version (DOI → Crossref), marking retracted papers, `.bst` compile tests, regression corpus and threshold calibration, review of TheRightBibTeX (after checking its license).
 
-## 0. 핵심 요약
+## 0. Key summary
 
-Folio는 서지정보 관리 프로그램이 아니라 **연구자용 local-first PDF Reader**다. Moonlight와 유사한 사용 경험/포크라는 발상에서 시작했으며, 제품 또는 개별 기능의 독창성 확보가 목적은 아니다. 개발자 자신이 논문을 읽고 쓰면서 겪는 불편을 해결하는 것이 우선이다. 실제 Moonlight 코드의 포크 여부나 라이선스는 이 문서에서 확인하지 않았다.
+Folio is not a reference manager but a **local-first PDF Reader for researchers**. It started from the idea of an experience similar to Moonlight, or a fork of it; originality of the product or of individual features is not the goal. Solving the problems the developer runs into while reading and writing papers comes first. Whether the actual Moonlight code was forked, and its license, were not checked in this document.
 
-기존 PDF Reader와 Zotero를 사용하더라도 BibTeX마다 필드 순서, 저자 표기, 학회명, citation key 등이 달라 직접 수정하는 일이 잦고, 필요한 정보가 빠져 있거나 정식 출판본 대신 arXiv가 인용되는 경우가 있다. Folio는 이 불편을 해결한다.
+Even with existing PDF readers and Zotero, field order, author format, venue name, citation key and so on differ from one BibTeX entry to the next, so manual fixes are frequent; needed information is missing, or arXiv is cited instead of the published version. Folio fixes this.
 
-**목표 UX: PDF 열기 → Copy BibTeX → Overleaf의 `.bib`에 그대로 붙여넣기.**
+**Target UX: open PDF → Copy BibTeX → paste it as is into the `.bib` on Overleaf.**
 
-- AI/Computer Science 연구에 먼저 최적화하되, 타 분야를 배제하지 않는다.
-- 여러 신뢰 가능한 학술 DB와 공식 Proceedings를 조회하고, 동일 논문 및 출판 버전을 검증한 뒤 누락된 필드를 보완한다.
-- 정규화 및 BibTeX 출력은 결정론적 코드로 처리한다. LLM이 서지정보를 생성하거나 추측하지 않는다.
-- Jev(TypeSafe AI)는 선택적 연결 기능으로, 규칙 기반 매칭이 모호할 때 기존 후보의 평가만 보조할 수 있다. 기본 기능은 Jev 없이 완전히 작동해야 한다.
-- 출력 프리셋은 **Compact / Standard / Extended**. Standard를 기본값으로 제안한다. 세 프리셋의 정확성은 동일하고 포함 필드의 상세도만 달라진다.
-- 단일 전 세계 표준 BibTeX 형식이 없는 부분은 Folio 자체 규칙으로 정의하고 문서화한다. 국제 표준이라고 주장하지 않는다.
+- Optimized for AI/Computer Science research first, without excluding other fields.
+- Query several trusted scholarly databases and official proceedings, verify the same paper and the same published version, then fill in missing fields.
+- Normalization and BibTeX output are done by deterministic code. No LLM generates or guesses bibliographic data.
+- Jev (TypeSafe AI) is an optional connection that may only help rate existing candidates when rule-based matching is ambiguous. The core features must work fully without Jev.
+- The output presets are **Compact / Standard / Extended**. Standard is proposed as the default. The three presets are equally accurate; they differ only in how detailed the included fields are.
+- Where there is no single worldwide standard BibTeX format, Folio defines and documents its own rules. It does not claim they are an international standard.
 
-제품 메시지 후보: `Read. Copy. Cite.` / `Consistent, source-backed, Overleaf-ready BibTeX.`
+Product message candidates: `Read. Copy. Cite.` / `Consistent, source-backed, Overleaf-ready BibTeX.`
 
-## 1. 제품 범위와 비목표
+## 1. Product scope and non-goals
 
-| 기능 | 역할 |
+| Feature | Role |
 | --- | --- |
-| PDF Reader | 제품의 본질. 빠르고 쾌적한 논문 열람 |
-| Folder Management | 폴더 단위 논문 분류 및 관리 |
-| AI Assistant | 읽는 과정의 이해 보조; Citation Engine과 독립 |
-| Citation Engine | 정확한 BibTeX를 일관된 형식으로 즉시 출력 |
+| PDF Reader | The core of the product. Fast, pleasant paper reading |
+| Folder Management | Sorting and managing papers by folder |
+| AI Assistant | Helps understanding while reading; independent of the Citation Engine |
+| Citation Engine | Outputs accurate BibTeX in a consistent format, instantly |
 
-비목표: Zotero/Mendeley의 전 기능 대체, 자체 논문 검색 플랫폼, 인용 그래프, 모델·데이터셋 카탈로그, Overleaf 플러그인/계정 연동, 자동으로 관련 연구를 추천하는 LLM, 인용 문장이 논문의 주장을 지지하는지 검증하는 기능. 폴더 단위 `.bib` 내보내기는 후속 기능 후보이지 MVP 필수는 아니다.
+Non-goals: replacing all of Zotero/Mendeley, an in-house paper search platform, citation graphs, model/dataset catalogs, an Overleaf plugin/account integration, an LLM that recommends related work automatically, checking whether a citing sentence supports the paper's claim. Per-folder `.bib` export is a candidate follow-up feature, not an MVP requirement.
 
-AI/CS 특화는 데이터베이스 선택, 학회명 레지스트리, 출판 버전 판별, 공식 템플릿 호환성에 집중한다. 내부 데이터 모델 및 Provider 인터페이스는 분야 중립적으로 설계한다.
+AI/CS specialization focuses on database choice, a venue-name registry, published-version resolution and compatibility with official templates. The internal data model and Provider interface are designed to be field-neutral.
 
-## 2. 조사 결과: 실제 학계의 BibTeX 관행
+## 2. Findings: BibTeX practice in academia
 
-### 2.1 하나의 정답 BibTeX는 없다
+### 2.1 There is no single correct BibTeX
 
-BibTeX는 서지 데이터의 구조와 entry type을 제공하며, 최종 References의 정렬, 저자 축약, 인용 번호 및 구두점은 LaTeX의 bibliography style (`.bst`)이 결정한다. `.bib`에서 사용하는 필드의 순서와 citation key 형식은 일반적으로 학회가 강제하지 않는다.
+BibTeX provides the structure of bibliographic data and the entry types; the sorting of the final References, author abbreviation, citation numbers and punctuation are decided by the LaTeX bibliography style (`.bst`). Venues generally do not enforce the field order or the citation key format used in the `.bib`.
 
-같은 논문도 DBLP, Crossref, Google Scholar, 공식 출판사에서 서로 다른 형식으로 제공된다. 정식 출판본과 preprint는 서로 다른 서지 레코드로 취급해야 한다. 공식 BibTeX를 그대로 복사해도 일관성이 보장되지 않는다.
+The same paper is offered in different formats by DBLP, Crossref, Google Scholar and the official publisher. A published version and a preprint must be treated as different bibliographic records. Copying the official BibTeX as is does not guarantee consistency.
 
-따라서 Folio는 **데이터의 사실 정확성, 동일 출판 버전 검증, 출력 형식의 일관성**을 분리하여 해결한다.
+So Folio solves **factual accuracy of the data, verification of the same published version, and consistency of the output format** separately.
 
-### 2.2 학회 지침과 공식 템플릿
+### 2.2 Venue guidelines and official templates
 
-| 학회/생태계 | 조사 결과 및 적용 방향 |
+| Venue/ecosystem | Findings and how they apply |
 | --- | --- |
-| CVPR/ICCV | CVPR 2026 지침은 arXiv 연구가 이후 동료 심사 venue에 출판되었는지 확인하고 해당 버전을 인용할 것을 권고. 공식 템플릿 사용. |
-| NeurIPS | 공식 템플릿의 bibliography 스타일에 맞추되, Folio에서 최종 Reference 렌더링을 강제하지 않는다. |
-| ICML | 공식 LaTeX 스타일 사용. PMLR Proceedings가 정식 출판 기록. 페이지 등 확인 가능한 출판정보를 유지한다. |
-| ICLR | 공개 OpenReview의 공식 출판본과 단순 submission을 구분. 공식 템플릿으로 테스트. |
-| ACL/EMNLP/ARR | 정확한 저자·제목·연도·식별자, 공식 출처 우선. 자동 추출 결과 확인 및 생성형 AI를 이용한 Reference 포맷 변환 회피 권고. 기존 preprint를 대체하는 refereed publication을 함께 또는 대신 인용. |
+| CVPR/ICCV | The CVPR 2026 guidelines recommend checking whether arXiv work was later published at a peer-reviewed venue and citing that version. Use the official template. |
+| NeurIPS | Match the official template's bibliography style, but Folio does not enforce the final Reference rendering. |
+| ICML | Use the official LaTeX style. The PMLR Proceedings are the published record. Keep verifiable publication data such as pages. |
+| ICLR | Distinguish the official published version on public OpenReview from a mere submission. Test with the official template. |
+| ACL/EMNLP/ARR | Accurate authors, title, year and identifiers; official sources first. Recommends checking automatically extracted results and avoiding generative AI for converting Reference formats. Cite the refereed publication that supersedes an earlier preprint, alongside it or instead of it. |
 
-공식 지침은 연도별 변경될 수 있다. CVPR 2026 및 ARR의 관련 내용은 작성일에 재확인했다. ICML의 세부 camera-ready 요구, 모든 학회의 `.bst` 파일명/버전 및 스타일의 출력 동작은 구현 시 다시 확인한다. 학회별 출력 프리셋을 만들기보다 **공통 BibTeX 데이터 + 학회 공식 스타일**을 우선한다.
+Official guidelines can change from year to year. The relevant parts of CVPR 2026 and ARR were rechecked on the date of writing. ICML's detailed camera-ready requirements, every venue's `.bst` file name/version and the output behaviour of the styles are to be rechecked during implementation. Rather than building per-venue output presets, prefer **common BibTeX data + the venue's official style**.
 
-### 2.3 공식 arXiv BibTeX의 연도 차이 (실제 확인 사례)
+### 2.3 Year discrepancy in the official arXiv BibTeX (verified case)
 
-`https://arxiv.org/bibtex/1706.03762`의 작성일 응답에는 `@misc`, `year={2023}`, `eprint={1706.03762}`가 포함된다. Attention Is All You Need는 최초 arXiv 등록이 2017년이고 NeurIPS 2017 정식 출판본도 존재한다. 따라서 공식 export의 연도를 최초 공개 연도나 학회 출판 연도로 무조건 해석하면 안 된다.
+On the date of writing, the response from `https://arxiv.org/bibtex/1706.03762` contains `@misc`, `year={2023}`, `eprint={1706.03762}`. Attention Is All You Need was first posted on arXiv in 2017, and a NeurIPS 2017 published version also exists. So the year in the official export must not be blindly read as the first-release year or the conference publication year.
 
-이 사례는 arXiv의 모든 export가 동일한 규칙으로 연도를 산정한다는 증명은 아니다. 버전별 등록 시각 및 공식 출판 기록을 별도로 사용한다.
+This case does not prove that every arXiv export computes the year by the same rule. Per-version submission times and official publication records are used separately.
 
-## 3. 데이터 소스 및 접근 정책
+## 3. Data sources and access policy
 
-### 3.1 Provider 우선순위 (제안)
+### 3.1 Provider priority (Proposed)
 
-| Provider | 우선순위 | 역할 / 제약 |
+| Provider | Priority | Role / constraints |
 | --- | --- | --- |
-| DBLP | P0 | CS 학회·저널 식별, BibTeX, 공식 venue 정보. 모든 논문을 포함하지 않음. |
-| Crossref / DOI resolver | P0 | 전 분야 DOI 및 출판사 등록 메타데이터, 누락 필드 보완. |
-| arXiv | P0 | 최신 preprint, 수정본, 제출 이력, journal_ref 및 DOI 링크. |
-| OpenReview | P1 (ICLR 지원 시 사실상 핵심) | 공식 채택/출판 상태, 공개 submission 식별. 심사 중인 논문을 학회 출판본으로 분류 금지. |
-| CVF Open Access | P1 | CVPR, ICCV, WACV 등의 공식 Proceedings 검증. |
-| PMLR | P1 | ICML, AISTATS, CoRL 등 Proceedings, 페이지·volume·series. |
-| NeurIPS Proceedings | P1 | NeurIPS 공식 출판정보. |
-| ACL Anthology | P1 | ACL/EMNLP/NAACL/Findings 등 공식 출판정보. |
-| DataCite | P1 | arXiv DOI, 타 등록기관 DOI의 메타데이터 확인. DOI resolver를 통해 접근 가능. |
-| OpenAlex | P2 | 검색 후보 발굴, 여러 분야의 커버리지 확대. 자동으로 authoritative source로 취급하지 않음. |
-| Semantic Scholar | P2 | 후보 발굴 보조. 상업적 사용 및 API 제한 별도 검토. |
-| PubMed, INSPIRE, zbMATH Open 등 | 후속 | 타 분야 확장. |
+| DBLP | P0 | Identifies CS conferences and journals, BibTeX, official venue data. Does not cover every paper. |
+| Crossref / DOI resolver | P0 | DOIs across all fields and publisher-registered metadata; fills missing fields. |
+| arXiv | P0 | Latest preprints, revisions, submission history, journal_ref and DOI links. |
+| OpenReview | P1 (effectively core once ICLR is supported) | Official acceptance/publication status, identification of public submissions. Never classify a paper under review as a conference publication. |
+| CVF Open Access | P1 | Verifies the official proceedings of CVPR, ICCV, WACV, etc. |
+| PMLR | P1 | Proceedings of ICML, AISTATS, CoRL, etc.; pages, volume, series. |
+| NeurIPS Proceedings | P1 | Official NeurIPS publication data. |
+| ACL Anthology | P1 | Official publication data for ACL/EMNLP/NAACL/Findings, etc. |
+| DataCite | P1 | Checks metadata of arXiv DOIs and DOIs from other registration agencies. Reachable through the DOI resolver. |
+| OpenAlex | P2 | Finding search candidates, wider coverage across fields. Not treated as an authoritative source automatically. |
+| Semantic Scholar | P2 | Helps find candidates. Commercial use and API limits to be reviewed separately. |
+| PubMed, INSPIRE, zbMATH Open, etc. | Later | Expansion to other fields. |
 
-Google Scholar는 공식 공개 검색 API가 없어 핵심 Provider로 삼지 않는다. 무단 scraping이나 제3자 유료 API를 기본 기능에 강제하지 않는다.
+Google Scholar has no official public search API, so it is not a core Provider. Unauthorized scraping and paid third-party APIs are not forced on the core features.
 
-DBLP는 공식 FAQ 기준 `cs.*` arXiv 논문을 월 단위로 등록하고, 최초 DBLP 수록 이후 arXiv의 수정 사항을 동기화하지 않는다. arXiv와 정식 출판본도 별도 레코드로 관리한다. 따라서 DBLP만으로는 최신 AI 논문 및 출판 상태를 충분히 처리할 수 없다.
+According to its official FAQ, DBLP adds `cs.*` arXiv papers monthly and does not sync arXiv revisions after the first DBLP entry. arXiv versions and published versions are also kept as separate records. So DBLP alone cannot adequately handle recent AI papers and their publication status.
 
-### 3.2 API 접근 방법
+### 3.2 API access
 
 ```http
 GET https://dblp.org/search/publ/api?q=<urlencoded-title>&format=json&h=20
@@ -145,11 +145,11 @@ curl -L -H 'Accept: application/vnd.citationstyles.csl+json' 'https://doi.org/<d
 curl -L -H 'Accept: application/x-bibtex' 'https://doi.org/<doi>'
 ```
 
-가능하면 구조화된 원본 데이터를 사용하고, BibTeX는 적절한 parser를 통해 읽는다. DOI content negotiation은 여러 DOI 등록기관을 지원하지만 스키마 변환 과정에서 정보가 누락될 수 있다. HTML landing page를 BibTeX로 오인하지 않도록 HTTP status, content type, 실제 parse 결과를 확인한다.
+Use structured source data where possible, and read BibTeX through a proper parser. DOI content negotiation supports several DOI registration agencies, but information can be lost in the schema conversion. Check the HTTP status, content type and actual parse result so that an HTML landing page is not mistaken for BibTeX.
 
-DBLP, Crossref, arXiv는 일반적인 공개 조회에 유료 계정이 필요하지 않으므로 MVP를 무료 API 기반으로 설계할 수 있다. 단, 무료와 무제한/상업적 재사용 허용은 다른 개념이다. Provider마다 최신 API 제한, User-Agent/contact 요청, 라이선스, 캐싱 조건, 접근 정책을 확인하고 기록해야 한다. 공식 Proceedings의 웹 접근 가능성이 자동화 수집 허가를 의미하지 않는다. 이전 대화에서 제시한 호출 한도 수치는 변경 가능성이 있어 고정 사양에서 제외한다.
+DBLP, Crossref and arXiv need no paid account for ordinary public lookups, so the MVP can be designed on free APIs. However, free is not the same as unlimited or as permission for commercial reuse. For each Provider, check and record the current API limits, User-Agent/contact requests, license, caching terms and access policy. That official proceedings are reachable on the web does not mean automated collection is permitted. Rate-limit numbers given in an earlier conversation may change, so they are left out of the fixed spec.
 
-## 4. Citation Engine 아키텍처
+## 4. Citation Engine architecture
 
 ```mermaid
 flowchart TD
@@ -173,7 +173,7 @@ flowchart TD
   U --> X[Copy to clipboard / optional .bib export]
 ```
 
-### 4.1 모듈 경계 (언어 독립적 설계 제안)
+### 4.1 Module boundaries (Proposed: language-independent design)
 
 ```text
 PdfMetadataExtractor
@@ -190,14 +190,14 @@ BibTeXValidator              # parse / mandatory fields / escaping / key checks
 CitationStore                # records, provenance, selected version, cached results
 ```
 
-기존 Folio 저장소 구조, 기술 스택, PDF 처리 방식, local storage 및 UI 패턴을 먼저 파악한다. 위 이름은 설계 예시이며 새 언어, 서버, 런타임을 강제로 도입하지 않는다.
+First get to know the existing Folio repository structure, tech stack, PDF handling, local storage and UI patterns. The names above are design examples; do not force a new language, server or runtime.
 
 ### 4.2 Canonical data model
 
-`work`(연구 결과의 개념적 동일성)와 `manifestation`(개별 preprint/학회/저널 출판 레코드)을 구분한다.
+Distinguish `work` (the conceptual identity of a research result) from `manifestation` (an individual preprint/conference/journal publication record).
 
 ```ts
-// 개념적 TypeScript 의사 코드; 실제 스키마는 기존 앱 기술 스택에 맞출 것.
+// Conceptual TypeScript pseudo-code; fit the real schema to the app's existing stack.
 type Evidence<T> = {
   value: T;
   provider: string;
@@ -210,7 +210,7 @@ type Person = {
   given?: string;
   family?: string;
   suffix?: string;
-  literal?: string; // 단체 저자 또는 안전하게 분리할 수 없는 이름
+  literal?: string; // corporate author, or a name that cannot be split safely
   orcid?: string;
 };
 type PublicationStatus =
@@ -218,70 +218,70 @@ type PublicationStatus =
   'withdrawn' | 'retracted' | 'unknown';
 ```
 
-논문 레코드는 제목, 순서가 보존된 저자, publication type/status, 연도 및 날짜(online/issue/최초 공개/수정본 구분), venue id/name/track, pages, article number, volume, issue, series, publisher, editor, DOI, URL, arXiv ID/version/category, OpenReview/DBLP ID, relation, evidence, 충돌 및 누락 상태를 보존한다. 내부 필드명과 BibTeX 필드명을 분리한다.
+A paper record keeps the title, authors in order, publication type/status, year and dates (online/issue/first release/revision kept apart), venue id/name/track, pages, article number, volume, issue, series, publisher, editor, DOI, URL, arXiv ID/version/category, OpenReview/DBLP ID, relations, evidence, and conflict and missing states. Internal field names are kept separate from BibTeX field names.
 
-각 필드에는 provenance(출처)를 저장한다. 원본 응답 또는 필요한 근거를 보관하고, 정규화된 값 및 사용자 수정값을 구분한다. CSL-JSON은 상호운용성 참고용으로 유용하지만 출처 및 버전 관계에 필요한 Folio 고유 필드를 별도로 관리한다.
+Store provenance (source) for each field. Keep the original response or the evidence needed, and keep normalized values apart from user edits. CSL-JSON is useful as an interoperability reference, but the Folio-specific fields needed for sources and version relations are managed separately.
 
-## 5. 논문 식별 및 출판 버전 결정
+## 5. Paper identification and published-version decision
 
-### 5.1 기본 순서
+### 5.1 Basic order
 
-1. PDF 첫 페이지와 내장 메타데이터에서 제목·저자·DOI·arXiv ID 추출. 파일명은 보조 단서. 문서 전체의 References에 등장하는 DOI를 대상 논문의 DOI로 선택하지 않도록 위치와 문맥을 검증한다.
-2. 명시적 식별자 조회 및 제목/저자 검색을 수행. 동일 논문의 정식 출판 버전 탐색을 위해 필요한 Provider를 병렬 또는 단계적으로 조회한다.
-3. 후보를 work 단위로 묶되 개별 출판 버전은 구분한다. 정규화된 제목, 저자, 연도, ID, 공식 cross-link를 비교한다.
-4. 모호하지 않을 때만 자동 확정. 불명확한 경우 선택 후보를 표시한다.
-5. 동일 manifestation으로 검증된 데이터만 필드별 보완한다. 전체 BibTeX를 무조건 합치지 않는다.
-6. 사용자가 명시적으로 특정 버전을 선택한 경우 이를 유지한다. 기본은 검증된 정식 출판본 우선이다.
+1. Extract title, authors, DOI and arXiv ID from the PDF's first page and embedded metadata. The file name is a secondary clue. Check position and context so that a DOI appearing in the document's References is not picked as the target paper's DOI.
+2. Look up explicit identifiers and search by title/author. Query the needed Providers in parallel or in stages to find the published version of the same paper.
+3. Group candidates by work while keeping individual published versions apart. Compare normalized title, authors, year, IDs and official cross-links.
+4. Confirm automatically only when unambiguous. When unclear, show the candidates to choose from.
+5. Fill fields only from data verified to be the same manifestation. Never merge whole BibTeX entries blindly.
+6. If the user explicitly picks a specific version, keep it. By default the verified published version comes first.
 
-| 증거 | 기본 동작 |
+| Evidence | Default behaviour |
 | --- | --- |
-| DOI/arXiv ID 정확히 일치 + 제목·저자에 중대한 모순 없음 | 해당 레코드 자동 선택 가능 |
-| 공식적으로 연결된 preprint ↔ publication | 동일 work 관계 인정 가능 |
-| 정규화 제목 및 저자 전체 일치 + 버전 증거 충분 | 자동 선택 후보 |
-| 제목 변경, 저자 추가, 유사 제목 다수 | 추가 근거 조회; 필요 시 Jev/수동 확인 |
-| 동일 제목만 존재 | 자동 확정 금지 |
-| 서로 다른 DOI | 곧바로 동일 출판본으로 병합 금지; 별도 버전 관계 여부 검증 |
-| 식별자가 다른 논문을 가리키는 등 명백한 충돌 | 자동 확정 금지 |
-| API 실패/타임아웃 | 조회 실패 또는 부분 결과로 구분; 미출판으로 확정 금지 |
+| Exact DOI/arXiv ID match + no serious contradiction in title/authors | That record may be selected automatically |
+| Officially linked preprint ↔ publication | Same-work relation may be accepted |
+| Normalized title and full author list match + enough version evidence | Candidate for automatic selection |
+| Title changed, authors added, many similar titles | Look up more evidence; Jev/manual check if needed |
+| Only the same title | No automatic confirmation |
+| Different DOIs | Do not merge straight into the same published version; check whether a separate version relation exists |
+| Clear conflict, e.g. an identifier pointing to a different paper | No automatic confirmation |
+| API failure/timeout | Classify as lookup failure or partial result; never conclude unpublished |
 
-제목·저자 유사도 알고리즘 및 threshold는 실제 데이터셋에서 보정한다. 임의의 `0.9` 같은 기준을 최종 규격으로 정하지 않는다. 검색 결과 부재는 미출판의 증명이 아니다.
+Calibrate the title/author similarity algorithm and thresholds on a real dataset. Do not make an arbitrary cutoff such as `0.9` the final spec. An empty search result is not proof that a paper is unpublished.
 
-### 5.2 출판 버전 선택 정책
+### 5.2 Published-version selection policy
 
-| 상황 | 정책 |
+| Situation | Policy |
 | --- | --- |
-| arXiv만 확인 | 검증된 arXiv preprint 출력; 정식본 미확인 상태 표시 |
-| arXiv와 동일 연구의 정식 학회 논문 | 정식 학회본 기본 선택 |
-| 정식 저널 논문과 동일한 preprint | 정식 저널본 기본 선택 |
-| 학회 논문 및 저널 확장판 | 서로 다른 출판물로 유지; 무조건 최신 저널로 대체하지 않음 |
-| Workshop/Findings/Main | 각각의 트랙 및 출판 정체성 보존; 자동 합치기 금지 |
-| OpenReview 공개 submission | 채택/출판이 확인되지 않으면 preprint/submitted로 분류 |
-| ICLR 공식 출판본 | 공식 venue/status 검증 후 `@inproceedings` |
-| 채택되었으나 Proceedings 미출판 | accepted 상태 별도 표시; 존재하지 않는 volume/pages/DOI 생성 금지 |
-| 철회/취소/retraction | 경고하고 자동 추천 제외; 사용자가 필요 시 명시적으로 선택 |
-| 특정 arXiv 수정본 인용 | 해당 version의 제목·저자·연도·ID를 사용 |
+| Only arXiv found | Output the verified arXiv preprint; show that the published version is unconfirmed |
+| arXiv and a published conference paper of the same work | Conference version selected by default |
+| Published journal paper and the same preprint | Journal version selected by default |
+| Conference paper and extended journal version | Keep as different publications; do not blindly replace with the newer journal version |
+| Workshop/Findings/Main | Keep each track and publication identity; no automatic merging |
+| Public OpenReview submission | Classify as preprint/submitted unless acceptance/publication is confirmed |
+| Official ICLR published version | `@inproceedings` after verifying the official venue/status |
+| Accepted but proceedings not yet published | Show the accepted status separately; never invent nonexistent volume/pages/DOI |
+| Withdrawn/cancelled/retraction | Warn and exclude from automatic recommendation; the user can select it explicitly if needed |
+| Citing a specific arXiv revision | Use that version's title, authors, year and ID |
 
-논문에 존재하는 구체적 내용이 preprint에만 있거나 정식본과 상당히 달라졌다면 사용자가 PDF에 해당하는 버전을 직접 선택할 수 있어야 한다.
+If specific content in the paper exists only in the preprint, or the published version differs substantially, the user must be able to pick the version that matches the PDF directly.
 
-### 5.3 필드별 충돌 및 누락 처리
+### 5.3 Per-field conflicts and missing fields
 
-- 출판사/공식 Proceedings의 정확한 출판 기록 및 DOI 등록정보를 우선 근거로 삼고, DBLP는 CS 식별과 venue 정리에 적극 활용한다. 단일 Provider의 전 필드가 항상 우수하다고 가정하지 않는다.
-- arXiv 필드는 arXiv 레코드 자체를 우선한다. 학회 연도와 arXiv 연도, 서로 다른 판본의 저자 목록 및 페이지를 섞지 않는다.
-- 충돌이 해결되지 않은 핵심 필드는 사용자 확인 대상으로 남긴다. 비핵심 필드의 누락은 허용한다. 빈 필드나 추측값을 출력하지 않는다.
-- 페이지가 본래 없는 ICLR/OpenReview 논문이나 article number 기반 저널은 결손으로 처리하지 않는다. PDF의 자체 페이지 수를 출판 페이지 범위로 변환하지 않는다.
-- `missing`, `not_applicable`, `conflict`, `unavailable`을 구분한다. 완전성은 실제 적용 가능한 필드 기준으로 판단한다.
+- Use the exact publication record of the publisher/official proceedings and the DOI registration data as primary evidence, and make active use of DBLP for CS identification and venue cleanup. Do not assume that every field of a single Provider is always better.
+- For arXiv fields, the arXiv record itself comes first. Do not mix the conference year with the arXiv year, or author lists and pages from different versions.
+- Unresolved conflicts in core fields are left for the user to confirm. Missing non-core fields are allowed. Never output empty fields or guessed values.
+- ICLR/OpenReview papers that have no pages by nature, and journals based on article numbers, are not treated as missing data. Do not turn the PDF's own page count into a published page range.
+- Distinguish `missing`, `not_applicable`, `conflict`, `unavailable`. Completeness is judged against the fields that actually apply.
 
-## 6. Jev (선택적 후보 평가)
+## 6. Jev (optional candidate rating)
 
-TypeSafe의 Jev는 미리 정의된 선택지에 대한 typed answer를 반환하는 판단 모델이다. 공식 문서의 Choice는 선택 결과, 확률, confidence를 반환한다. 일반 텍스트를 생성하는 LLM과 달리 출력 후보를 제한할 수 있지만 잘못된 판단까지 방지하는 것은 아니다.
+TypeSafe's Jev is a decision model that returns a typed answer over predefined options. Per the official docs, a Choice returns the selected result, probabilities and confidence. Unlike an LLM that generates free text it can restrict the output to the candidates, but it does not prevent wrong judgments.
 
-### 연결 원칙
+### Connection principles
 
-- 기본값 OFF, optional BYOK. API key가 없거나 실패해도 정상적으로 조회/복사/수동 선택 가능.
-- 로컬의 결정론적 검증으로 확정되지 않는 사례에서만 선택적으로 사용.
-- PDF 전체를 보내지 않고, 사용자에게 알린 뒤 필요한 제목·저자·연도·abstract 일부/공개 메타데이터만 전송. 미공개·익명 심사 자료는 기본 전송 금지. API key는 OS secure storage 등 기존 앱 보안 체계 활용.
-- Jev가 BibTeX를 작성하거나 서지 필드를 수정하거나 새로운 ID/학회명을 만들지 못하도록 인터페이스 제한.
-- 반환된 후보는 다시 결정론적 검증. 추가 증거가 없으면 자동 확정하지 않고 사용자 확인. `None` 옵션과 높은 confidence도 정답 보장은 아님.
+- Off by default, optional BYOK. Lookup/copy/manual selection work normally without an API key or when it fails.
+- Used, optionally, only for cases that local deterministic checks do not settle.
+- Never send the whole PDF; after telling the user, send only the needed title, authors, year, part of the abstract / public metadata. Unpublished or anonymous-review material is not sent by default. The API key uses the app's existing security setup, such as OS secure storage.
+- Restrict the interface so that Jev cannot write BibTeX, change bibliographic fields, or invent new IDs/venue names.
+- Returned candidates go through deterministic checks again. Without additional evidence, do not confirm automatically; ask the user. A `None` option and high confidence do not guarantee a correct answer either.
 
 ```text
 State: Target metadata + already retrieved candidate records
@@ -291,51 +291,51 @@ Output: existing candidate IDs, choice/probabilities/confidence
 Postcondition: hard conflicts cannot be overridden; require supporting evidence
 ```
 
-대체 가능한 `SemanticResolver` 인터페이스를 사용하고, 실제 도입 여부는 deterministic-only baseline과 비교한 뒤 결정한다. 모델 버전, 사용 비용, API schema, confidence calibration, 후보 순서 민감도는 실험으로 확인한다. 초기 조사에서 직접적으로 유사한 Jev 기반 BibTeX 도구를 찾지 못했지만 최초 구현을 주장할 근거는 아니다. 가격은 변경 가능하므로 사양에 고정하지 않는다.
+Use a swappable `SemanticResolver` interface, and decide whether to adopt it after comparing against a deterministic-only baseline. Model version, cost, API schema, confidence calibration and sensitivity to candidate order are to be checked by experiment. The initial research found no directly similar Jev-based BibTeX tool, but that is no basis for claiming a first implementation. Prices change, so they are not fixed in the spec.
 
-## 7. Folio BibTeX 규격 후보 (Folio Citation Standard v0.1)
+## 7. Folio BibTeX spec candidate (Folio Citation Standard v0.1)
 
-### 7.1 호환성 및 세 프리셋
+### 7.1 Compatibility and the three presets
 
-Classic BibTeX를 기본으로 사용한다. 주요 AI/CS 학회가 제공하는 `.bst` 및 Overleaf 환경에서 사용할 수 있어야 한다. BibLaTeX 전용 entry type이나 외부 macro/별도 `@proceedings` 레코드의 존재에 의존하지 않는다.
+Classic BibTeX is the default. It must work with the `.bst` files provided by the major AI/CS venues and in Overleaf. Do not rely on BibLaTeX-only entry types, external macros, or the existence of separate `@proceedings` records.
 
-| 필드 | Compact | Standard (기본) | Extended |
+| Field | Compact | Standard (default) | Extended |
 | --- | :---: | :---: | :---: |
-| title, author, year | 포함 | 포함 | 포함 |
-| booktitle / journal | 포함 | 포함 | 포함 |
-| pages (존재하는 경우) | 포함 | 포함 | 포함 |
-| volume / number (해당되는 경우) | 포함 | 포함 | 포함 |
-| DOI | 조건부* | 포함 | 포함 |
-| URL | 조건부* | 조건부* | 포함 |
-| publisher / series / editor | 필수·식별에 필요 시 | 의미 있는 경우 | 포함 |
-| month / address / ISBN / ISSN | 필수·식별에 필요 시 | 보통 제외 | 포함 |
-| arXiv 식별자 | 포함 | 포함 | 포함 |
-| note | 의미상 필요한 경우 | 의미상 필요한 경우 | 의미상 필요한 경우 |
-| abstract / keywords / timestamp / bibsource | 제외 | 제외 | 제외 |
+| title, author, year | Included | Included | Included |
+| booktitle / journal | Included | Included | Included |
+| pages (if present) | Included | Included | Included |
+| volume / number (if applicable) | Included | Included | Included |
+| DOI | Conditional* | Included | Included |
+| URL | Conditional* | Conditional* | Included |
+| publisher / series / editor | If required or needed for identification | When meaningful | Included |
+| month / address / ISBN / ISSN | If required or needed for identification | Usually excluded | Included |
+| arXiv identifier | Included | Included | Included |
+| note | When needed for meaning | When needed for meaning | When needed for meaning |
+| abstract / keywords / timestamp / bibsource | Excluded | Excluded | Excluded |
 
-모든 `포함`은 존재하고 검증된 경우에 한한다. *DOI 또는 URL은 논문을 정확하게 식별하는 데 필요한 경우 Compact에서도 보존한다. Standard에서는 DOI가 없으면 공식 landing URL을 유지하며, DOI가 있더라도 학회 요구나 식별상 필요한 경우 URL을 함께 출력한다. 이 정책은 이전 제안(Compact DOI 일괄 제외)을 정확한 식별자 보존이라는 목표에 맞추어 보완한 것이다. ACL/ARR 등에서는 정확한 식별자가 중요하다. **Compact가 필수 필드를 삭제하거나 잘못된 정보를 출력해서는 안 된다.**
+Every `Included` applies only when the field exists and is verified. *A DOI or URL is kept even in Compact when it is needed to identify the paper exactly. In Standard the official landing URL is kept when there is no DOI, and even with a DOI the URL is also output when the venue requires it or it is needed for identification. This policy refines an earlier proposal (drop the DOI from Compact entirely) to fit the goal of preserving exact identifiers. Exact identifiers matter for ACL/ARR and others. **Compact must never drop required fields or output wrong information.**
 
-Classic BibTeX에서 `eid`/article-number는 `.bst`마다 지원이 다르므로 내부 모델에 반드시 보존하고, 검증된 article number의 `pages` 또는 `note` 호환 출력 정책을 실제 스타일 테스트 후 확정한다. ISSN/ISBN은 해당 entry에 맞을 때만 포함한다.
+In Classic BibTeX, support for `eid`/article-number varies by `.bst`, so it must be kept in the internal model; the output policy for a verified article number (`pages`- or `note`-compatible) is settled after real style tests. ISSN/ISBN are included only when they fit the entry.
 
 ### 7.2 Entry type
 
 | Publication type | Classic BibTeX type |
 | --- | --- |
-| Conference / 정식 Workshop Proceedings | `@inproceedings` |
+| Conference / official Workshop Proceedings | `@inproceedings` |
 | Journal | `@article` |
-| arXiv / 일반 preprint | `@misc` |
+| arXiv / general preprint | `@misc` |
 | Technical report | `@techreport` |
 | Thesis | `@phdthesis` / `@mastersthesis` |
 | Book / chapter | `@book` / `@incollection` |
-| Website / software 등 | `@misc` (후속 범위) |
+| Website / software, etc. | `@misc` (later scope) |
 
-타입별 필수 필드도 적용한다. 예를 들어 `@inproceedings`는 author/title/booktitle/year, `@article`은 author/title/journal/year, `@techreport`는 institution, thesis는 school 등을 갖추도록 한다. 고전 BibTeX에서 `@misc`에 필수 필드가 없더라도 Folio는 논문 인용에 title/author/year/확인 가능한 식별 근거를 요구한다. 누락되면 경고 또는 미확정 상태로 표시한다.
+Required fields per type also apply. For example, `@inproceedings` needs author/title/booktitle/year, `@article` author/title/journal/year, `@techreport` institution, a thesis school, and so on. Even though classic BibTeX has no required fields for `@misc`, Folio requires title/author/year/verifiable identifying evidence for paper citations. If any is missing, show a warning or an unconfirmed state.
 
-### 7.3 arXiv 처리 상세
+### 7.3 arXiv handling in detail
 
-AI 분야에서 `@article` + `journal = {arXiv preprint arXiv:...}`가 널리 쓰이지만, arXiv 자체는 저널이 아니다. arXiv 공식 export는 `@misc` + `eprint`, `archivePrefix`, `primaryClass`, URL을 제공한다. Folio 자체 기본 정책은 **`@misc` + `howpublished`**로 제안한다. 기존 `.bst`에서도 식별자가 표시될 가능성을 높이기 위함이다. `eprint` 등은 내부에 보존하되, 기본 출력에서는 중복 표시 우려가 있어 제외한다. 실제 주요 템플릿 테스트 후 최종 확정한다.
+In AI, `@article` + `journal = {arXiv preprint arXiv:...}` is widely used, but arXiv itself is not a journal. arXiv's official export gives `@misc` + `eprint`, `archivePrefix`, `primaryClass`, URL. Folio's own default policy is proposed as **`@misc` + `howpublished`**, to make it more likely that existing `.bst` files show the identifier. `eprint` and the like are kept internally but left out of the default output for fear of duplicate display. The final decision comes after testing the major templates.
 
-Standard 예시 (가상의 preprint; 실제 데이터 출력 형식만 설명):
+Standard example (a fictional preprint; only illustrates the output format for real data):
 
 ```bibtex
 @misc{example2026paper,
@@ -347,75 +347,75 @@ Standard 예시 (가상의 preprint; 실제 데이터 출력 형식만 설명):
 }
 ```
 
-위 예시는 가상의 논문과 placeholder ID로, 실제 인용에 사용하지 않는다. Compact는 `howpublished`의 arXiv ID를 유지하고 URL을 생략할 수 있다. Standard는 검증된 DOI가 있으면 추가한다. Extended는 공식 URL 및 해당 버전의 확인된 날짜 등을 추가한다. `10.48550/arXiv.<id>` 형식을 알고 있더라도 실제 DataCite 등록과 해당 논문 일치를 확인하지 않고 생성하지 않는다.
+The example above is a fictional paper with a placeholder ID; do not use it in real citations. Compact keeps the arXiv ID in `howpublished` and may drop the URL. Standard adds a verified DOI if there is one. Extended adds the official URL, the verified dates of that version, etc. Even though the `10.48550/arXiv.<id>` form is known, do not generate it without confirming the actual DataCite registration and that it matches the paper.
 
-버전 정책 제안:
+Version policy (Proposed):
 
-- 일반 preprint 인용은 원칙적으로 최초 공개 연도 및 unversioned ID 사용. 내부에 최초 공개/최신 수정 날짜 모두 보존.
-- 최초 버전과 최신 버전의 제목·저자가 실질적으로 다른 경우, 최초 연도와 최신 메타데이터를 무조건 섞지 않는다. 선택한 특정 버전의 날짜, title, authors, `vN` ID를 일치시킨다.
-- 특정 version을 지칭한다면 `vN` ID, version 연도 및 공식 version URL 사용. 버전 전용 DOI는 등록 확인 시에만 사용.
-- 동일 연구의 정식본 확인 시 해당 정식 출판 연도 및 metadata 사용. 이미 발급된 citation key는 자동 변경하지 않는다.
+- A general preprint citation uses the first-release year and the unversioned ID by default. Both the first-release and the latest-revision dates are kept internally.
+- When the title/authors of the first and latest versions differ materially, do not blindly mix the first year with the latest metadata. Make the date, title, authors and `vN` ID consistent with the specific version chosen.
+- When referring to a specific version, use the `vN` ID, that version's year and the official version URL. Use a version-specific DOI only when its registration is confirmed.
+- When a published version of the same work is confirmed, use its publication year and metadata. A citation key already issued is not changed automatically.
 
 ### 7.4 Citation key
 
-기본 생성 규칙 후보: `firstAuthorSurname + year + firstSignificantTitleWord`.
+Candidate default rule: `firstAuthorSurname + year + firstSignificantTitleWord`.
 
-예: `vaswani2017attention`, `he2016deep`, `kirillov2023segment`, `devlin2019bert`.
+Examples: `vaswani2017attention`, `he2016deep`, `kirillov2023segment`, `devlin2019bert`.
 
-- 영문 소문자, ASCII 안전 문자. Unicode 이름을 key에만 transliteration할 때 결정론적인 라이브러리 사용. 실제 author 필드의 원문은 보존한다.
-- 영문 stopword(A, An, The 등)를 제외한 제목 첫 유효 단어. 고정된 stopword 목록과 규칙 버전을 유지한다.
-- 동명이인/동일 key 충돌 시 `a`, `b`, `c` suffix. 라이브러리 단위 할당 및 지속성 유지. 빈 author/연도 등의 예외도 명시적으로 처리한다.
-- 프리셋, 재조회, 출판본 변경으로 기존 발급 key를 바꾸지 않는다. 사용자가 원하는 경우만 변경.
-- 외부 Overleaf `.bib`를 읽지 않는 이상 외부 key 충돌은 보장할 수 없다. 추후 기존 `.bib` 가져오기/충돌 검사를 지원할 수 있다.
+- Lowercase English letters, ASCII-safe characters. When transliterating Unicode names for the key only, use a deterministic library. The original text of the actual author field is kept.
+- The first significant word of the title, skipping English stopwords (A, An, The, etc.). Keep a fixed stopword list and a rule version.
+- On a collision (same-name authors, same key), add the suffix `a`, `b`, `c`. Allocated per library and kept persistent. Exceptions such as an empty author/year are handled explicitly.
+- Presets, re-lookup and changing to the published version never change an issued key. It changes only when the user wants it to.
+- Unless an external Overleaf `.bib` is read, collisions with external keys cannot be ruled out. Importing an existing `.bib` / collision checking may be supported later.
 
-### 7.5 저자·제목·venue
+### 7.5 Authors, title, venue
 
-저자: `Last, First`를 기본으로 하되 신뢰 가능한 구조화된 이름 데이터에 한한다. 전체 저자 목록 및 순서를 보존하고 `et al.`로 축약하지 않는다. 원문에 이니셜만 있으면 확장 추측 금지. 복합 성씨, particle, suffix, 한글·중국어 이름, 단체 저자(추가 중괄호) 및 이름 순서를 테스트한다. 안전하게 분리할 수 없는 이름은 원형을 보존한다.
+Authors: `Last, First` by default, but only with trusted structured name data. Keep the full author list and order; never abbreviate to `et al.`. If the original has only initials, do not guess the expansion. Test compound surnames, particles, suffixes, Korean and Chinese names, corporate authors (extra braces) and name order. Names that cannot be split safely are kept in their original form.
 
-제목: 원문을 보존하고 BERT, GPT-4, SAM 2, ImageNet 등 약어/고유명사의 대소문자 보호를 위한 중괄호를 추가할 수 있다. 원본 보호용 brace를 유지하고, 정규식/사전으로 안전한 경우만 추가 보호한다. 제목 전체를 무조건 이중 중괄호로 감싸거나 LLM으로 Title Case를 교정하지 않는다. 기존 TeX macro, 수식, 특수문자도 보존한다.
+Title: keep the original; braces may be added to protect the case of acronyms/proper nouns such as BERT, GPT-4, SAM 2, ImageNet. Keep protective braces from the source, and add protection only where a regex/dictionary makes it safe. Never wrap the whole title in double braces unconditionally or fix Title Case with an LLM. Existing TeX macros, math and special characters are also kept.
 
-Venue Registry: `venueId + year + track` 기반으로 공식 명칭을 관리한다. 모든 프리셋에서 동일한 학회명을 사용하고 Compact라고 해서 학회명을 약어만으로 출력하지 않는다. 학회명 축약은 추후 별도 정책으로 고려할 수 있다.
+Venue Registry: manage official names by `venueId + year + track`. Use the same venue name in every preset; Compact does not output the venue as an abbreviation only. Abbreviating venue names may be considered later as a separate policy.
 
-| venueId | 대표 명칭 (연도별 실제 명칭 확인 필요) |
+| venueId | Representative name (actual name per year needs verification) |
 | --- | --- |
 | cvpr | Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition |
 | iccv | Proceedings of the IEEE/CVF International Conference on Computer Vision |
-| eccv | European Conference on Computer Vision (LNCS volume 및 part 별도 보존) |
+| eccv | European Conference on Computer Vision (LNCS volume and part kept separately) |
 | neurips | Advances in Neural Information Processing Systems |
-| icml | Proceedings of the International Conference on Machine Learning (실제 ordinal/volume 확인) |
+| icml | Proceedings of the International Conference on Machine Learning (check the actual ordinal/volume) |
 | iclr | International Conference on Learning Representations |
 | aaai | Proceedings of the AAAI Conference on Artificial Intelligence |
 | acl | Proceedings of the Annual Meeting of the Association for Computational Linguistics |
 | wacv | Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision |
 | acmmm | Proceedings of the ACM International Conference on Multimedia |
 
-위 표는 alias 정리 출발점이지 모든 연도에 적용할 정확한 문자열 사전이 아니다. 과거 IEEE/CVF 표기, NIPS, ACL Findings, workshop, demo/short track, 실제 Proceedings 이름과 ordinal을 확인한다. 임의로 합성한 공식 명칭을 출력하지 않고 알려지지 않은 venue는 원본 공식 명칭 유지.
+The table above is a starting point for cleaning up aliases, not an exact string dictionary for every year. Check older IEEE/CVF forms, NIPS, ACL Findings, workshops, demo/short tracks, and the actual proceedings names and ordinals. Never output an arbitrarily synthesized official name; for an unknown venue keep the source's official name.
 
-### 7.6 Serializer 규칙
+### 7.6 Serializer rules
 
-| 항목 | 기본 제안 |
+| Item | Default (Proposed) |
 | --- | --- |
-| Entry/field case | 소문자 (필요한 표준 호환 필드 alias는 별도 처리) |
-| Indentation | 공백 2칸 |
-| Alignment | entry 내부 등호 정렬 |
-| String values | 중괄호 |
-| Field ordering | 타입별 고정 순서, 동일한 순서를 세 프리셋에서 공유 |
-| Field order 예시 | title, author, booktitle/journal/howpublished, year, pages, volume, number, doi, url, series, publisher, editor, month, address, isbn, issn, note |
-| Line wrapping | 기본 한 필드 한 줄; 임의 줄바꿈으로 값이 변경되지 않도록 처리 |
-| Pages | `770--778` (확인된 범위만 정규화) |
-| DOI | `10.xxx/...` bare identifier (URL prefix 제거; 원본 ID 의미 유지) |
-| URL | 공식 landing URL 우선; 추적 파라미터/임의 링크 금지 |
-| Empty fields | 생략 |
-| Last field comma | 생략 |
-| Entries | 빈 줄 1개로 구분, UTF-8 파일/클립보드 |
-| External dependencies | `@string` 및 외부 crossref entry를 필요로 하지 않도록 인라인 해석 |
-| LaTeX escaping | 실제 parser/serializer 사용; 기존 macro 및 brace를 이중 escaping하지 않음 |
+| Entry/field case | Lowercase (standard-compatible field aliases handled separately where needed) |
+| Indentation | 2 spaces |
+| Alignment | Equals signs aligned within an entry |
+| String values | Braces |
+| Field ordering | Fixed order per type; the same order shared by all three presets |
+| Field order example | title, author, booktitle/journal/howpublished, year, pages, volume, number, doi, url, series, publisher, editor, month, address, isbn, issn, note |
+| Line wrapping | One field per line by default; arbitrary line breaks must never change a value |
+| Pages | `770--778` (normalize verified ranges only) |
+| DOI | `10.xxx/...` bare identifier (URL prefix removed; the meaning of the original ID kept) |
+| URL | Official landing URL first; no tracking parameters or arbitrary links |
+| Empty fields | Omitted |
+| Last field comma | Omitted |
+| Entries | Separated by 1 blank line; UTF-8 file/clipboard |
+| External dependencies | Resolved inline so that no `@string` or external crossref entry is needed |
+| LaTeX escaping | Use a real parser/serializer; do not double-escape existing macros and braces |
 
-Classic BibTeX + pdfLaTeX에서 Unicode가 항상 안전한 것은 아니다. 사용 가능한 Unicode→LaTeX 변환을 검증하고, 표현 불가능한 문자 또는 이름은 데이터 손실 없이 경고한다. 실제 엔진 및 template 조합을 테스트하여 기본 인코딩 정책을 확정한다. `%`, `&`, `_`, `#`, `$`, `{}`, `\\`, 악센트, 수식, URL/DOI 필드별 처리 차이를 테스트한다.
+Unicode is not always safe in Classic BibTeX + pdfLaTeX. Verify the available Unicode→LaTeX conversion, and warn about characters or names that cannot be represented, without losing data. Settle the default encoding policy by testing real engine and template combinations. Test how `%`, `&`, `_`, `#`, `$`, `{}`, `\\`, accents, math and URL/DOI fields are each handled.
 
-### 7.7 동일 출판본의 세 프리셋 예시
+### 7.7 The three presets for one published version
 
-ResNet의 CVPR 2016 출판정보를 이용한 제안 형식이다. 아래 출력은 실제 API 결과를 그대로 복사한 것이 아니며 정식 fixture로 채택하기 전 공식 레코드와 다시 비교한다. Compact에서 DOI를 선택적으로 유지한다는 규칙과 아래 예시(페이지 및 공식 venue로 식별 충분하다고 가정)를 함께 적용한다.
+A proposed format using ResNet's CVPR 2016 publication data. The output below is not copied verbatim from an actual API result; compare it with the official record again before adopting it as a formal fixture. The rule that Compact keeps the DOI selectively applies together with the example below (which assumes the pages and the official venue are enough to identify the paper).
 
 **Compact**
 
@@ -457,167 +457,167 @@ ResNet의 CVPR 2016 출판정보를 이용한 제안 형식이다. 아래 출력
 }
 ```
 
-프리셋은 포함 필드만 변경한다. Extended에서 추가 메타데이터가 실제로 없으면 Standard와 동일한 결과가 나와도 정상이다. Extended의 URL이 DOI URL과 동일 식별자를 반복하는 경우 허용 여부는 스타일 테스트 후 확정한다.
+Presets only change which fields are included. If Extended has no extra metadata, output identical to Standard is normal. Whether Extended's URL may repeat the same identifier as the DOI URL is decided after style tests.
 
-## 8. 기존 구현 및 참고 프로젝트
+## 8. Existing implementations and reference projects
 
-독창성 경쟁을 목표로 하지 않는다. 이미 비슷한 프로젝트가 존재한다는 것은 불편함이 여러 사용자에게 발생한다는 정성적인 증거다. 시장 규모, 수익화 가능성, 기존 도구 대비 정확도 우위를 입증하는 것은 아니다.
+Competing on originality is not the goal. That similar projects already exist is qualitative evidence that the pain is felt by several users. It does not prove market size, monetization potential, or better accuracy than existing tools.
 
-| 프로젝트 | 참고할 부분 | 링크 |
+| Project | What to learn from it | Link |
 | --- | --- | --- |
-| TheRightBibTeX | 가장 가까운 Citation Engine. 다중 소스 병렬 조회, 동일 work 그룹핑 및 version 구분, 필드별 출처, 출판본 우선, key 유지, 폴더·로컬 웹 UI, recorded fixtures. 공개 설명 기준 15개 이상 Provider. | [GitHub](https://github.com/marcpinet/therightbibtex), [PyPI](https://pypi.org/project/therightbibtex/) |
-| BibCleaner | 기존 `.bib` 정리 및 누락 정보 보완, venue 및 이름 정규화 참고. | [GitHub](https://github.com/hzahera/BibCleaner) |
-| Rebiber | DBLP/ACL 공식 출판 레코드 기반으로 기존 arXiv 인용을 갱신하는 방식. | [GitHub](https://github.com/yuchenlin/rebiber) |
-| Better BibTeX for Zotero | key 생성/고정, LaTeX 변환, BibTeX export 구현 참고. | [Docs](https://retorque.re/zotero-better-bibtex/), [GitHub](https://github.com/retorquere/zotero-better-bibtex) |
-| BibTeX Tidy | 기존 BibTeX 문자열 포맷 정리와 parser/formatter 참고. | [GitHub](https://github.com/FlamingTempura/bibtex-tidy) |
-| Citation.js | CSL-JSON/BibTeX 등의 변환 및 structured metadata 처리 참고. | [GitHub](https://github.com/citation-js/citation-js) |
-| Lume | 제품 형태가 유사한 로컬 academic paper organizer; PDF, AI 및 메타데이터 UX 참고. 공개 repo는 Prototype Stage로 표기. | [GitHub](https://github.com/LumeResearch/Lume) |
-| Papyrus | macOS/iOS 기반 연구 논문 열람·정리 앱의 UX 참고. | [Website](https://zendax673.github.io/papyrus-release/index.html) |
-| Zotero / Paperpile / JabRef | 기존 사용자 워크플로우 및 비교 평가의 baseline. | [Zotero](https://www.zotero.org/), [Paperpile](https://paperpile.com/), [JabRef](https://www.jabref.org/) |
+| TheRightBibTeX | The closest Citation Engine. Parallel multi-source lookup, same-work grouping and version distinction, per-field sources, published version first, key preservation, folders and a local web UI, recorded fixtures. 15+ Providers according to its public description. | [GitHub](https://github.com/marcpinet/therightbibtex), [PyPI](https://pypi.org/project/therightbibtex/) |
+| BibCleaner | Reference for cleaning existing `.bib` files and filling missing data, and for venue and name normalization. | [GitHub](https://github.com/hzahera/BibCleaner) |
+| Rebiber | Updates existing arXiv citations from official DBLP/ACL publication records. | [GitHub](https://github.com/yuchenlin/rebiber) |
+| Better BibTeX for Zotero | Reference for key generation/pinning, LaTeX conversion and the BibTeX export implementation. | [Docs](https://retorque.re/zotero-better-bibtex/), [GitHub](https://github.com/retorquere/zotero-better-bibtex) |
+| BibTeX Tidy | Reference for formatting existing BibTeX strings and for its parser/formatter. | [GitHub](https://github.com/FlamingTempura/bibtex-tidy) |
+| Citation.js | Reference for CSL-JSON/BibTeX conversion and structured metadata handling. | [GitHub](https://github.com/citation-js/citation-js) |
+| Lume | A local academic paper organizer with a similar product shape; reference for PDF, AI and metadata UX. The public repo is marked Prototype Stage. | [GitHub](https://github.com/LumeResearch/Lume) |
+| Papyrus | UX reference for a macOS/iOS app for reading and organizing research papers. | [Website](https://zendax673.github.io/papyrus-release/index.html) |
+| Zotero / Paperpile / JabRef | Existing user workflows and the baseline for comparative evaluation. | [Zotero](https://www.zotero.org/), [Paperpile](https://paperpile.com/), [JabRef](https://www.jabref.org/) |
 
-추가 탐색 후보: [SimBiber](https://github.com/MLNLP-World/SimBiber), [BibTeX Updater](https://github.com/rpatrik96/bibtexupdater), [BibTeX Cleaning Agent](https://github.com/tohoku-nlp/bibtex-cleaning-agent). 이 세 프로젝트의 세부 구현은 이번 인계에서 재확인하지 않았으므로 사용 전 검토한다.
+Further candidates to look at: [SimBiber](https://github.com/MLNLP-World/SimBiber), [BibTeX Updater](https://github.com/rpatrik96/bibtexupdater), [BibTeX Cleaning Agent](https://github.com/tohoku-nlp/bibtex-cleaning-agent). The implementation details of these three projects were not rechecked for this handoff; review them before use.
 
-**개발 에이전트의 첫 조사 대상은 TheRightBibTeX.** README 기준으로 이 문서의 많은 설계 항목을 이미 구현하고 있다. 특히 `engine.py`, `sources/`, `bibtex.py`, `venues.py`, `query.py`, `pdfinfo.py`, `tests/`를 확인한다. 내부 구현과 테스트 품질을 직접 살펴보고 Folio에 적합한 재사용, 포팅 또는 참고 여부를 판단한다. BibCleaner/Rebiber의 venue mapping 및 공식본 갱신 방식, Better BibTeX의 key/escaping 로직도 참고한다.
+**The development agent's first target is TheRightBibTeX.** According to its README it already implements many of the design items in this document. In particular, check `engine.py`, `sources/`, `bibtex.py`, `venues.py`, `query.py`, `pdfinfo.py`, `tests/`. Look at its internals and test quality directly, and decide whether reuse, porting or reference suits Folio. Also look at BibCleaner/Rebiber's venue mapping and published-version updating, and Better BibTeX's key/escaping logic.
 
-기존 라이브러리의 실제 코드, 라이선스 호환성, 포함 데이터 및 의존성의 재배포 조건은 아직 감사하지 않았다. 코드 복사나 포크 전에 반드시 확인한다. 프로젝트가 공개되어 있다고 해서 코드 및 데이터의 모든 부분이 재배포 가능한 것은 아니다. 제품 전체를 기존 프로젝트에 종속시키거나 새로운 Python 런타임을 도입할지는 기존 Folio 구조와 비교해 결정한다.
+The actual code of existing libraries, license compatibility, bundled data and the redistribution terms of dependencies have not been audited yet. Check them before copying code or forking. A project being public does not mean every part of its code and data can be redistributed. Whether to make the whole product depend on an existing project or to bring in a new Python runtime is decided by comparison with the existing Folio structure.
 
-## 9. UX 및 실패 처리
+## 9. UX and failure handling
 
-기본 화면은 기존 PDF 열람 UI를 방해하지 않는 metadata panel 또는 toolbar의 `Copy BibTeX` 액션을 사용한다. 복사 시 Standard가 기본값이며, 간단한 dropdown/segmented control에서 Compact/Extended 선택을 기억한다. 데이터 소스, 형식 세부사항을 매번 설정하게 하지 않는다.
+The default screen uses a metadata panel or a `Copy BibTeX` action in the toolbar that does not get in the way of the existing PDF reading UI. Standard is the default when copying, and a simple dropdown/segmented control remembers a Compact/Extended choice. Do not make the user set data sources or format details every time.
 
-| 상태 | UI 정책 |
+| State | UI policy |
 | --- | --- |
-| 확인된 레코드 | 바로 복사. 학회/연도 및 source link 표시. |
-| 조회 중 | 진행 표시. 이미 캐시된 결과는 stale 여부를 표시. |
-| preprint만 확인 | `Preprint · published version not found` 또는 동등한 표시. 절대 미출판 확정으로 표시하지 않음. |
-| 후보 충돌 | 사용자가 제목/저자/venue/연도/ID 비교 후 선택. Jev는 선택적 추천. |
-| 일부 필드 누락 | 실제 적용 필드가 누락된 경우에만 경고. 허용 가능한 부분 결과는 복사 가능. |
-| API 연결 실패 | 재시도, 캐시 사용 또는 수동 입력. not found와 별도 상태. |
-| 정식본 신규 발견 | 변경사항과 citation key 유지 사실 안내. 기존 사용자 선택을 덮어쓰지 않음. |
-| 철회/retraction | 분명한 경고. 자동 추천 제외. |
+| Verified record | Copy right away. Show venue/year and source link. |
+| Looking up | Show progress. For already cached results, show whether they are stale. |
+| Only preprint found | `Preprint · published version not found` or an equivalent label. Never show it as confirmed unpublished. |
+| Conflicting candidates | The user chooses after comparing title/authors/venue/year/ID. Jev is an optional recommendation. |
+| Some fields missing | Warn only when a field that actually applies is missing. Acceptable partial results can be copied. |
+| API connection failure | Retry, use the cache, or manual input. A state separate from not found. |
+| New published version found | Explain the changes and that the citation key is kept. Never overwrite an earlier user choice. |
+| Withdrawn/retraction | Clear warning. Excluded from automatic recommendation. |
 
-Verified/Source-backed 표시는 실제 근거와 매칭 상태를 정확히 반영해야 한다. 모든 필드가 틀릴 가능성이 없다는 의미로 표시하지 않는다. 출처 세부내역은 필요할 때만 펼쳐볼 수 있도록 한다. PDF는 기본적으로 로컬에 유지하며 외부 Provider로는 필요한 서지 검색어만 보낸다.
+A Verified/Source-backed label must accurately reflect the actual evidence and matching state. Do not present it as meaning no field can be wrong. Source details can be expanded only when needed. PDFs stay local by default; only the needed bibliographic search terms are sent to external Providers.
 
-## 10. 검증 및 평가 계획
+## 10. Verification and evaluation plan
 
-### 10.1 테스트 계층
+### 10.1 Test layers
 
-1. **Unit:** DOI/arXiv ID 파싱, 제목 정규화, 저자 이름, key 안정성/충돌, field-level merge, venue registry, parser/serializer, escaping.
-2. **Recorded integration:** 실제 Provider 응답을 fixture로 저장하고 offline replay. 잘못된 ID, 중복, timeout, API schema 변경, 일부 조회 실패를 포함. Live API smoke test는 별도 수행.
-3. **Golden output:** 각 entry type의 세 프리셋에 대해 예상 결과를 고정하고 regression 검증. 데이터 및 규칙의 버전을 고정하면 결과도 동일해야 한다.
-4. **Compilation:** 공식 LaTeX 템플릿과 동일한 환경에서 각 프리셋의 `.bib`를 독립적으로 컴파일하고 `.blg`, `.bbl`, 최종 PDF를 확인한다. `\\nocite{*}`를 이용한 일괄 검증 가능. 단순 compile success가 서지 정확성까지 보장하지 않는다.
-5. **UX:** PDF를 연 뒤 기본 BibTeX를 Overleaf에 붙여넣기까지 필요한 사용자 입력 및 수동 수정 횟수 측정.
+1. **Unit:** DOI/arXiv ID parsing, title normalization, author names, key stability/collisions, field-level merge, venue registry, parser/serializer, escaping.
+2. **Recorded integration:** store real Provider responses as fixtures and replay them offline. Include invalid IDs, duplicates, timeouts, API schema changes and partial lookup failures. Live API smoke tests run separately.
+3. **Golden output:** pin the expected result for the three presets of each entry type and check for regressions. With the data and rule versions pinned, the results must be identical.
+4. **Compilation:** compile each preset's `.bib` independently in the same environment as the official LaTeX templates, and check the `.blg`, `.bbl` and final PDF. Batch checks with `\\nocite{*}` are possible. A plain compile success does not guarantee bibliographic accuracy.
+5. **UX:** measure the user input and the number of manual fixes needed from opening a PDF to pasting the default BibTeX into Overleaf.
 
-### 10.2 필수 테스트 환경
+### 10.2 Required test environments
 
-| 환경 | 검증 대상 |
+| Environment | What is verified |
 | --- | --- |
-| CVPR/ICCV | 공식 IEEE/CVF 템플릿 및 `.bst` |
-| NeurIPS | 해당 연도의 공식 템플릿 및 허용되는 natbib 스타일 |
-| ICML | 해당 연도 공식 PMLR/ICML 템플릿 |
-| ICLR | 해당 연도 공식 템플릿 |
-| ACL/EMNLP | 공식 ACL 템플릿 및 `acl_natbib.bst` |
-| ACM, IEEE Transactions | CS 저널 및 Proceedings 호환성 |
-| Generic | `plain`, `unsrt`, `plainnat` 및 필요한 TeX 엔진 |
+| CVPR/ICCV | Official IEEE/CVF template and `.bst` |
+| NeurIPS | That year's official template and the allowed natbib styles |
+| ICML | That year's official PMLR/ICML template |
+| ICLR | That year's official template |
+| ACL/EMNLP | Official ACL template and `acl_natbib.bst` |
+| ACM, IEEE Transactions | CS journal and proceedings compatibility |
+| Generic | `plain`, `unsrt`, `plainnat` and the needed TeX engines |
 
-정확한 템플릿 파일명은 실제 다운로드한 release별로 고정한다. 컴파일 엔진, TeX Live 버전 및 template commit/version을 기록한다. DOI/URL/arXiv ID가 `.bbl`에서 실제로 출력되는지, 동일 정보가 중복 출력되지 않는지 검증한다. 학회가 요구하는 최종 인용 스타일 자체는 해당 템플릿이 담당한다.
+Pin the exact template file names per downloaded release. Record the compile engine, TeX Live version and template commit/version. Check that DOI/URL/arXiv ID are actually printed in the `.bbl`, and that the same information is not printed twice. The final citation style a venue requires is the template's job.
 
 ### 10.3 Regression corpus
 
-초기에는 대표 AI/CS 학회 논문 및 arXiv 중심의 50~100편으로 smoke test를 구성하고, 이후 학회별 20~50편, 전체 수백 편으로 확대하는 것을 제안한다. 표본 수는 개발 리소스에 따라 조정한다. 사용자 본인의 논문 라이브러리가 현실적인 평가 데이터셋이다.
+Proposed: start with a smoke test of 50–100 papers, mostly representative AI/CS venue papers and arXiv, then grow to 20–50 per venue and several hundred overall. Adjust sample sizes to development resources. The user's own paper library is a realistic evaluation dataset.
 
-필수 사례: 정식본만 존재, 최신 arXiv only, arXiv→학회, 제목 변경, 저자 추가, 연도 변경, workshop/main/Findings, 학회→저널 확장판, 공개 OpenReview submission vs 공식 채택, pages 없는 논문, article number, 이름에 Unicode/TeX, 단체 저자 및 대규모 저자, 수식 및 고유명사가 포함된 제목, 잘못된 DOI, 유사 제목, 철회 논문, 모든 API 실패, 외부 `.bib` key 충돌.
+Required cases: only a published version exists, latest arXiv only, arXiv→conference, title changed, authors added, year changed, workshop/main/Findings, conference→extended journal version, public OpenReview submission vs official acceptance, papers without pages, article numbers, Unicode/TeX in names, corporate authors and very large author lists, titles with math and proper nouns, wrong DOI, similar titles, retracted papers, all APIs failing, key collisions with an external `.bib`.
 
-정답은 공식 출판 기록 및 arXiv version 정보를 직접 검증하여 만든다. DBLP 결과를 그대로 정답으로 설정하면 DBLP 기반 방법에 편향되므로 피한다. 비교군은 Zotero 기본 export, Zotero+Better BibTeX, DBLP 단독, DOI/Crossref 단독, TheRightBibTeX, Folio deterministic-only, Folio+optional Jev를 고려한다.
+Ground truth is built by directly verifying official publication records and arXiv version data. Using DBLP results as ground truth as is would bias toward DBLP-based methods, so avoid it. Baselines to consider: Zotero default export, Zotero+Better BibTeX, DBLP alone, DOI/Crossref alone, TheRightBibTeX, Folio deterministic-only, Folio+optional Jev.
 
-| Metric | 정의 / 목표 |
+| Metric | Definition / target |
 | --- | --- |
-| Auto-match precision | 자동 확정 중 올바른 manifestation 비율. 최우선 최적화. |
-| Auto-match coverage | 전체 평가 사례 중 자동 확정 가능 비율. precision과 함께 보고. |
-| Metadata accuracy | 출력된 의미적 필드 중 공식 근거와 일치하는 비율. |
-| Metadata completeness | 적용 가능하고 실제 확인 가능한 필드 중 포함된 비율. 프리셋별 평가. |
-| Published-version resolution | 정식본이 실제 존재할 때 올바르게 찾아 제안하는 비율. |
-| Wrong identifier rate | 다른 논문을 가리키는 DOI/URL/arXiv ID의 비율. 0을 목표. |
-| Unsupported/generated fields | 유효한 출처 또는 명시된 결정론적 정규화 근거 없는 값의 수. 0 목표. |
-| Compilation success | 대상 템플릿별 성공률, warning 및 식별자/대소문자 손상 별도 집계. |
-| Format consistency | 동일 스키마와 프리셋 규칙 준수 및 출력 재현성. |
-| Manual correction rate | BibTeX 복사 뒤 사용자가 수정해야 하는 사례 비율. |
-| Latency | cold lookup 및 cache hit의 p50/p95. |
+| Auto-match precision | Share of automatic confirmations that are the correct manifestation. Top optimization priority. |
+| Auto-match coverage | Share of all evaluation cases that can be confirmed automatically. Reported together with precision. |
+| Metadata accuracy | Share of output semantic fields that match the official evidence. |
+| Metadata completeness | Share of applicable, actually verifiable fields that are included. Evaluated per preset. |
+| Published-version resolution | Share of cases where a published version actually exists and is correctly found and proposed. |
+| Wrong identifier rate | Share of DOI/URL/arXiv IDs that point to a different paper. Target 0. |
+| Unsupported/generated fields | Number of values without a valid source or a stated deterministic normalization rule. Target 0. |
+| Compilation success | Success rate per target template; warnings and identifier/case damage counted separately. |
+| Format consistency | Adherence to the same schema and preset rules, and reproducibility of the output. |
+| Manual correction rate | Share of cases where the user must edit after copying BibTeX. |
+| Latency | p50/p95 for cold lookup and cache hit. |
 
-Jev 평가는 모호한 후보 subset에서 precision/coverage, calibration, 비용/지연, 후보 순서 민감도, none/insufficient-evidence 사례를 포함한다. 결과가 개선되지 않으면 optional resolver를 구현하지 않거나 기본 비활성화한다.
+Jev evaluation covers precision/coverage on the subset of ambiguous candidates, calibration, cost/latency, sensitivity to candidate order, and none/insufficient-evidence cases. If the results do not improve, do not implement the optional resolver, or keep it off by default.
 
-## 11. 구현 순서 (개발 에이전트용 제안)
+## 11. Implementation order (Proposed, for the development agent)
 
-- [ ] 기존 Folio repo의 PDF 추출, 저장소, UI 및 언어/의존성을 먼저 조사하고 설계에 맞춰 통합 지점을 정리.
-- [ ] TheRightBibTeX 및 기타 관련 프로젝트의 코드/라이선스/데이터를 확인하고 재사용 전략 선택.
-- [ ] 기존 기술 스택에 맞는 BibTeX parser/serializer 선정, canonical metadata 및 provenance model 정의.
-- [ ] P0 Provider (DBLP, Crossref/DOI, arXiv) 구현과 offline fixtures 구축. OpenReview를 초기 ICLR 지원에 포함할지 판단.
-- [ ] Identity/Version Resolver, field merge, key allocator, venue registry 최소 범위 구현.
-- [ ] Standard / Compact / Extended serializer 및 golden outputs 작성.
-- [ ] 기존 PDF Reader UI에 one-click copy, source/status, 간단한 preset switch, ambiguity handling 통합.
-- [ ] 주요 공식 Proceedings 및 학회별 compile tests 추가, baseline 비교 및 정책 보완.
-- [ ] Jev optional adapter는 deterministic baseline이 확보된 이후 평가/통합.
-- [ ] 최종 규칙을 버전 관리되는 문서로 공개하고 실제 테스트 결과에 근거해 마케팅 문구 확정.
+- [ ] First survey the existing Folio repo's PDF extraction, storage, UI and language/dependencies, and list the integration points that fit the design.
+- [ ] Check the code/license/data of TheRightBibTeX and other related projects, and choose a reuse strategy.
+- [ ] Pick a BibTeX parser/serializer that fits the existing tech stack; define the canonical metadata and provenance model.
+- [ ] Implement the P0 Providers (DBLP, Crossref/DOI, arXiv) and build offline fixtures. Decide whether OpenReview is part of initial ICLR support.
+- [ ] Implement a minimal Identity/Version Resolver, field merge, key allocator and venue registry.
+- [ ] Write the Standard / Compact / Extended serializer and golden outputs.
+- [ ] Integrate one-click copy, source/status, a simple preset switch and ambiguity handling into the existing PDF Reader UI.
+- [ ] Add compile tests for the major official proceedings and per venue; compare with baselines and refine the policy.
+- [ ] Evaluate/integrate the optional Jev adapter only after a deterministic baseline is in place.
+- [ ] Publish the final rules as a versioned document and settle marketing copy based on real test results.
 
-개발 에이전트는 위 순서를 강제로 고수하기보다 기존 코드 및 라이브러리를 먼저 확인한 뒤 최소 변경으로 계획을 수립한다. **독창성 증명이 아니라 실제로 자주 쓸 수 있는 안정적인 기능 완성이 우선**이다.
+Rather than sticking rigidly to the order above, the development agent should first check the existing code and libraries and plan with minimal changes. **A stable feature that is actually used often comes first, not proof of originality.**
 
-## 12. 확정 방향과 남은 결정
+## 12. Decided direction and open decisions
 
-**확정 방향:** PDF Reader 중심; 폴더 분류; local-first; AI/CS 우선; 다중 출처 기반으로 정확하고 일관된 BibTeX; Overleaf에 바로 붙여넣는 단순한 UX; 생성형 AI로 서지정보를 만들지 않음; 선택적 Jev; 세 프리셋 구조. 독창성 자체는 목표가 아님.
+**Decided:** PDF Reader at the centre; folder sorting; local-first; AI/CS first; accurate, consistent BibTeX based on multiple sources; a simple UX that pastes straight into Overleaf; no bibliographic data made by generative AI; optional Jev; three-preset structure. Originality itself is not a goal.
 
-**제안이므로 아직 확정하지 않은 것:** Standard의 기본값, Classic BibTeX 우선, Compact의 조건부 식별자, `@misc` + `howpublished`, 최초 arXiv 연도 정책, key 알고리즘, venue registry 표현, article-number mapping, Unicode/LaTeX 변환, P0/P1 분류, UI 위치, 성능 기준 및 구현 일정. 학회 요구와 실제 컴파일 결과를 바탕으로 변경 가능하다.
+**Proposed, so not decided yet:** Standard as the default, Classic BibTeX first, Compact's conditional identifiers, `@misc` + `howpublished`, the first-arXiv-year policy, the key algorithm, the venue registry representation, article-number mapping, Unicode/LaTeX conversion, the P0/P1 split, UI placement, performance targets and the implementation schedule. These may change based on venue requirements and real compile results.
 
-**조사 한계:** 공개 문서 및 repo 설명을 검토했지만 Folio repo 자체의 내부 코드는 읽지 않았다. 경쟁 도구를 직접 설치·실행하거나 API의 전체 coverage/정확도·rate limit을 계측하지 않았다. 실제 BibTeX compile suite와 Jev 매칭 benchmark도 수행하지 않았다. 따라서 완벽한 정확도·전 학회 호환성·Zero Error·최초 구현이라는 표현은 피한다. 생성형 AI의 서지정보 생성 경로를 제거할 수 있다는 것과 데이터/매칭 오류가 0이라는 것은 다르다.
+**Research limits:** public documents and repo descriptions were reviewed, but the internal code of the Folio repo itself was not read. Competing tools were not installed or run, and the APIs' full coverage/accuracy and rate limits were not measured. No real BibTeX compile suite or Jev matching benchmark was run either. So avoid claims such as perfect accuracy, compatibility with every venue, Zero Error or first implementation. Being able to remove the generative-AI path for bibliographic data is not the same as having zero data/matching errors.
 
-## 13. 공식 자료 및 링크
+## 13. Official sources and links
 
-아래 링크는 개발 시 다시 확인할 출처다. [재확인]은 이 인계 작성 과정에서 직접 확인한 페이지, [참고]는 이전 조사 또는 구현 참고 대상으로서 세부 정책의 최신 상태를 다시 확인해야 하는 페이지다.
+The links below are sources to recheck during development. [Rechecked] marks pages checked directly while writing this handoff; [Reference] marks pages from earlier research or implementation references whose detailed policies need rechecking for their latest state.
 
-### 공식 정책 및 BibTeX
+### Official policies and BibTeX
 
-- [재확인] CVPR 2026 Author Guidelines — https://cvpr.thecvf.com/Conferences/2026/AuthorGuidelines
-- [재확인] ICML 2026 Author Instructions — https://icml.cc/Conferences/2026/AuthorInstructions
-- [재확인] ACL Rolling Review guidelines on problematic references — https://github.com/acl-org/aclrollingreview/blob/main/references.md
-- [재확인] ACL Rolling Review citation policy — https://www.aclweb.org/portal/content/acl-rolling-review
-- [참고] NeurIPS — https://neurips.cc/
-- [참고] ICLR — https://iclr.cc/
-- [참고] Classic BibTeX documentation — https://ctan.org/pkg/bibtex
-- [참고] Overleaf: Bibliography management with BibTeX — https://www.overleaf.com/learn/latex/Bibliography_management_with_bibtex
+- [Rechecked] CVPR 2026 Author Guidelines — https://cvpr.thecvf.com/Conferences/2026/AuthorGuidelines
+- [Rechecked] ICML 2026 Author Instructions — https://icml.cc/Conferences/2026/AuthorInstructions
+- [Rechecked] ACL Rolling Review guidelines on problematic references — https://github.com/acl-org/aclrollingreview/blob/main/references.md
+- [Rechecked] ACL Rolling Review citation policy — https://www.aclweb.org/portal/content/acl-rolling-review
+- [Reference] NeurIPS — https://neurips.cc/
+- [Reference] ICLR — https://iclr.cc/
+- [Reference] Classic BibTeX documentation — https://ctan.org/pkg/bibtex
+- [Reference] Overleaf: Bibliography management with BibTeX — https://www.overleaf.com/learn/latex/Bibliography_management_with_bibtex
 
-### 데이터 소스 및 API
+### Data sources and APIs
 
-- [재확인] DBLP Search API — https://dblp.org/faq/13501473.html
-- [재확인] DBLP arXiv handling FAQ — https://dblp.org/faq/How%2Bdoes%2Bdblp%2Bhandle%2BarXiv%2Bpublications.html
-- [참고] DBLP XML data — https://dblp.org/xml/
-- [재확인] Crossref Content Negotiation — https://www.crossref.org/documentation/retrieve-metadata/content-negotiation
-- [참고] Crossref REST API — https://www.crossref.org/documentation/retrieve-metadata/rest-api/
-- [참고] arXiv API manual — https://info.arxiv.org/help/api/user-manual.html
-- [재확인] arXiv official BibTeX example (Attention Is All You Need) — https://arxiv.org/bibtex/1706.03762
-- [참고] arXiv record/version history — https://arxiv.org/abs/1706.03762
-- [참고] DataCite API — https://support.datacite.org/docs/api
-- [참고] OpenReview API — https://docs.openreview.net/
-- [참고] CVF Open Access — https://openaccess.thecvf.com/
-- [참고] PMLR — https://proceedings.mlr.press/
-- [참고] NeurIPS Proceedings — https://proceedings.neurips.cc/
-- [참고] ACL Anthology — https://aclanthology.org/
-- [참고] BERT official citation metadata — https://aclanthology.org/N19-1423/
-- [참고] OpenAlex documentation — https://docs.openalex.org/
-- [참고] Semantic Scholar API — https://www.semanticscholar.org/product/api
+- [Rechecked] DBLP Search API — https://dblp.org/faq/13501473.html
+- [Rechecked] DBLP arXiv handling FAQ — https://dblp.org/faq/How%2Bdoes%2Bdblp%2Bhandle%2BarXiv%2Bpublications.html
+- [Reference] DBLP XML data — https://dblp.org/xml/
+- [Rechecked] Crossref Content Negotiation — https://www.crossref.org/documentation/retrieve-metadata/content-negotiation
+- [Reference] Crossref REST API — https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+- [Reference] arXiv API manual — https://info.arxiv.org/help/api/user-manual.html
+- [Rechecked] arXiv official BibTeX example (Attention Is All You Need) — https://arxiv.org/bibtex/1706.03762
+- [Reference] arXiv record/version history — https://arxiv.org/abs/1706.03762
+- [Reference] DataCite API — https://support.datacite.org/docs/api
+- [Reference] OpenReview API — https://docs.openreview.net/
+- [Reference] CVF Open Access — https://openaccess.thecvf.com/
+- [Reference] PMLR — https://proceedings.mlr.press/
+- [Reference] NeurIPS Proceedings — https://proceedings.neurips.cc/
+- [Reference] ACL Anthology — https://aclanthology.org/
+- [Reference] BERT official citation metadata — https://aclanthology.org/N19-1423/
+- [Reference] OpenAlex documentation — https://docs.openalex.org/
+- [Reference] Semantic Scholar API — https://www.semanticscholar.org/product/api
 
-### 기존 프로젝트 및 Jev
+### Existing projects and Jev
 
-- [재확인] TheRightBibTeX public documentation — https://pypi.org/project/therightbibtex/
-- [참고] TheRightBibTeX source — https://github.com/marcpinet/therightbibtex
-- [재확인] BibCleaner — https://github.com/hzahera/BibCleaner
-- [재확인] Rebiber — https://github.com/yuchenlin/rebiber
-- [재확인] Lume — https://github.com/LumeResearch/Lume
-- [참고] Better BibTeX — https://retorque.re/zotero-better-bibtex/
-- [참고] BibTeX Tidy — https://github.com/FlamingTempura/bibtex-tidy
-- [참고] Citation.js — https://citation.js.org/
-- [재확인] TypeSafe Jev official quick start — https://docs.typesafe.ai/introduction/quickstart
-- [재확인] TypeSafe ecosystem/tools — https://www.typesafeai.org/tools
-- [참고] Awesome Jev community projects — https://github.com/hellogumbo/awesome-jev
+- [Rechecked] TheRightBibTeX public documentation — https://pypi.org/project/therightbibtex/
+- [Reference] TheRightBibTeX source — https://github.com/marcpinet/therightbibtex
+- [Rechecked] BibCleaner — https://github.com/hzahera/BibCleaner
+- [Rechecked] Rebiber — https://github.com/yuchenlin/rebiber
+- [Rechecked] Lume — https://github.com/LumeResearch/Lume
+- [Reference] Better BibTeX — https://retorque.re/zotero-better-bibtex/
+- [Reference] BibTeX Tidy — https://github.com/FlamingTempura/bibtex-tidy
+- [Reference] Citation.js — https://citation.js.org/
+- [Rechecked] TypeSafe Jev official quick start — https://docs.typesafe.ai/introduction/quickstart
+- [Rechecked] TypeSafe ecosystem/tools — https://www.typesafeai.org/tools
+- [Reference] Awesome Jev community projects — https://github.com/hellogumbo/awesome-jev
 
 ---
 
-**개발 방향 한 문장:** Folio는 논문을 읽는 연구자가 인용 정보를 고치기 위해 다른 사이트나 프로그램을 열 필요가 없도록 만드는 PDF Reader이며, Citation Engine은 신뢰할 수 있는 외부 서지정보를 비교·검증하여 일관된 Classic BibTeX로 출력하는 도구다.
+**Development direction in one sentence:** Folio is a PDF Reader that spares researchers who read papers from opening other sites or programs to fix citation data, and the Citation Engine is the tool that compares and verifies trusted external bibliographic data and outputs it as consistent Classic BibTeX.

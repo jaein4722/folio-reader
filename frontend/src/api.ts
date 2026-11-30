@@ -1,5 +1,6 @@
 // Thin API client. Server URL and token are per-browser settings (localStorage),
 // so the same UI works for a local backend or a self-hosted one.
+import { t } from "./i18n";
 
 export type Folder = { id: string; name: string; parent: string | null };
 export type PaperSummary = {
@@ -52,7 +53,7 @@ async function req<T>(method: string, path: string, body?: unknown, raw = false)
   if (!r.ok) {
     let msg = `${r.status}`;
     try { const j = await r.json(); msg = j.detail || msg; } catch { /* ignore */ }
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { status: r.status });
   }
   return (raw ? r.text() : r.json()) as Promise<T>;
 }
@@ -82,7 +83,7 @@ async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): P
   if (!r.ok || !r.body) {
     let msg = `${r.status}`;
     try { msg = (await r.json()).detail || msg; } catch { /* ignore */ }
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { status: r.status });
   }
   const reader = r.body.getReader();
   const dec = new TextDecoder();
@@ -103,7 +104,7 @@ async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): P
     }
     if (done) break;
   }
-  throw new Error("응답이 중간에 끊겼습니다.");
+  throw new Error(t("api.streamCut"));
 }
 
 export const api = {

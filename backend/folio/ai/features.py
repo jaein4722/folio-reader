@@ -14,6 +14,7 @@ from ..pdftext import extract_pages
 from ..storage import Library
 from . import jev
 from .providers import Msg, ProviderError, get_provider
+from ..i18n import t as tr
 
 MAX_CONTEXT_CHARS = 180_000
 _locks: dict[str, asyncio.Lock] = {}
@@ -194,7 +195,7 @@ async def stream_job(cfg: dict, job: Job) -> AsyncIterator[dict]:
             yield ev
         text = "".join(parts).strip()
         if not text:
-            raise ProviderError(f"{job.provider}: 빈 응답")
+            raise ProviderError(tr("ai.empty", provider=job.provider))
         yield {"t": "done", "result": await _finish(job, text)}
     finally:
         if lk:
@@ -309,7 +310,7 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     """LaTeX for a captured region. `rect` (x, y, w, h as page fractions) keys the cache: the same
     region costs nothing the second time. Keeps the last 60 per paper."""
     if not image or len(image) > 8 * 1024 * 1024 or image[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("PNG 이미지가 필요합니다.")
+        raise ValueError(tr("eq.needPng"))
     key = _eq_key(page, rect) if rect and len(rect) == 4 else None
     store = lib.read_blob(pid, "ai/equations") or {"items": []}
     if key and not force:
@@ -321,7 +322,7 @@ async def equation(lib, cfg, pid, image: bytes, page: int, rect: list[float] | N
     out = await run_job(cfg, job)
     latex = clean_latex(out["text"] if isinstance(out, dict) else str(out))
     if not latex or len(latex) > 12000:
-        raise ValueError("수식을 읽지 못했어요. 수식만 감싸도록 영역을 다시 잡아 주세요.")
+        raise ValueError(tr("eq.unreadable"))
     item = {"key": key, "page": page, "latex": latex, "provider": out.get("provider") if isinstance(out, dict) else "",
             "at": time.time()}
     if key:
@@ -365,7 +366,7 @@ async def translate(lib, cfg, pid, text: str, page: int | None = None):
 def job_translate_page(lib, cfg, pid, page: int) -> Job:
     pg = pages(lib, pid)
     if not (1 <= page <= len(pg)):
-        raise ValueError("페이지 범위를 벗어났습니다.")
+        raise ValueError(tr("ai.pageRange"))
 
     def fin(text, prov):
         store = lib.read_blob(pid, "ai/translate_pages", {}) or {}
@@ -457,9 +458,9 @@ def _save_chats(lib, pid, chats):
     lib.write_blob(pid, "ai/chats", {"chats": chats})
 
 
-def new_chat(lib, pid, title="새 대화"):
+def new_chat(lib, pid, title=None):
     chats = list_chats(lib, pid)
-    c = {"id": "c_" + uuid.uuid4().hex[:8], "title": title, "messages": [], "created_at": time.time()}
+    c = {"id": "c_" + uuid.uuid4().hex[:8], "title": title or tr("chat.newTitle"), "messages": [], "created_at": time.time()}
     chats.insert(0, c)
     _save_chats(lib, pid, chats)
     return c
@@ -498,13 +499,13 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         c["messages"].append({"role": "user", "content": user_text, "has_image": bool(images), "at": time.time()})
         c["messages"].append({"role": "assistant", "content": answer, "provider": prov,
                               "routed": routed, "at": time.time()})
-        if c["title"] == "새 대화":
+        if c["title"] == tr("chat.newTitle"):
             c["title"] = message.strip().splitlines()[0][:40] or c["title"]
         _save_chats(lib, pid, chats)
         return c
     job = Job(provider, system, msgs, images=images, finish=fin, lock=f"{pid}:chat:{cid}")
     if routed:
-        job.status.append(f"Jev: {'가벼운' if routed == 'light' else '강한'} 모델({provider})로 배정")
+        job.status.append(tr("jev.routed", weight=tr("jev.light" if routed == "light" else "jev.strong"), provider=provider))
     return job
 
 

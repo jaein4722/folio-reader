@@ -162,7 +162,7 @@ CORS allows localhost origins and browser-extension origins.
 
 - `api.ts`: fetch wrapper (server URL + token in localStorage), `stream()` NDJSON reader.
 - `Library.tsx`: folder tree (drag papers/folders), import box, upload/drop, search, `.bib` export.
-- `Reader.tsx`: PDF + side panel (요약 / 질문 / 하이라이트 / 번역 / 서지·폴더), selection popover,
+- `Reader.tsx`: PDF + side panel (요약 (summary) / 질문 (Q&A) / 하이라이트 (highlights) / 번역 (translation) / 서지·폴더 (bibliography/folder)), selection popover,
   region capture, streaming cards.
 - `PdfView.tsx`: internal links go through `onItemClick` (link target -> page + position): a target in the
   bibliography opens a citation card (`Citation.tsx`), others scroll to the exact spot; printed `[n]`

@@ -18,6 +18,7 @@ import socket
 import httpx
 
 from .bib.resolver import find_arxiv_id
+from .i18n import t as tr
 
 LIMIT = 100 * 2**20  # bytes
 HOPS = 5
@@ -32,15 +33,15 @@ def target(raw: str) -> httpx.URL:
     """Validate an address and point arXiv pages at their PDF."""
     raw = (raw or "").strip()
     if len(raw) > 2048:
-        raise FetchError("주소가 너무 깁니다.")
+        raise FetchError(tr("fetch.tooLong"))
     try:
         url = httpx.URL(raw)
     except Exception:
-        raise FetchError("주소를 해석할 수 없습니다.") from None
+        raise FetchError(tr("fetch.unparsable")) from None
     if url.scheme not in {"http", "https"} or not url.host:
-        raise FetchError("웹 주소(http/https)만 가져올 수 있습니다.")
+        raise FetchError(tr("fetch.webOnly"))
     if url.userinfo:
-        raise FetchError("아이디·비밀번호가 들어 있는 주소는 쓸 수 없습니다.")
+        raise FetchError(tr("fetch.userinfo"))
     if url.host in _ARXIV_HOSTS and not url.path.startswith("/pdf/"):
         aid = find_arxiv_id(url.path)
         if aid:
@@ -58,10 +59,10 @@ async def check_public(host: str) -> None:
     try:
         addrs = await _addresses(host)
     except OSError:
-        raise FetchError(f"{host} 를 찾을 수 없습니다.") from None
+        raise FetchError(tr("fetch.noHost", host=host)) from None
     private = [a for a in addrs if not ipaddress.ip_address(a).is_global]
     if not addrs or private:
-        raise FetchError("이 주소는 내부 네트워크를 가리켜서 가져올 수 없습니다. PDF 파일을 직접 올려 주세요.")
+        raise FetchError(tr("fetch.private"))
 
 
 async def fetch_pdf(client: httpx.AsyncClient, raw_url: str) -> tuple[str, bytes]:
@@ -73,32 +74,31 @@ async def fetch_pdf(client: httpx.AsyncClient, raw_url: str) -> tuple[str, bytes
         try:
             response = await client.send(request, stream=True, follow_redirects=False)
         except httpx.HTTPError:
-            raise FetchError("주소에 연결하지 못했습니다.") from None
+            raise FetchError(tr("fetch.connect")) from None
         async with _closing(response):
             if response.is_redirect:
                 location = response.headers.get("location")
                 if not location:
-                    raise FetchError("잘못된 리디렉션 응답입니다.")
+                    raise FetchError(tr("fetch.badRedirect"))
                 url = target(str(url.join(location)))
                 continue
             if response.status_code != 200:
-                raise FetchError(f"서버가 PDF를 주지 않았습니다 (HTTP {response.status_code}). "
-                                 "내려받아서 직접 올려 주세요.")
+                raise FetchError(tr("fetch.httpStatus", status=response.status_code))
             declared = response.headers.get("content-length", "")
             if declared.isdigit() and int(declared) > LIMIT:
-                raise FetchError("100MB가 넘는 PDF는 가져올 수 없습니다.")
+                raise FetchError(tr("fetch.tooBig"))
             data = bytearray()
             try:
                 async for part in response.aiter_bytes():
                     data.extend(part)
                     if len(data) > LIMIT:
-                        raise FetchError("100MB가 넘는 PDF는 가져올 수 없습니다.")
+                        raise FetchError(tr("fetch.tooBig"))
             except httpx.HTTPError:
-                raise FetchError("받는 도중 연결이 끊겼습니다.") from None
+                raise FetchError(tr("fetch.cutOff")) from None
         if not bytes(data[:1024]).lstrip().startswith(b"%PDF-") and b"%PDF-" not in data[:1024]:
-            raise FetchError("받은 내용이 PDF가 아닙니다. 로그인이 필요한 사이트라면 확장 프로그램이나 파일 올리기를 쓰세요.")
+            raise FetchError(tr("fetch.notPdf"))
         return str(url), bytes(data)
-    raise FetchError("리디렉션이 너무 많습니다.")
+    raise FetchError(tr("fetch.tooManyRedirects"))
 
 
 class _closing:

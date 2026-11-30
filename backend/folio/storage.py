@@ -23,6 +23,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .i18n import t as tr
+
 _lock = threading.RLock()
 
 
@@ -30,12 +32,29 @@ def _now() -> float:
     return round(time.time(), 3)
 
 
+RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4, 0.8)  # seconds; ~1.5 s in all
+
+
 def atomic_write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    _replace(tmp, path)
+
+
+def _replace(tmp: Path, path: Path) -> None:
+    """Swap the temporary file in. A sync app (or antivirus) briefly holding the target makes the swap
+    fail with PermissionError, mostly on Windows: wait a little and try again (docs/STORAGE_SYNC.md)."""
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if delay is None:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(delay)
 
 
 def read_json(path: Path, default: Any = None) -> Any:
@@ -75,7 +94,7 @@ class Library:
             fs = self.folders()
             if parent and not any(f["id"] == parent for f in fs):
                 raise KeyError(parent)
-            f = {"id": "f_" + uuid.uuid4().hex[:10], "name": name.strip() or "새 폴더",
+            f = {"id": "f_" + uuid.uuid4().hex[:10], "name": name.strip() or tr("library.newFolder"),
                  "parent": parent, "created_at": _now()}
             fs.append(f)
             self._save_folders(fs)
@@ -94,7 +113,7 @@ class Library:
                 p = parent
                 while p:
                     if p == fid:
-                        raise ValueError("폴더를 자기 하위로 옮길 수 없습니다.")
+                        raise ValueError(tr("library.folderIntoItself"))
                     p = next((x.get("parent") for x in fs if x["id"] == p), None)
                 f["parent"] = parent
             self._save_folders(fs)

@@ -1,5 +1,6 @@
 // Copy that works where the async Clipboard API is blocked (embedded views, http on a LAN host,
 // permission policies). Order: Clipboard API -> execCommand("copy") -> a dialog with the text selected.
+import { t } from "./i18n";
 
 function legacyCopy(text: string): boolean {
   const ta = document.createElement("textarea");
@@ -19,8 +20,10 @@ function legacyCopy(text: string): boolean {
 function manualCopy(text: string) {
   const bg = document.createElement("div");
   bg.className = "modal-bg";
-  bg.innerHTML = `<div class="modal copybox"><div class="row between"><b>복사하기</b><button class="ghost">✕</button></div>
-    <p class="hint">이 브라우저가 자동 복사를 막았어요. 선택된 내용을 ⌘C(Ctrl+C)로 복사하세요.</p><textarea readonly spellcheck="false"></textarea></div>`;
+  bg.innerHTML = `<div class="modal copybox"><div class="row between"><b></b><button class="ghost">✕</button></div>
+    <p class="hint"></p><textarea readonly spellcheck="false"></textarea></div>`;
+  bg.querySelector("b")!.textContent = t("clip.title");
+  bg.querySelector("p")!.textContent = t("clip.hint");
   const ta = bg.querySelector("textarea")!;
   ta.value = text;
   const close = () => bg.remove();
@@ -38,16 +41,16 @@ export async function copyText(text: string | Promise<string>): Promise<"copied"
   try {
     if (navigator.clipboard && "ClipboardItem" in window) {
       // Passing a promise keeps the click's permission across the fetch (Safari requires this form).
-      const blob = promise.then((t) => new Blob([t], { type: "text/plain" }));
+      const blob = promise.then((s) => new Blob([s], { type: "text/plain" }));
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
       return "copied";
     }
     await navigator.clipboard.writeText(await promise);
     return "copied";
   } catch {
-    const t = await promise; // a failed fetch rejects here and reaches the caller
-    if (legacyCopy(t)) return "copied";
-    manualCopy(t);
+    const s = await promise; // a failed fetch rejects here and reaches the caller
+    if (legacyCopy(s)) return "copied";
+    manualCopy(s);
     return "manual";
   }
 }

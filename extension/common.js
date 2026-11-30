@@ -38,7 +38,7 @@ export async function importUrl(url, folder) {
   const blob = await r.blob();
   const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
   if (String.fromCharCode(...head) !== "%PDF") {
-    throw new Error("이 페이지는 PDF가 아닙니다. PDF 링크에서 실행하거나, PDF를 연 탭에서 실행하세요.");
+    throw new Error(chrome.i18n.getMessage("notPdf"));
   }
   const fd = new FormData();
   const name = decodeURIComponent((new URL(url).pathname.split("/").pop() || "paper")).replace(/[^\w.\-]/g, "_");

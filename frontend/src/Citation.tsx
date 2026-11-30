@@ -4,8 +4,13 @@
 import { useEffect, useState } from "react";
 import { api, RefEntry, RefLookup } from "./api";
 import { copyText } from "./clipboard";
+import { t } from "./i18n";
 
 const cache = new Map<string, Promise<RefLookup>>();
+
+/** The first `n` authors, with "et al." when there are more. */
+const authorList = (xs: string[], n: number) =>
+  xs.length > n ? t("common.etAl", { authors: xs.slice(0, n).join(", ") }) : xs.join(", ");
 
 const letters = (s: string) => s.normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase();
 
@@ -59,31 +64,31 @@ export default function CitationCard({ paperId, entry, at, onClose, onJump, onOp
       const p = await api.addReference(paperId, entry.i);
       cache.delete(`${paperId}:${entry.i}`);
       setLook((l) => (l ? { ...l, in_library: p.id } : l));
-      setMsg(p.duplicate ? "이미 라이브러리에 있어요." : "라이브러리에 넣었어요.");
+      setMsg(t(p.duplicate ? "cite.duplicate" : "cite.added"));
     } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };
   const left = Math.max(8, Math.min(innerWidth - 440, at.x - 40)), top = Math.min(innerHeight - 260, at.y + 14);
   return (
     <div className="card-float citecard" style={{ left, top }} onMouseDown={(e) => e.stopPropagation()}>
-      <div className="row between"><b>{entry.number ? `[${entry.number}] ` : ""}참고문헌</b>
-        <button className="link" onClick={onClose}>닫기</button></div>
-      {!look && !err && <p className="hint"><span className="spin" /> 서지 정보를 찾는 중… (DBLP · Crossref · arXiv)</p>}
+      <div className="row between"><b>{entry.number ? t("cite.titleNumbered", { number: entry.number }) : t("cite.title")}</b>
+        <button className="link" onClick={onClose}>{t("common.close")}</button></div>
+      {!look && !err && <p className="hint"><span className="spin" /> {t("cite.looking")}</p>}
       {err && <div className="notice warn">{err}</div>}
       {look && rec && <div className="cite-rec">
         <div className="cite-title">{rec.title}</div>
-        <div className="muted">{(rec.authors || []).slice(0, 4).join(", ")}{(rec.authors || []).length > 4 ? " 외" : ""}</div>
+        <div className="muted">{authorList(rec.authors || [], 4)}</div>
         <div className="muted">{venue}{venue && rec.year ? " · " : ""}{rec.year}{" "}
-          <span className={"badge " + (look.is_preprint ? "pre" : "ok")}>{look.is_preprint ? "프리프린트" : look.status === "doi" ? "DOI 확인" : "DBLP 확인"}</span></div>
+          <span className={"badge " + (look.is_preprint ? "pre" : "ok")}>{t(look.is_preprint ? "common.preprint" : look.status === "doi" ? "bib.status.doi" : "bib.status.dblp")}</span></div>
       </div>}
-      {look && !rec && <p className="hint">어느 출처에서도 이 항목을 확인하지 못했어요. 아래는 논문에 인쇄된 그대로예요.</p>}
-      <details className="cite-printed" open={!!look && !rec}><summary className="hint">논문에 인쇄된 항목</summary><p>{entry.text}</p></details>
-      {look && !!look.notes?.length && <div className="notice soft">일부 출처 확인 실패: {look.notes.join("; ")}</div>}
+      {look && !rec && <p className="hint">{t("cite.notFound")}</p>}
+      <details className="cite-printed" open={!!look && !rec}><summary className="hint">{t("cite.printed")}</summary><p>{entry.text}</p></details>
+      {look && !!look.notes?.length && <div className="notice soft">{t("cite.sourceFailed", { notes: look.notes.join("; ") })}</div>}
       <div className="row wrap">
-        {look?.bibtex && <button onClick={async () => setMsg((await copyText(look.bibtex!)) === "copied" ? "BibTeX를 복사했어요." : "열린 창에서 복사하세요.")}>BibTeX 복사</button>}
+        {look?.bibtex && <button onClick={async () => setMsg(t((await copyText(look.bibtex!)) === "copied" ? "cite.copied" : "cite.copyManually"))}>{t("common.copyBibtex")}</button>}
         {look?.in_library
-          ? <button className="ghost" onClick={() => onOpen(look.in_library!)}>라이브러리에서 열기</button>
-          : look?.found && <button className="ghost" disabled={busy} onClick={add}>{busy ? "넣는 중…" : "라이브러리에 추가"}</button>}
-        <button className="ghost" onClick={() => onJump(entry)}>참고문헌 위치로</button>
+          ? <button className="ghost" onClick={() => onOpen(look.in_library!)}>{t("cite.openInLibrary")}</button>
+          : look?.found && <button className="ghost" disabled={busy} onClick={add}>{t(busy ? "cite.adding" : "cite.add")}</button>}
+        <button className="ghost" onClick={() => onJump(entry)}>{t("cite.jump")}</button>
       </div>
       {msg && <small className="muted">{msg}</small>}
     </div>
