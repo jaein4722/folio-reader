@@ -12,11 +12,15 @@ folio/
 ## 1. 설치와 실행 (macOS 기준)
 
 ```bash
-cd folio/backend
+git clone https://github.com/jaein4722/folio-reader.git
+cd folio-reader/backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
+pip install .
 folio                      # → http://localhost:8765 을 브라우저로 열기
 ```
+
+- Python 3가 필요해요(3.15에서 확인했어요). 화면은 빌드된 상태로 들어 있어서 Node.js는 필요 없어요.
+- 처음 열면 시작 안내가 나와요: **AI 연결하기**로 ChatGPT에 로그인하고, 위 칸에 arXiv 주소나 DOI를 붙여 넣으면 돼요.
 
 - 라이브러리 폴더 기본값은 `~/FolioLibrary`예요. 다른 곳을 쓰려면 `folio --library ~/경로`로 실행하세요.
 - 설정(API 키 포함)은 `~/.config/folio/config.json`에 저장돼요. 이 파일은 **라이브러리 폴더와 따로 있어서 동기화되지 않아요.**
@@ -132,7 +136,7 @@ folio --host 0.0.0.0 --token 긴-임의-문자열
 
 ## 8. 개발
 
-코딩 에이전트(Claude Code 등)로 개발을 이어 간다면 `AGENTS.md`(원칙·규칙·불변 조건), `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`를 먼저 읽게 하세요. `CLAUDE.md`는 `AGENTS.md`를 불러오고 Claude 전용 메모만 담아요. `.claude/settings.json`은 커밋·PR에 AI 표시가 붙지 않게 설정되어 있어요.
+코딩 에이전트(Claude Code 등)로 개발을 이어 간다면 `AGENTS.md`(원칙·규칙·불변 조건), `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`를 먼저 읽게 하세요. `CLAUDE.md`는 `AGENTS.md`를 불러오고 Claude 전용 메모만 담아요. Claude Code를 쓴다면 로컬 `.claude/settings.json`에서 커밋·PR의 AI 표시를 꺼 두세요(`.claude/`는 저장소에 넣지 않아요).
 
 ```bash
 cd backend && pip install -e ".[dev]" && pytest          # 서지·저장·API 테스트
@@ -140,8 +144,15 @@ cd frontend && npm install && npm run dev                 # UI 개발 서버 (51
 npm run build                                             # backend/folio/web 으로 빌드
 ```
 
+- 테스트(GitHub Actions)는 PR과 릴리스 때 돌아요(`main`에 push할 때는 돌지 않아요). Ubuntu·macOS에서 Python 3.10/3.15 테스트, 화면 빌드, 버전 일치를 확인하고, 빌드한 화면(`backend/folio/web`)을 커밋하지 않으면 실패해요.
+- 태그가 곧 릴리스예요. 세 곳의 버전(`backend/pyproject.toml`, `frontend/package.json`, `extension/manifest.json`)을 올리고 `CHANGELOG.md`에 `## 0.1.0 - 날짜` 절을 쓴 뒤 `v0.1.0` 태그를 올리면, 테스트를 거쳐 패키지(wheel·sdist)와 확장 프로그램 zip이 붙은 GitHub 릴리스가 만들어져요. Release 워크플로를 수동 실행하면 아무것도 게시하지 않는 시험 빌드예요.
+
 ## 알려진 한계 (v0.1)
 - 하이라이트 위치가 일부 PDF 글꼴에서 몇 글자 밀려 보일 수 있어요. pdf.js 텍스트 레이어의 글꼴 폭 차이 때문이에요.
 - 데스크톱 앱 래퍼(Tauri 등)는 아직 없어요. 브라우저에서 `localhost`로 열어 써요.
 - Google Drive는 API로 직접 연결하지 않고, 동기화 폴더 방식을 써요.
 - Word용 인용(CSL)은 지원하지 않아요. BibTeX와 LaTeX 중심이에요.
+
+## 라이선스
+
+[GNU AGPL v3.0 이상](LICENSE) (`AGPL-3.0-or-later`). 고쳐서 배포하거나 서버로 서비스할 때도 소스를 같은 라이선스로 공개해야 해요.

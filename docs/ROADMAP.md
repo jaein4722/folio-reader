@@ -27,6 +27,17 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
   equation region -> LaTeX, page selection for long papers instead of truncation, PDF outline, per-paper
   position, safe PDF-URL import (public addresses only).
 
+## 0.1 prototype (private)
+
+Basic UX only, enough for someone new to use it without help; everything else waits.
+
+- First run: pick the library folder and connect an AI (ChatGPT sign-in) from the first screen.
+- Trash: deleted papers can be restored (the library folder syncs, so a delete reaches every device).
+- UX pass over the library, reader and settings, following familiar paper-reader conventions.
+- Real library on the bib.json / identity.json layout (backed up first).
+- Install from a clean clone following the README (macOS).
+- Version 0.1.0 notes.
+
 ## Next — P1: bibliography hardening
 
 1. Decision API as a pluggable verifier, default off: Jev (OpenRouter or TypeSafe direct), OpenAI
@@ -66,6 +77,11 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 
 14. Import existing `.bib` and merge: preserve keys, custom fields, case braces, LaTeX escapes; show a diff
     and affected `\cite{…}` (optionally scan a `.tex`) before applying.
+14a. Import from Moonlight: its PDF ZIP export and its `.bib` export. PDFs go through the normal import
+    (identifier sniffing + resolver), so records still come from dblp/Crossref/arXiv; the `.bib` is used to
+    match papers and, if the user chooses, to keep their existing citation keys. Entries that cannot be
+    resolved are stored as pasted (status manual) and flagged. Check the export formats against a real
+    Moonlight export first.
 15. Shortcuts: `E` explain, `T` translate, `Cmd/Ctrl+drag` region capture.
 16. ~~Equation region → LaTeX~~ and ~~auto-detected equations with an fx button~~ (done; `equations.py`, font-based,
     checked on 13 papers). Gaps: adjacent displays with no text between can merge into one box; algorithm
@@ -96,19 +112,25 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
 27. Languages: a UI language setting and `en.json` for frontend, backend and extension; messages already
     stored in the library (`lookup_error`, `upgrade_error`, `render_warnings`) become key + values.
 28. Equations: exact LaTeX from the paper's arXiv source when there is one (match detected displays to the
-    source by number and text), AI recognition only as the fallback and only on request. Check arXiv's terms
-    for source downloads first. Proposed, not decided.
+    source by number and text, expand the authors' macros so the preview renders), AI recognition only as
+    the fallback and only on request. Fetch the source once per paper, same arXiv version as the PDF, keep
+    only the `.tex`. Check arXiv's terms for source downloads first. Also gives a ground truth to compare
+    equation-recognition models.
 29. Overleaf companion (docs/OVERLEAF_COMPANION.md), after the citation-check groundwork.
 30. Per-feature AI settings: model and effort per feature (equation, translation, summary…) on top of the
     connection, so small jobs can use a light model without a separate connection. Today a dedicated
     connection does it (`codex-light`: the lightest current ChatGPT model, effort low, used for equations).
+31. MCP `get_current_paper`: the paper open in the reader (id, title, page, current selection if any), so an
+    agent can work on "this paper". The UI reports it to the server; kept in memory only, never written.
 
 ## Decisions pending
 
 - Name: candidates Seoan (서안) or Hanji (한지); PyPI `folio` is taken (package is `folio-reader`).
-- License before going public: AGPL-3.0 (because of PyMuPDF), or switch PDF extraction to pdfplumber (MIT).
-- Before going public: code marked "Adapted from a colleague's private project (used with permission)"
-  needs that colleague's consent to be released under Folio's license (or must be rewritten).
+- License: **AGPL-3.0** when the project goes public (decided 2026-12-01: it matches PyMuPDF's license and
+  keeps modified hosted versions open). Until then the repository stays private.
+- Code marked "Adapted from a colleague's private project (used with permission)": the owner has the
+  colleague's permission (2026-11-30), with the project meant to be open source; keep the marker and keep
+  the colleague's project unnamed.
 - Default port: 8765 today; `24817` suggested (avoids common dev ports, Zotero 23119, ephemeral ranges).
 - ChatGPT plan usage is offered to open-source and locally run personal apps; a remotely hosted deployment
   (`--host` home server) is a grey area unless the project is open source (or joins OpenAI's waitlist).

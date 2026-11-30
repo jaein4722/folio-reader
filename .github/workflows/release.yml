@@ -1,0 +1,73 @@
+# A tag is a release. Push v0.1.0 (matching the version in backend/pyproject.toml, frontend/package.json
+# and extension/manifest.json, with a "## 0.1.0 - <date>" section in CHANGELOG.md): the tests run, then the
+# Python package and the Chrome extension are published as a GitHub release (pre-release below 1.0).
+# Run it by hand for a dry run: it builds and uploads the files as a workflow artifact, publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+
+      - name: Version from the package (and the tag must match it)
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/pyproject.toml)
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME but backend/pyproject.toml says $version"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "NOTES_PATH=$RUNNER_TEMP/release-notes.md" >> "$GITHUB_ENV"
+
+      - name: Build the Python package (wheel + sdist, built UI included)
+        run: |
+          python -m pip install build
+          python -m build backend --outdir dist
+
+      - name: Package the Chrome extension
+        run: cd extension && zip -r "../dist/folio-extension-$VERSION.zip" . -x '.*'
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          {
+            printf '%s\n\n' 'Folio is a local AI paper reader for researchers who write in LaTeX: exact BibTeX from dblp, Crossref and arXiv, and reading help from your own AI.'
+            awk -v v="$VERSION" '
+              $0 ~ "^## " v "( |$)" { on = 1; next }
+              on && /^## / { exit }
+              on { print }' CHANGELOG.md
+          } > "$NOTES_PATH"
+          grep -q . <(tail -n +3 "$NOTES_PATH") || { echo "::error::no '## $VERSION' section in CHANGELOG.md"; exit 1; }
+
+      - name: Upload the files (dry run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: folio-${{ env.VERSION }}
+          path: dist/
+
+      - name: Publish the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""; case "$VERSION" in 0.*) pre="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Folio $VERSION" --notes-file "$NOTES_PATH" $pre

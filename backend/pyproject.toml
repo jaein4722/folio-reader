@@ -3,6 +3,8 @@ name = "folio-reader"
 version = "0.1.0"
 description = "Local AI paper reader with verbatim, verified BibTeX"
 requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 dependencies = [
   "fastapi>=0.110",
   "uvicorn>=0.29",
@@ -20,7 +22,7 @@ dev = ["pytest>=8", "mcp>=2,<3"]
 folio = "folio.server:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

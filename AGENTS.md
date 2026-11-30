@@ -53,6 +53,9 @@ These decide trade-offs. When a feature conflicts with one, change the feature.
 - Commits must be authored by the repository owner. **Never add AI attribution** — no `Co-Authored-By` lines
   for an AI, no "Generated with …" footers, no agent session links — to commits, PR titles or PR bodies.
 - Do not commit or push unless asked. Never force-push `main`.
+- Commit messages: one short subject line in the imperative ("Add trash for deleted papers"). Add a body
+  of a line or two only when the reason is not obvious from the change; never a bullet list of what changed
+  (the diff shows that).
 
 ## Layout
 
@@ -103,6 +106,16 @@ folio --port 8765                          # run (see README for --library, --to
 After changing anything in `frontend/src`, run `npm run build` so `backend/folio/web` is up to date
 before committing (the built assets are part of the repo).
 
+Tests (`.github/workflows/ci.yml`) run on pull requests, by hand, and before every release, not on
+pushes to `main`: pytest on Ubuntu (Python 3.10 and 3.15) and macOS (3.15), Windows as a non-blocking job
+until it is supported; `npm ci && npm run build` must leave `backend/folio/web` unchanged (the build is
+deterministic with the lockfile); the versions in `backend/pyproject.toml`, `frontend/package.json` and
+`extension/manifest.json` must agree.
+A tag is a release: bump those three versions, add a `## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`,
+push a `v<version>` tag; `release.yml` runs the tests, builds the wheel/sdist and the extension zip, and
+publishes a GitHub release (pre-release below 1.0). Running `release.yml` by hand is a dry run (files as an
+artifact, nothing published). Tag and push only when the owner asks.
+
 ## Invariants — do not break these
 
 - **BibTeX is rendered from authoritative records, by code.** A record is structured fields fetched from
@@ -149,7 +162,7 @@ before committing (the built assets are part of the repo).
   rule and write it down there. Golden-output tests in `tests/test_bib_sources.py` pin every preset.
 - Code adapted from a colleague's private project carries exactly the comment
   `# Adapted from a colleague's private project (used with permission).` — logic only, never copied code,
-  and never that project's name. Their consent is needed before Folio goes public (docs/ROADMAP.md).
+  and never that project's name. Permission was given by the colleague (docs/ROADMAP.md).
 - Every new backend behavior gets a pytest test. Use fixtures/mocks for dblp SPARQL, Crossref, arXiv,
   OpenRouter; never hit the network in tests. CLI providers are tested with fake executables
   (see `tests/test_streaming.py`).
