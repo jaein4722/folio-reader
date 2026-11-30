@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, DblpHit, Paper } from "./api";
+import { copyText } from "./clipboard";
 
 const LABEL: Record<string, [string, string]> = {
   dblp: ["DBLP 확인", "ok"],
@@ -13,6 +14,40 @@ export function BibBadge({ status, preprint }: { status: string; preprint?: bool
   const [label, cls] = LABEL[status] || LABEL.unresolved;
   if (status === "dblp" && preprint) return <span className="badge pre">DBLP · 프리프린트</span>;
   return <span className={"badge " + cls}>{label}</span>;
+}
+
+export const PRESETS: [string, string, string][] = [
+  ["compact", "Compact", "필수 필드 + 쪽수·권호. DOI/URL은 학회·쪽수만으로 논문을 특정할 수 없을 때만"],
+  ["standard", "Standard", "Compact + DOI (DOI가 없으면 URL), LNCS 같은 시리즈"],
+  ["extended", "Extended", "확인된 필드 전부: URL, 출판사, 시리즈, 편집자, ISBN"],
+  ["custom", "Custom", "설정에서 고른 필드"],
+];
+
+/** Toolbar action: copy this paper's BibTeX in a preset (remembered per browser). */
+export function CopyBibButton({ paper }: { paper: Paper }) {
+  const [preset, setPreset] = useState(() => { try { return localStorage.getItem("folio.copyPreset") || ""; } catch { return ""; } });
+  const [done, setDone] = useState("");
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const flash = (msg: string) => { setDone(msg); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setDone(""), 1600); };
+  const b = paper.bib;
+  const copy = async () => {
+    try {
+      const how = await copyText(api.bibText(paper.id, preset || undefined));
+      const name = PRESETS.find((p) => p[0] === preset)?.[1] || "기본 프리셋";
+      flash(how === "manual" ? "직접 복사하세요" : b.generated ? `복사됨 · ${name}` : "복사됨 (직접 입력한 항목)");
+    } catch { flash("BibTeX를 받지 못했어요"); }
+  };
+  const tip = !b.raw ? "서지 정보가 아직 없어요" : b.is_preprint ? "프리프린트예요 (출판본을 찾지 못했어요 — 없다는 뜻은 아니에요)" : `${b.key} · 출판본`;
+  return (
+    <span className="copybib" title={tip}>
+      <button disabled={!b.raw} onClick={copy}>{done || "BibTeX 복사"}{b.is_preprint && !done ? " · 프리프린트" : ""}</button>
+      <select value={preset} onChange={(e) => { setPreset(e.target.value); try { localStorage.setItem("folio.copyPreset", e.target.value); } catch { /* private mode */ } }} title="복사할 형식">
+        <option value="">기본</option>
+        {PRESETS.map(([k, l, d]) => <option key={k} value={k} title={d}>{l}</option>)}
+      </select>
+    </span>
+  );
 }
 
 function HitCard({ hit, action, onAccept, busy }: { hit: DblpHit; action: string; onAccept: () => void; busy: boolean }) {
@@ -63,6 +98,7 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
       </p>
 
       {b.lookup_error && <div className="notice warn">일부 출처를 확인하지 못했어요: {b.lookup_error}</div>}
+      {!!b.render_warnings?.length && <div className="notice soft">Classic BibTeX 표기로 바꿀 수 없는 문자가 그대로 남아 있어요: {b.render_warnings.join(" ")} — pdfLaTeX에서 깨질 수 있어요(XeLaTeX·LuaLaTeX·biblatex는 괜찮아요).</div>}
       {b.upgrade_error && <div className="notice warn">출판본 확인 실패(출판본이 없다는 뜻은 아니에요): {b.upgrade_error}</div>}
       {b.upgrade && <><h4>출판본을 찾았습니다</h4>
         <HitCard hit={b.upgrade} action="이 판으로 교체" busy={!!busy} onAccept={() => run("교체 중…", () => api.acceptDblp(paper.id, b.upgrade!.key))} /></>}
@@ -87,8 +123,8 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
         <pre className="bibraw">{b.raw || "(BibTeX 없음)"}</pre>
       )}
       <div className="row wrap">
-        {b.raw && <button onClick={async () => { await navigator.clipboard.writeText(b.raw); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>{copied ? "복사됨" : "복사"}</button>}
-        {b.key && <button className="ghost" onClick={() => navigator.clipboard.writeText(`\\cite{${b.key}}`)}>\cite 복사</button>}
+        {b.raw && <button onClick={async () => { if (await copyText(b.raw) === "copied") { setCopied(true); setTimeout(() => setCopied(false), 1200); } }}>{copied ? "복사됨" : "복사"}</button>}
+        {b.key && <button className="ghost" onClick={() => copyText(`\\cite{${b.key}}`)}>\cite 복사</button>}
         {b.key && <button className="ghost" onClick={() => {
           const k = prompt(`새 인용 키를 입력하세요.\n\n주의: 원고에서 \\cite{${b.key}}를 쓰고 있다면 직접 바꿔야 합니다. 서지를 다시 찾거나 출판본으로 바꿀 때는 키가 바뀌지 않습니다.`, b.key);
           if (k && k !== b.key) run("키 변경 중…", () => api.renameKey(paper.id, k));

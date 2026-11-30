@@ -38,15 +38,15 @@ def test_attention_resolves_to_neurips_2017():
     assert rec["authors"][:2] == ["Ashish Vaswani", "Noam Shazeer"] and len(rec["authors"]) == 8
     assert rec["pages"] == "5998-6008" and rec["year"] == "2017"
     assert rec["booktitle"].startswith("Advances in Neural Information Processing Systems 30")
-    assert render(rec, "vaswani2017attention") == (
+    assert render(rec, "vaswani2017attention") == (  # Standard: no DOI exists, so the landing URL stays
         "@inproceedings{vaswani2017attention,\n"
+        "  title     = {Attention is All you Need},\n"
         "  author    = {Ashish Vaswani and Noam Shazeer and Niki Parmar and Jakob Uszkoreit and Llion Jones and "
         "Aidan N. Gomez and Lukasz Kaiser and Illia Polosukhin},\n"
-        "  title     = {Attention is All you Need},\n"
         "  booktitle = {Advances in Neural Information Processing Systems 30: Annual Conference on Neural "
         "Information Processing Systems 2017, December 4-9, 2017, Long Beach, CA, USA},\n"
-        "  pages     = {5998--6008},\n"
         "  year      = {2017},\n"
+        "  pages     = {5998--6008},\n"
         "  url       = {https://proceedings.neurips.cc/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html}\n"
         "}")
 
@@ -140,9 +140,9 @@ def test_upgrade_check_unavailable_is_not_no(tmp_path):
 def test_field_options_and_rerender_on_settings(tmp_path, monkeypatch):
     res, _ = resolve(title="MITracker: Multi-View Integration for Visual Object Tracking", arxiv_id="2502.20111",
                      doi="10.1109/CVPR52734.2025.02531")
-    bare = parse_entry(render(res.record, "k", []))
+    bare = parse_entry(render(res.record, "k", "custom", []))
     assert set(bare.fields) == {"author", "title", "booktitle", "year"}
-    full = parse_entry(render(res.record, "k", ["pages", "volume", "doi", "publisher", "url"]))
+    full = parse_entry(render(res.record, "k", "custom", ["pages", "volume", "doi", "publisher", "url"]))
     assert {"pages", "doi", "publisher", "url"} <= set(full.fields)
 
     monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "cfg.json"))
@@ -158,10 +158,12 @@ def test_field_options_and_rerender_on_settings(tmp_path, monkeypatch):
     service.apply_bib(L, server.cfg(), manual, "@misc{mine, title={Mine}, doi={10.1/x}}", "manual"); L.save_meta(manual)
     tc = TestClient(server.app, base_url="http://localhost")
     s = tc.get("/api/settings").json()
-    s["bib_fields"] = ["pages"]
+    s["bib_preset"] = "compact"  # venue + pages identify it: Compact drops the DOI
     tc.put("/api/settings", json=s)
     after = L.get(p["id"])["bib"]
     assert "doi" not in parse_entry(after["raw"]).fields and after["key"] == p["bib"]["key"]
+    ext = tc.get(f"/api/papers/{p['id']}/bib.txt", params={"preset": "extended"}).text
+    assert "publisher" in parse_entry(ext).fields and L.get(p["id"])["bib"]["raw"] == after["raw"]  # not saved
     assert "doi" in L.get(manual["id"])["bib"]["raw"]  # pasted entries are never rewritten
     server._state.clear()
 
@@ -224,6 +226,148 @@ def test_dblp_key_is_validated(tmp_path):
 
 def test_escaping_text_but_not_identifiers():
     out = parse_entry(render({"type": "misc", "title": "R&D for x_1 in $a_b$", "authors": ["A B"], "year": "2020",
-                              "url": "https://e.com/?a=1&b=2#f", "doi": "10.1/a_b"}, "k", ["url", "doi"]))
+                              "url": "https://e.com/?a=1&b=2#f", "doi": "10.1/a_b"}, "k", "custom", ["url", "doi"]))
     assert out.fields["title"] == r"R\&D for x\_1 in $a_b$"
     assert out.fields["url"] == "https://e.com/?a=1&b=2#f" and out.fields["doi"] == "10.1/a_b"
+
+
+# ---------------- presets: golden outputs (docs/CITATION_ENGINE.md §7) ----------------
+def _rec(**kw):
+    res, _ = resolve(**kw)
+    return res.record
+
+
+def test_presets_golden_cvpr():
+    rec = _rec(title="MITracker: Multi-View Integration for Visual Object Tracking", arxiv_id="2502.20111",
+               doi="10.1109/CVPR52734.2025.02531")
+    head = ("@inproceedings{xu2025mitracker,\n"
+            "  title     = {MITracker: Multi-View Integration for Visual Object Tracking},\n"
+            "  author    = {Mengjie Xu and Yitao Zhu and Haotian Jiang and Jiaming Li and Zhenrong Shen and Sheng Wang "
+            "and Haolin Huang and Xinyu Wang and Han Zhang and Qing Yang and Qian Wang},\n"
+            "  booktitle = {IEEE/CVF Conference on Computer Vision and Pattern Recognition, CVPR 2025, Nashville, TN, "
+            "USA, June 11-15, 2025},\n"
+            "  year      = {2025},\n"
+            "  pages     = {27176--27185}")
+    assert render(rec, "xu2025mitracker", "compact") == head + "\n}"
+    assert render(rec, "xu2025mitracker", "standard") == head + ",\n  doi       = {10.1109/CVPR52734.2025.02531}\n}"
+    ext = parse_entry(render(rec, "xu2025mitracker", "extended"))
+    assert ext.fields["url"].startswith("https://openaccess.thecvf.com/") and ext.fields["isbn"].startswith("979")
+    assert ext.fields["publisher"] == "Computer Vision Foundation / IEEE"
+    assert list(ext.fields)[:4] == ["title", "author", "booktitle", "year"]  # same order in every preset
+
+
+def test_presets_lncs_series_and_accents():
+    rec = _rec(title="Spatial Pyramid Pooling in Deep Convolutional Networks for Visual Recognition", arxiv_id="1406.4729")
+    std = parse_entry(render(rec, "he2014spatial", "standard"))
+    assert std.fields["series"] == "Lecture Notes in Computer Science" and std.fields["volume"] == "8691"
+    assert "editor" not in std.fields
+    ext = parse_entry(render(rec, "he2014spatial", "extended"))
+    assert ext.fields["editor"].startswith("David J. Fleet and Tom{\\'a}s Pajdla")  # Tomás -> Classic BibTeX accent
+    utf = parse_entry(render(rec, "he2014spatial", "extended", unicode="utf8"))
+    assert "Tomás Pajdla" in utf.fields["editor"]
+
+
+def test_preprint_follows_arxiv_export_form():
+    from folio.bib.render import latexify
+    rec = {"type": "misc", "title": "Some Preprint", "authors": ["Roman Rädle", "Chloé Rolland", "José Ñúñez"],
+           "year": "2024", "eprint": "2408.00714", "primaryclass": "cs.CV", "url": "https://arxiv.org/abs/2408.00714"}
+    out = render(rec, "k", "compact")
+    e = parse_entry(out)
+    assert e.type == "misc" and e.fields["eprint"] == "2408.00714" and e.fields["archiveprefix"] == "arXiv"
+    assert e.fields["howpublished"] == "arXiv preprint arXiv:2408.00714"  # classic styles ignore eprint
+    assert "archivePrefix = {arXiv}" in out and "primaryClass  = {cs.CV}" in out
+    assert e.fields["author"] == "Roman R{\\\"a}dle and Chlo{\\'e} Rolland and Jos{\\'e} {\\~N}{\\'u}{\\~n}ez"
+    assert latexify("Çağ İz ł")[0] == "{\\c{C}}a{\\u{g}} {\\.I}z {\\l}" and latexify("中")[1] == ["中"]
+
+
+def test_author_lists_must_agree():
+    ours = ["Ann Alpha", "Ben Beta", "Cat Gamma", "Dan Delta"]
+    grown = {**PUB, "title": "A Paper", "authors": ["Ann Alpha", "Ben Beta", "Xi Extra", "Yo Extra", "Zed Extra"]}
+    other = {**PUB, "title": "A Paper", "authors": ["Ann Alpha", "Xi Other", "Yo Other", "Zed Other"]}
+    ok = run(Resolver(client(FakeDblp({"conf/a/G": grown}))).resolve(title="A Paper", authors=ours))
+    assert ok and ok.source_url.endswith("conf/a/G")  # authors added in the published version: still the same paper
+    r = Resolver(client(FakeDblp({"conf/a/O": other})))
+    assert run(r.resolve(title="A Paper", authors=ours)) is None  # same first author only: not enough
+    assert r.candidate["reason"] == "author_mismatch"
+
+
+# ---------------- review findings (2026-11-30) ----------------
+def test_latex_mode_keeps_display_fields_key_and_reresolve(tmp_path):
+    """#1: LaTeX escaping must not leak into titles/authors/keys, and re-resolve must still match."""
+    rec = {**PUB, "title": "Łódź Street Scenes", "authors": ["Alberto García", "Jan Weiß"]}
+    f = FakeDblp({"conf/x/G20": rec})
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "Łódź Street Scenes", "authors": ["Alberto García", "Jan Weiß"]}, None)
+    m = run(service.resolve_bib(L, CFG, p["id"], client=client(f)))
+    assert m["bib"]["key"] == "garcia2023lodz"
+    assert m["authors"] == ["Alberto García", "Jan Weiß"] and m["title"] == "Łódź Street Scenes"
+    assert r"Garc{\'{\i}}a" in m["bib"]["raw"] and r"Wei{\ss}" in m["bib"]["raw"]
+    m2 = run(service.resolve_bib(L, CFG, p["id"], client=client(f)))  # authors now come from the stored meta
+    assert m2["bib"]["status"] == "dblp" and m2["bib"]["key"] == "garcia2023lodz" and not m2["bib"].get("candidate")
+    from folio.bib.bibtex import strip_latex
+    assert strip_latex(r"Garc{\'{\i}}a Wei{\ss} {\L}ukasz Bj{\o}rn") == "García Weiss Lukasz Bjorn".replace("í", "i")
+
+
+def test_repeated_surnames_still_agree():
+    """#2: Kim, Kim, Lee... compare as multisets."""
+    names = ["Jin Kim", "Min Kim", "Soo Lee", "Hyun Kim", "Woo Kim"]
+    f = FakeDblp({"conf/k/K24": {**PUB, "title": "A Korean Paper", "authors": names}})
+    res = run(Resolver(client(f)).resolve(title="A Korean Paper", authors=names))
+    assert res and res.source_url.endswith("conf/k/K24")
+
+
+def test_stacked_accents_nfd_and_dot_below():
+    """#3 #5 and the dot-below part of #4."""
+    from folio.bib.render import latexify
+    assert latexify("Nguyễn Trần")[0] == r"Nguy{\~{\^{e}}}n Tr{\`{\^{a}}}n"
+    assert latexify("Rädle") == (r'R{\"a}dle', [])          # decomposed input
+    assert latexify("ạ")[0] == r"{\d{a}}" and latexify("ặ")[0] == r"{\d{\u{a}}}" and latexify("Đ") == ("Đ", ["Đ"])
+
+
+def test_unconvertible_characters_are_reported(tmp_path):
+    """#4: characters with no Classic BibTeX form are stored as warnings, not silently kept."""
+    L = Library(tmp_path)
+    p = L.create_paper({"title": "x"}, None)
+    rec = {**PUB, "title": "Đổi Mới and 深度学习", "authors": ["Đặng Văn A"]}
+    res = run(Resolver(client(FakeDblp({"conf/v/V1": rec}))).resolve(title=rec["title"]))
+    service.apply_resolved(L, CFG, p, res)
+    assert set(p["bib"]["render_warnings"]) >= {"Đ", "深", "度"}
+
+
+def test_acronyms_with_accented_capitals_stay_protected():
+    """#6: protect on the Unicode title, then escape."""
+    out = parse_entry(render({"type": "misc", "title": "ÉCOLE and ÖNet", "authors": ["A B"], "year": "2020"},
+                             "k", protect=True))
+    assert out.fields["title"] == r"{{\'E}COLE} and {{\"O}Net}"
+
+
+def test_lncs_volume_never_without_series_and_compact_locators():
+    """#7 #8"""
+    lncs = {**PUB, "booktitle": "ECCV 2014", "pages": "346-361", "series": "Lecture Notes in Computer Science",
+            "volume": "8691"}
+    c = parse_entry(render(lncs, "k", "compact"))
+    assert c.fields["volume"] == "8691" and c.fields["series"] == "Lecture Notes in Computer Science"
+    cust = parse_entry(render(lncs, "k", "custom", ["volume"]))
+    assert "series" in cust.fields
+    posted = {"type": "misc", "title": "A bioRxiv preprint", "authors": ["A B"], "year": "2024", "doi": "10.1101/x"}
+    assert parse_entry(render(posted, "k", "compact")).fields["doi"] == "10.1101/x"
+    book = {"type": "book", "title": "Deep Learning", "authors": ["Ian Goodfellow"], "year": "2016", "publisher": "MIT Press"}
+    assert parse_entry(render(book, "k", "compact")).fields["publisher"] == "MIT Press"
+
+
+def test_unbalanced_braces_keep_accent_commands():
+    """#9"""
+    out = parse_entry(render({"type": "misc", "title": "Façade {x", "authors": ["A B"], "year": "2020"}, "k"))
+    assert out.fields["title"] == r"Fa{\c{c}}ade x"
+
+
+def test_old_custom_field_list_migrates_to_custom_preset(tmp_path, monkeypatch):
+    """#10"""
+    import json as _json
+    from folio import config
+    monkeypatch.setenv("FOLIO_CONFIG", str(tmp_path / "c.json"))
+    (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume"]}))
+    c = config.load()
+    assert c["bib_preset"] == "custom" and c["bib_fields"] == ["pages", "volume"]
+    (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume", "doi", "url"]}))
+    assert config.load()["bib_preset"] == "standard"

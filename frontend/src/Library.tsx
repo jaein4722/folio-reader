@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, Folder, PaperSummary } from "./api";
 import { go } from "./main";
 import { BibBadge } from "./BibPanel";
+import { copyText } from "./clipboard";
 
 type Sel = { kind: "all" } | { kind: "unfiled" } | { kind: "folder"; id: string };
 
@@ -114,9 +115,12 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
     }
   };
   const copyBib = async () => {
-    const t = await api.exportText(curFolder);
-    await navigator.clipboard.writeText(t);
-    setErr(`BibTeX ${(t.match(/^@/gm) || []).length}개 항목을 클립보드에 복사했습니다.`);
+    const text = api.exportText(curFolder);
+    try {
+      const how = await copyText(text);
+      const n = ((await text).match(/^@/gm) || []).length;
+      setErr(how === "copied" ? `BibTeX ${n}개 항목을 클립보드에 복사했습니다.` : `BibTeX ${n}개 항목: 열린 창에서 직접 복사하세요.`);
+    } catch (e: any) { setErr("BibTeX를 받지 못했습니다: " + e.message); }
   };
 
   const title = sel.kind === "all" ? "전체 논문" : sel.kind === "unfiled" ? "미분류" : folderName(sel.id) || "";

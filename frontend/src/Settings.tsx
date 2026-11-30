@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import AISettings, { typeLabel } from "./AISettings";
 import { api, conn } from "./api";
+import { PRESETS } from "./BibPanel";
 
-const BIB_FIELDS: [string, string][] = [["pages", "쪽수"], ["volume", "권·호"], ["doi", "DOI"], ["publisher", "출판사"], ["url", "URL"]];
+const BIB_FIELDS: [string, string][] = [["pages", "쪽수"], ["volume", "권·호"], ["doi", "DOI"], ["url", "URL"], ["series", "시리즈"], ["publisher", "출판사"], ["editor", "편집자"], ["isbn", "ISBN"]];
 
 export default function Settings({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<any>(null);
@@ -57,11 +58,17 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             <label>번역 언어<input value={s.translate_to} onChange={(e) => set(["translate_to"], e.target.value)} /></label>
             <label>답변 언어<input value={s.answer_language} onChange={(e) => set(["answer_language"], e.target.value)} /></label>
           </div>
-          <div className="bibfields"><small className="muted">BibTeX에 넣을 필드 <span>(저자·제목·학회·연도는 항상 넣어요. 바꾸면 자동으로 만든 항목이 모두 다시 만들어져요)</span></small>
-            <div className="row wrap">
+          <div className="bibfields"><small className="muted">BibTeX 형식 <span>(제목·저자·학회·연도와 arXiv 식별자는 항상 들어가요. 바꾸면 자동으로 만든 항목이 모두 다시 만들어지고, 인용 키는 그대로예요)</span></small>
+            <div className="seg">
+              {PRESETS.map(([k, l, d]) => <button key={k} title={d} className={(s.bib_preset || "standard") === k ? "on" : ""} onClick={() => set(["bib_preset"], k)}>{l}</button>)}
+            </div>
+            <small className="muted">{PRESETS.find((p) => p[0] === (s.bib_preset || "standard"))?.[2]}</small>
+            {s.bib_preset === "custom" && <div className="row wrap">
               {BIB_FIELDS.map(([k, l]) => <label key={k} className="check"><input type="checkbox" checked={(s.bib_fields ?? []).includes(k)}
                 onChange={(e) => set(["bib_fields"], e.target.checked ? [...(s.bib_fields ?? []), k] : (s.bib_fields ?? []).filter((x: string) => x !== k))} /> {l}</label>)}
-            </div></div>
+            </div>}
+            <label className="check"><input type="checkbox" checked={(s.bib_unicode || "latex") === "latex"} onChange={(e) => set(["bib_unicode"], e.target.checked ? "latex" : "utf8")} /> 악센트 문자를 LaTeX 표기로 (Rädle → R{"{\\\"a}"}dle, Classic BibTeX·pdfLaTeX 호환)</label>
+          </div>
 
           <AISettings s={s} setS={setS} />
 

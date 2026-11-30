@@ -14,7 +14,7 @@ export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" 
   bib: { raw: string; status: PaperSummary["bib_status"]; source_url: string; is_preprint: boolean;
          key?: string; candidate?: DblpHit | null; upgrade?: DblpHit | null; checked_at: number;
          generated?: boolean; record?: Record<string, any> | null; alternates?: DblpHit[];
-         lookup_error?: string | null; upgrade_error?: string | null;
+         lookup_error?: string | null; upgrade_error?: string | null; render_warnings?: string[];
          history?: { raw: string; status: string; source_url: string; replaced_at: number }[];
          key_history?: { from: string; to: string; at: number }[] };
 };
@@ -137,6 +137,7 @@ export const api = {
   pdfUrl: (id: string) => withToken(`/api/papers/${id}/pdf`),
   resolveBib: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/resolve`),
   putBib: (id: string, raw: string, use_raw_key: boolean) => req<Paper>("PUT", `/api/papers/${id}/bib`, { raw, use_raw_key }),
+  bibText: (id: string, preset?: string) => req<string>("GET", `/api/papers/${id}/bib.txt${preset ? `?preset=${preset}` : ""}`, undefined, true),
   renameKey: (id: string, key: string) => req<Paper>("PUT", `/api/papers/${id}/bib/key`, { key }),
   checkUpgrade: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/check-upgrade`),
   acceptDblp: (id: string, key: string) => req<Paper>("POST", `/api/papers/${id}/bib/accept-dblp`, { key }),

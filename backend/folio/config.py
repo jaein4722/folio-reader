@@ -17,8 +17,11 @@ DEFAULT: dict[str, Any] = {
     "server": {"host": "127.0.0.1", "port": 8765, "token": ""},
     "citekey_pattern": "{auth}{year}{title}",
     "protect_title": True,
-    # optional BibTeX fields rendered from the record: pages, volume (+number), doi, publisher, url
-    "bib_fields": ["pages", "volume", "doi", "url"],
+    # BibTeX output (docs/CITATION_ENGINE.md §7): preset compact | standard | extended | custom;
+    # bib_fields = groups for "custom"; bib_unicode = "latex" (Classic BibTeX accents) | "utf8"
+    "bib_preset": "standard",
+    "bib_fields": ["pages", "volume", "doi", "series"],
+    "bib_unicode": "latex",
     "translate_to": "한국어",
     "answer_language": "한국어",
     "providers": {
@@ -85,7 +88,11 @@ def _migrate(cfg: dict) -> dict:
 
 
 def load() -> dict:
-    cfg = _migrate(_merge(DEFAULT, read_json(config_path(), {}) or {}))
+    saved = read_json(config_path(), {}) or {}
+    cfg = _migrate(_merge(DEFAULT, saved))
+    # Before presets existed, bib_fields alone chose the fields. A customised list means "custom".
+    if "bib_fields" in saved and "bib_preset" not in saved and saved["bib_fields"] != ["pages", "volume", "doi", "url"]:
+        cfg["bib_preset"] = "custom"
     if os.environ.get("FOLIO_LIBRARY"):
         cfg["library_dir"] = os.environ["FOLIO_LIBRARY"]
     if os.environ.get("FOLIO_TOKEN"):

@@ -45,6 +45,10 @@ def lib() -> Library:
     if _state.get("lib_root") != root:
         _state["lib"] = Library(root)
         _state["lib_root"] = root
+        try:  # stored entries follow the current renderer and settings (keys unchanged)
+            service.rerender_all(_state["lib"], cfg())
+        except Exception:
+            pass
     return _state["lib"]
 
 
@@ -95,7 +99,7 @@ async def put_settings(request: Request):
     new = config.apply_update(old, upd)
     config.save(new)
     _state["cfg"] = new
-    if (new.get("bib_fields") != old.get("bib_fields") or new.get("protect_title") != old.get("protect_title")):
+    if any(new.get(k) != old.get(k) for k in service.STYLE_KEYS):
         service.rerender_all(lib(), new)  # generated entries follow the field settings
     return config.masked(new)
 
@@ -559,9 +563,13 @@ async def chat_send(pid: str, cid: str, body: ChatIn):
 
 
 @app.get("/api/papers/{pid}/bib.txt")
-def bib_txt(pid: str):
-    raw = lib().get(pid).get("bib", {}).get("raw", "")
-    return PlainTextResponse(raw)
+def bib_txt(pid: str, preset: str | None = None):
+    """The entry as text; `preset` renders it as Compact/Standard/Extended/Custom without saving."""
+    try:
+        meta = lib().get(pid)
+    except Exception as e:
+        _err(e)
+    return PlainTextResponse(service.render_entry(cfg(), meta, preset) if preset else meta.get("bib", {}).get("raw", ""))
 
 
 @app.get("/api/bib/validate")

@@ -69,8 +69,10 @@ Title/authors/year/venue are derived from `bib.raw` whenever a record is applied
    journal/volume/issue, pages, DOI, publisher, primary page); same-score versions: conference first, the rest
    kept as `alternates`. Else Crossref metadata for the DOI. Else the dblp CoRR record. Else the arXiv API
    (`@misc` with eprint). Each source failure becomes a note (`lookup_error`), never "not found".
-   `bib/render.py` renders the record (optional field groups from `bib_fields`; changing them re-renders all
-   generated entries, keys unchanged). 0.75–0.93 matches become `candidate`
+   `bib/render.py` renders the record by preset (`bib_preset`: compact | standard | extended | custom with
+   `bib_fields`; `bib_unicode`: latex | utf8). Changing them re-renders all generated entries, keys unchanged;
+   `GET /api/papers/{pid}/bib.txt?preset=` renders another preset without saving (the toolbar copy button).
+   Same-title hits must agree on authors (same first author, ≥ half of the shorter list in common). 0.75–0.93 matches become `candidate`
    (optionally checked by the decision API; accepted only above `accept_threshold`).
 3. **Apply** (`apply_bib`): validate required fields per entry type → `protect_title` → pin/assign key
    (`make_key` pattern, de-duplicated with b/c/… suffixes) → derive display fields → push the old record

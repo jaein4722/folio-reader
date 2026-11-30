@@ -236,7 +236,24 @@ def protect_title(raw: str) -> str:
 _STOP = {"a", "an", "the", "on", "of", "for", "in", "to", "and", "with", "via", "towards", "toward", "is", "are", "from", "by", "at"}
 
 
+_LETTER_MACROS = {"i": "i", "j": "j", "l": "l", "L": "L", "o": "o", "O": "O", "ss": "ss", "aa": "a", "AA": "A",
+                  "ae": "ae", "AE": "AE", "oe": "oe", "OE": "OE"}
+_LETTER_RE = re.compile(r"\\(ss|aa|AA|ae|AE|oe|OE|i|j|l|L|o|O)(?:\{\}|\s+|(?![A-Za-z]))")  # TeX: a space after \ss is eaten, after \ss{} kept
+
+
+def letters(s: str) -> str:
+    """{\\ss} -> ss, {\\l} -> l, \\'{\\i} -> \\'{i}: special-letter macros become plain letters before
+    accents and braces are stripped (otherwise "Wei{\\ss}" would turn into "Wei")."""
+    return _LETTER_RE.sub(lambda m: _LETTER_MACROS[m.group(1)], s)
+
+
+_UNICODE_LETTERS = str.maketrans({"Ł": "L", "ł": "l", "Ø": "O", "ø": "o", "ß": "ss", "Æ": "AE", "æ": "ae",
+                                  "Œ": "OE", "œ": "oe", "Đ": "D", "đ": "d", "ı": "i", "Þ": "Th", "þ": "th",
+                                  "Ð": "D", "ð": "d", "Ħ": "H", "ħ": "h"})
+
+
 def _ascii(s: str) -> str:
+    s = letters(s).translate(_UNICODE_LETTERS)  # letters with no decomposition (NFKD would drop them)
     s = re.sub(r"\\[A-Za-z]+\s*|[{}\\'\"`^~]", "", s)
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
 
@@ -263,6 +280,7 @@ def make_key(entry: Entry, pattern: str = "{auth}{year}{title}") -> str:
 
 
 def strip_latex(s: str) -> str:
+    s = letters(s)
     s = re.sub(r"\\[A-Za-z]+\s*\{([^{}]*)\}", r"\1", s)
     s = re.sub(r"\\.", "", s)
     return re.sub(r"\s+", " ", s.replace("{", "").replace("}", "")).strip()

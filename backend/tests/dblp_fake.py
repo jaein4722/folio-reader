@@ -51,10 +51,13 @@ class FakeDblp:
                     rows.append({"publ": f"https://dblp.org/rec/{k}", "title": r["title"] + ".",
                                  "type": BT + r.get("type", "Inproceedings"), "year": r.get("year", ""),
                                  "venue": r.get("venue", ""), "informal": self._informal(k)})
-        elif "signatureOrdinal 1" in q:
+        elif "VALUES ?publ" in q and "hasSignature" in q:  # authors of several records
             for k in re.findall(r"<https://dblp.org/rec/([^>]+)>", q):
-                if self.records.get(k, {}).get("authors"):
-                    rows.append({"publ": f"https://dblp.org/rec/{k}", "name": self.records[k]["authors"][0]})
+                for i, n in enumerate(self.records.get(k, {}).get("authors", [])):
+                    rows.append({"publ": f"https://dblp.org/rec/{k}", "ord": i + 1, "name": n})
+        elif "publishedAsPartOf ?proc . ?proc dblp:hasSignature" in q:  # proceedings editors
+            k = re.search(r"<https://dblp.org/rec/([^>]+)>", q).group(1)
+            rows = [{"ord": i + 1, "name": n} for i, n in enumerate(self.records.get(k, {}).get("editors", []))]
         elif "VALUES ?doi" in q:
             dois = {d.lower() for d in re.findall(r"<https://doi.org/([^>]+)>", q)}
             rows = [{"publ": f"https://dblp.org/rec/{k}"} for k, r in self.records.items()

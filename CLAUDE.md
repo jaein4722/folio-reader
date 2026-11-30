@@ -31,7 +31,8 @@ backend/folio/
   bib/bibtex.py      lossless BibTeX parse, set_key, protect_title, make_key
   bib/resolver.py    dblp (SPARQL) -> Crossref (DOI) -> dblp CoRR -> arXiv; optional verifier hook
   bib/dblp.py        dblp SPARQL client (search, by-DOI, record + ordered authors); SourceUnavailable
-  bib/render.py      structured record -> BibTeX in the house style; optional field groups
+  bib/render.py      structured record -> Classic BibTeX; presets compact/standard/extended/custom,
+                     spec field order, Unicode -> BibTeX accents (rules: docs/CITATION_ENGINE.md)
   ai/providers.py    provider interface: stream() events; Claude/custom CLIs, Anthropic, OpenAI-compat
   ai/chatgpt.py      Sign in with ChatGPT (OAuth + PKCE, 127.0.0.1 callback, refresh) + Responses API provider
   ai/features.py     Job builders for each reading feature; run_job / stream_job
@@ -89,6 +90,9 @@ before committing (the built assets are part of the repo).
 
 ## Conventions
 
+- BibTeX output rules live in `docs/CITATION_ENGINE.md` (owner's spec + status notes at the top). Follow an
+  existing standard where there is one (arXiv export form, BibTeX accent commands); otherwise define a Folio
+  rule and write it down there. Golden-output tests in `tests/test_bib_sources.py` pin every preset.
 - Every new backend behavior gets a pytest test. Use fixtures/mocks for dblp SPARQL, Crossref, arXiv,
   OpenRouter; never hit the network in tests. CLI providers are tested with fake executables
   (see `tests/test_streaming.py`).

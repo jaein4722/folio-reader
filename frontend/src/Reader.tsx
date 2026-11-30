@@ -3,7 +3,8 @@ import { AIText, api, Chat, Folder, Highlight, Paper } from "./api";
 import { go } from "./main";
 import PdfView, { Capture, PdfHandle, Selection } from "./PdfView";
 import Markdown from "./Markdown";
-import BibPanel from "./BibPanel";
+import BibPanel, { CopyBibButton } from "./BibPanel";
+import { copyText } from "./clipboard";
 
 type Tab = "summary" | "chat" | "highlights" | "translate" | "bib";
 const CAT_LABEL: Record<string, string> = { contribution: "기여", method: "방법", result: "결과", limitation: "한계" };
@@ -166,6 +167,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
           <span className="zoom">{Math.round(zoom * 100)}%</span>
           <button className="ghost" onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}>＋</button>
           <button className={captureMode ? "" : "ghost"} title="그림·표·수식 영역 캡처" onClick={() => setCaptureMode(!captureMode)}>⬚ 영역</button>
+          <CopyBibButton paper={paper} />
           <button className="ghost" onClick={onSettings}>설정</button>
         </div>
       </header>
@@ -192,7 +194,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
               <span className="sep" />
               {COLORS.map((c) => <button key={c} className="swatch" style={{ background: SWATCH[c] }} title="하이라이트" onClick={() => highlightSel(sel, c)} />)}
               <span className="sep" />
-              <button onClick={() => { navigator.clipboard.writeText(sel.text); setSel(null); }}>복사</button>
+              <button onClick={() => { copyText(sel.text); setSel(null); }}>복사</button>
             </div>
           )}
           {cap && (
@@ -207,7 +209,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
             <div className="card-float" style={{ left: card.x, top: card.y }}>
               <div className="row between"><b>{card.title}</b>
                 <span>
-                  {!card.loading && card.text && <button className="link" onClick={() => navigator.clipboard.writeText(card.text)}>복사</button>}
+                  {!card.loading && card.text && <button className="link" onClick={() => copyText(card.text)}>복사</button>}
                   <button className="link" onClick={() => setCard(null)}>닫기</button>
                 </span></div>
               {card.loading ? <LiveText live={{ text: card.text, status: card.status || "" }} onPage={(n) => toPage(n)} /> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}

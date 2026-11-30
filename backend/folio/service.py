@@ -14,7 +14,7 @@ import httpx
 from .ai import jev
 from .bib.bibtex import make_key, norm_title, parse_entry, protect_title, set_key, strip_latex
 from .bib.dblp import SourceUnavailable
-from .bib.render import DEFAULT_FIELDS, render
+from .bib.render import DEFAULT_FIELDS, PRESETS, render, render_full
 from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi
 from .pdftext import sniff
 from .storage import Library
@@ -51,17 +51,37 @@ def _trust(status: str, preprint: bool) -> int:
     return {"doi": 2, "arxiv": 1}.get(status, 0)
 
 
-def bib_fields(cfg: dict) -> list[str]:
-    v = cfg.get("bib_fields")
-    return list(DEFAULT_FIELDS) if v is None else list(v)
+STYLE_KEYS = ("bib_preset", "bib_fields", "bib_unicode", "protect_title")
+
+
+def bib_style(cfg: dict, preset: str | None = None) -> dict:
+    """Arguments for render(): the saved preset unless one is asked for (e.g. a copy as Compact)."""
+    p = preset if preset in PRESETS else cfg.get("bib_preset") or "standard"
+    custom = cfg.get("bib_fields")
+    return {"preset": p, "custom": list(DEFAULT_FIELDS) if custom is None else list(custom),
+            "unicode": cfg.get("bib_unicode") or "latex", "protect": bool(cfg.get("protect_title", True))}
+
+
+def render_entry_full(cfg: dict, meta: dict, preset: str | None = None) -> tuple[str, list[str]]:
+    """(the paper's BibTeX in a given preset, characters left as Unicode); pasted entries come back as pasted."""
+    b = meta.get("bib") or {}
+    if not b.get("record") or not b.get("raw"):
+        return b.get("raw", ""), []
+    raw, warn = render_full(b["record"], b.get("key") or "folio", **bib_style(cfg, preset))
+    return set_key(raw, b.get("key") or "folio"), warn
+
+
+def render_entry(cfg: dict, meta: dict, preset: str | None = None) -> str:
+    return render_entry_full(cfg, meta, preset)[0]
 
 
 def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: list[str] | None = None) -> dict:
     """Render a resolved record in the house style and store it (key policy as in apply_bib)."""
-    meta = apply_bib(lib, cfg, meta, render(res.record, "folio", bib_fields(cfg)), res.status, res.source_url,
-                     res.is_preprint, record=res.record)
+    raw, warn = render_full(res.record, "folio", **bib_style(cfg))
+    meta = apply_bib(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record)
     meta["bib"]["alternates"] = res.alternates or []
     meta["bib"]["lookup_error"] = "; ".join(notes) if notes else None
+    meta["bib"]["render_warnings"] = warn
     return meta
 
 
@@ -79,8 +99,11 @@ def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source
     if not e:
         raise ValueError("BibTeX를 해석할 수 없습니다.")
     validate_entry(e)
-    if cfg.get("protect_title", True) and status != "manual":
-        raw = protect_title(raw)
+    if record is None and cfg.get("protect_title", True) and status != "manual":
+        raw = protect_title(raw)  # rendered entries were protected on the Unicode title already
+    # Display fields and a new key come from the Unicode record when there is one, never from the
+    # LaTeX-escaped text (Garc{\'{\i}}a must stay García, and its key garcia..., not garca...).
+    src = parse_entry(render(record, "x", "extended", unicode="utf8")) if record is not None else e
     old = meta.get("bib") or {}
     current = old.get("key", "")
     if key_from_raw:
@@ -88,18 +111,27 @@ def apply_bib(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source
     elif current:
         key = current
     else:
-        key = unique_key(lib, make_key(e, cfg.get("citekey_pattern") or "{auth}{year}{title}"), meta["id"])
+        key = unique_key(lib, make_key(src, cfg.get("citekey_pattern") or "{auth}{year}{title}"), meta["id"])
     raw = set_key(raw, key)
     e = parse_entry(raw)
     f = e.fields
-    meta["title"] = strip_latex(f.get("title", "")) or meta.get("title", "")
-    if f.get("author"):
-        meta["authors"] = [strip_latex(a).strip() for a in re.split(r"\s+and\s+", f["author"]) if a.strip()]
-    meta["year"] = f.get("year", meta.get("year", ""))
-    venue = f.get("booktitle") or f.get("journal") or ("arXiv" if is_preprint else "")
-    meta["venue"] = strip_latex(venue)
-    if f.get("doi") and not meta.get("doi"):
-        meta["doi"] = f["doi"]
+    if record is not None:
+        meta["title"] = record.get("title") or meta.get("title", "")
+        if record.get("authors"):
+            meta["authors"] = list(record["authors"])
+        meta["year"] = record.get("year") or meta.get("year", "")
+        meta["venue"] = record.get("booktitle") or record.get("journal") or ("arXiv" if is_preprint else "")
+        if record.get("doi") and not meta.get("doi"):
+            meta["doi"] = record["doi"]
+    else:
+        meta["title"] = strip_latex(f.get("title", "")) or meta.get("title", "")
+        if f.get("author"):
+            meta["authors"] = [strip_latex(a).strip() for a in re.split(r"\s+and\s+", f["author"]) if a.strip()]
+        meta["year"] = f.get("year", meta.get("year", ""))
+        venue = f.get("booktitle") or f.get("journal") or ("arXiv" if is_preprint else "")
+        meta["venue"] = strip_latex(venue)
+        if f.get("doi") and not meta.get("doi"):
+            meta["doi"] = f["doi"]
     # keep every previous record (e.g. the arXiv version after upgrading to the published one)
     history = list(old.get("history") or [])
     if old.get("raw") and old.get("raw") != raw:
@@ -117,13 +149,10 @@ def rerender(cfg: dict, meta: dict) -> bool:
     b = meta.get("bib") or {}
     if not b.get("record") or not b.get("raw"):
         return False
-    raw = render(b["record"], b.get("key") or "folio", bib_fields(cfg))
-    if cfg.get("protect_title", True):
-        raw = protect_title(raw)
-    raw = set_key(raw, b.get("key") or "folio")
-    if raw == b["raw"]:
+    raw, warn = render_entry_full(cfg, meta)
+    if raw == b["raw"] and b.get("render_warnings") == warn:
         return False
-    b["raw"] = raw
+    b["raw"], b["render_warnings"] = raw, warn
     return True
 
 

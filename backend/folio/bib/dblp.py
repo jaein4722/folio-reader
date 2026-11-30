@@ -104,15 +104,22 @@ class Dblp:
                             "informal": bool(_val(b, "informal")) or is_corr(key)}
         return list(out.values())
 
-    async def first_authors(self, keys: list[str]) -> dict[str, str]:
-        """First author's name for each key (one query), to tell same-title papers apart."""
+    async def authors_of(self, keys: list[str]) -> dict[str, list[str]]:
+        """Ordered author names for several records in one query, to tell same-title papers apart."""
         keys = [check_key(k) for k in keys]
         if not keys:
             return {}
         values = " ".join(f"<{REC}{k}>" for k in keys)
-        rows = await self.query(f"SELECT ?publ ?name WHERE {{ VALUES ?publ {{ {values} }} ?publ dblp:hasSignature ?s . "
-                                f"?s dblp:signatureOrdinal 1 ; dblp:signatureDblpName ?name }}")
-        return {_val(b, "publ").removeprefix(REC): _HOMONYM.sub("", _val(b, "name")) for b in rows}
+        rows = await self.query(f"SELECT ?publ ?ord ?name WHERE {{ VALUES ?publ {{ {values} }} "
+                                f"?publ dblp:hasSignature ?s . ?s dblp:signatureOrdinal ?ord ; dblp:signatureDblpName ?name }}")
+        by: dict[str, dict[int, str]] = {}
+        for b in rows:
+            try:
+                by.setdefault(_val(b, "publ").removeprefix(REC), {}).setdefault(
+                    int(_val(b, "ord")), _HOMONYM.sub("", _val(b, "name")).strip())
+            except ValueError:
+                continue
+        return {k: [v[i] for i in sorted(v)] for k, v in by.items()}
 
     async def by_doi(self, doi: str) -> list[str]:
         """dblp keys of records carrying this DOI (dblp keeps the DOI's original case)."""
@@ -127,6 +134,7 @@ class Dblp:
         iri = f"<{REC}{check_key(key)}>"
         fields_q = self.query(
             f"SELECT ?title ?type ?year ?pages ?venue ?journal ?volume ?issue ?doi ?ee ?procTitle ?procPub ?pub ?informal "
+            f"?series ?seriesVol ?isbn "
             f"WHERE {{ VALUES ?publ {{ {iri} }} ?publ dblp:title ?title . "
             f"OPTIONAL {{ ?publ dblp:bibtexType ?type }} OPTIONAL {{ ?publ dblp:yearOfPublication ?year }} "
             f"OPTIONAL {{ ?publ dblp:pagination ?pages }} OPTIONAL {{ ?publ dblp:publishedIn ?venue }} "
@@ -137,24 +145,30 @@ class Dblp:
             f"OPTIONAL {{ ?publ dblp:publishedBy ?pub }} "
             f"OPTIONAL {{ ?publ a ?informal . FILTER(?informal = dblp:Informal) }} "
             f"OPTIONAL {{ ?publ dblp:publishedAsPartOf ?proc . OPTIONAL {{ ?proc dblp:title ?procTitle }} "
-            f"OPTIONAL {{ ?proc dblp:publishedBy ?procPub }} }} }}")
+            f"OPTIONAL {{ ?proc dblp:publishedBy ?procPub }} OPTIONAL {{ ?proc dblp:publishedInSeries ?series }} "
+            f"OPTIONAL {{ ?proc dblp:publishedInSeriesVolume ?seriesVol }} OPTIONAL {{ ?proc dblp:isbn ?isbn }} }} }}")
         authors_q = self.query(
             f"SELECT ?ord ?name WHERE {{ {iri} dblp:hasSignature ?s . ?s dblp:signatureOrdinal ?ord ; "
             f"dblp:signatureDblpName ?name }}")
-        rows, arows = await asyncio.gather(fields_q, authors_q)
+        editors_q = self.query(
+            f"SELECT ?ord ?name WHERE {{ {iri} dblp:publishedAsPartOf ?proc . ?proc dblp:hasSignature ?s . "
+            f"?s dblp:signatureOrdinal ?ord ; dblp:signatureDblpName ?name }}")
+        rows, arows, erows = await asyncio.gather(fields_q, authors_q, editors_q)
         if not rows:
             raise LookupError(f"dblp 레코드 없음: {key}")
         first = lambda k: next((_val(b, k) for b in rows if _val(b, k)), "")
-        seen: dict[int, str] = {}
-        for b in arows:
-            try:
-                seen.setdefault(int(_val(b, "ord")), _HOMONYM.sub("", _val(b, "name")).strip())
-            except ValueError:
-                continue
+        def ordered(bindings) -> list[str]:
+            seen: dict[int, str] = {}
+            for b in bindings:
+                try:
+                    seen.setdefault(int(_val(b, "ord")), _HOMONYM.sub("", _val(b, "name")).strip())
+                except ValueError:
+                    continue
+            return [seen[i] for i in sorted(seen)]
         btype = first("type").removeprefix(BIBTEX_TYPE).lower() or "misc"
         rec = {
             "type": btype, "title": first("title").rstrip("."),
-            "authors": [seen[i] for i in sorted(seen)], "year": first("year"),
+            "authors": ordered(arows), "year": first("year"),
             "pages": first("pages"), "volume": first("volume"), "number": first("issue"),
             "doi": first("doi").removeprefix("https://doi.org/"), "url": first("ee"),
             "publisher": first("procPub") or first("pub"), "venue_short": first("venue"),
@@ -162,6 +176,13 @@ class Dblp:
         }
         if btype in ("inproceedings", "incollection"):
             rec["booktitle"] = (first("procTitle") or first("venue")).rstrip(".")
+            if first("series"):  # e.g. ECCV in Lecture Notes in Computer Science, volume 8691
+                rec["series"] = first("series")
+                rec["volume"] = rec["volume"] or first("seriesVol")
+            rec["editors"] = ordered(erows)
+            isbn = sorted({_val(b, "isbn").removeprefix("urn:isbn:") for b in rows if _val(b, "isbn")})
+            if isbn:
+                rec["isbn"] = isbn[0]
         elif btype == "article":
             rec["journal"] = first("journal") or first("venue")
         if is_corr(key):

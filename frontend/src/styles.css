@@ -195,4 +195,12 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .ai-kind:hover { border-color: var(--acc); }
 .ai-kind small { color: var(--ink2); font-size: 11.5px; font-weight: normal; line-height: 1.4; }
 .ai-kind.cancel { justify-content: center; align-items: center; color: var(--ink2); }
-.bibfields { margin: 2px 0 10px; } .bibfields .row { gap: 14px; margin-top: 4px; } .bibfields label.check { margin: 0; }
+.bibfields { margin: 2px 0 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; } .bibfields .row { gap: 14px; margin-top: 4px; } .bibfields label.check { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 6px 0 4px; }
+.seg button { background: transparent; color: var(--ink); border: 0; border-radius: 0; padding: 4px 12px; font-size: 12.5px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--acc); color: #fff; }
+.copybib { display: inline-flex; }
+.copybib button { border-radius: 6px 0 0 6px; white-space: nowrap; }
+.copybib select { border: 1px solid var(--acc); border-left: 0; border-radius: 0 6px 6px 0; background: var(--acc2); color: var(--acc); font-size: 12px; padding: 0 4px; }
+.copybox textarea { width: 100%; min-height: 220px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }

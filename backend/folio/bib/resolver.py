@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from collections import Counter
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
@@ -152,17 +153,24 @@ class Resolver:
         return bool(h.get("informal")) or is_corr(h["key"])
 
     async def _same_authors(self, hits: list[dict]) -> list[dict]:
-        """Keep hits whose first author is one of our authors. Same-title papers by other people
-        (think "Deep Learning") must not be picked on the title alone."""
-        ours = {_surname(a) for a in re.split(r",\s*|\s+and\s+", self.ours.get("authors") or "") if a.strip()}
-        ours.discard("")
+        """Keep hits whose author list agrees with ours: same first author, and at least half of the
+        shorter list in common (published versions may add authors). Same-title papers by other
+        people (think "Deep Learning") must never be picked on the title alone."""
+        ours_list = [_surname(a) for a in re.split(r",\s*|\s+and\s+", self.ours.get("authors") or "") if a.strip()]
+        ours_list = [a for a in ours_list if a]
         if not hits:
             return hits
-        firsts = await self.dblp.first_authors([h["key"] for h in hits])
-        if ours:
-            return [h for h in hits if _surname(firsts.get(h["key"], "")) in ours]
+        theirs = {k: [_surname(n) for n in v] for k, v in (await self.dblp.authors_of([h["key"] for h in hits])).items()}
+        if ours_list:
+            def agrees(h):
+                t = theirs.get(h["key"]) or []
+                if not t or t[0] not in ours_list[:2]:  # first author (allow a swap with the second)
+                    return False
+                common = sum((Counter(t) & Counter(ours_list)).values())  # Kim, Kim, Lee: repeats count
+                return common >= max(1, (min(len(t), len(ours_list)) + 1) // 2)
+            return [h for h in hits if agrees(h)]
         # no author list to compare: accept only if every tie has the same first author
-        names = {_surname(firsts.get(h["key"], "")) for h in hits}
+        names = {(theirs.get(h["key"]) or [""])[0] for h in hits}
         return hits if len(names) == 1 else []
 
     async def _pick(self, title: str, hits: list[dict], *, allow_preprint: bool = True,
