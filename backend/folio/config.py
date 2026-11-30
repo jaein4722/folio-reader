@@ -27,6 +27,8 @@ DEFAULT: dict[str, Any] = {
     "providers": {
         # ChatGPT sign-in (OAuth); tokens live in auth_dir(), not in this file
         "codex": {"type": "chatgpt", "model": "", "effort": "medium"},
+        # small jobs (equation -> LaTeX): the lightest current ChatGPT model, low effort
+        "codex-light": {"type": "chatgpt", "model": "@light", "effort": "low"},
         # lean: short system prompt, no tools, no MCP, no saved session -> much faster for reading
         "claude": {"type": "claude_cli", "model": "", "command": "claude", "lean": True, "extra_args": ""},
         "anthropic": {"type": "anthropic", "model": "claude-sonnet-5-5", "api_key": "env:ANTHROPIC_API_KEY",
@@ -39,7 +41,7 @@ DEFAULT: dict[str, Any] = {
     },
     "features": {
         "summary": "codex", "explain": "codex", "translate": "codex",
-        "chat": "codex", "highlights": "codex", "equation": "codex",
+        "chat": "codex", "highlights": "codex", "equation": "codex-light",
     },
     "jev": {
         "enabled": False,
@@ -90,6 +92,11 @@ def _migrate(cfg: dict) -> dict:
 def load() -> dict:
     saved = read_json(config_path(), {}) or {}
     cfg = _migrate(_merge(DEFAULT, saved))
+    # A feature the saved settings never assigned gets its default connection; when the saved provider list
+    # predates that connection (e.g. "codex-light"), add the default definition so the feature still runs.
+    for feature, name in DEFAULT["features"].items():
+        if feature not in (saved.get("features") or {}) and name not in cfg["providers"]:
+            cfg["providers"][name] = copy.deepcopy(DEFAULT["providers"][name])
     # Before presets existed, bib_fields alone chose the fields. A customised list means "custom".
     if "bib_fields" in saved and "bib_preset" not in saved and saved["bib_fields"] != ["pages", "volume", "doi", "url"]:
         cfg["bib_preset"] = "custom"

@@ -99,6 +99,9 @@ detailed summary and whole-paper Q&A. Moonlight-style extras come after these.
     source by number and text), AI recognition only as the fallback and only on request. Check arXiv's terms
     for source downloads first. Proposed, not decided.
 29. Overleaf companion (docs/OVERLEAF_COMPANION.md), after the citation-check groundwork.
+30. Per-feature AI settings: model and effort per feature (equation, translation, summary…) on top of the
+    connection, so small jobs can use a light model without a separate connection. Today a dedicated
+    connection does it (`codex-light`: the lightest current ChatGPT model, effort low, used for equations).
 
 ## Decisions pending
 

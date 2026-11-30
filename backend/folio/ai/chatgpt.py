@@ -18,6 +18,7 @@ import hmac
 import html
 import json
 import os
+import re
 import secrets
 import time
 import uuid
@@ -412,7 +413,8 @@ class ChatGPTAuth:
             r = await c.get(f"{API_BASE}/models", headers={"authorization": f"Bearer {token}"})
         if r.status_code != 200:
             raise ProviderError(_describe(r.status_code, _json(r), r.headers))
-        out = [{"slug": m["slug"], "display_name": m.get("display_name") or m["slug"]}
+        out = [{"slug": m["slug"], "display_name": m.get("display_name") or m["slug"],
+                "description": m.get("description") or ""}
                for m in (r.json().get("models") or []) if m.get("visibility") == "list" and m.get("slug")]
         self._models = (time.time(), token, out)
         return out
@@ -422,6 +424,16 @@ class ChatGPTAuth:
         if not ms:
             raise ProviderError(tr("chatgpt.noModels"))
         return ms[0]["slug"]
+
+    async def light_model(self) -> str:
+        """The account's lightest current model, read from the catalog's own descriptions
+        ("fast and affordable … for easier tasks"); legacy models are skipped. Falls back to the default."""
+        current = [m for m in await self.models() if not _OLD.match(m.get("description") or "")]
+        for pattern in (_LIGHT, _FAST):
+            hit = next((m for m in current if pattern.search(m.get("description") or "")), None)
+            if hit:
+                return hit["slug"]
+        return await self.default_model()
 
 
 def _json(r: httpx.Response) -> Any:
@@ -467,10 +479,16 @@ def _describe(status: int | None, body: Any, headers: Any = None, param: str = "
     return tr("chatgpt.requestId", text=text, id=rid) if rid else text
 
 
+LIGHT = "@light"  # model setting: the lightest current model in the account's catalog
+_OLD = re.compile(r"(?i)^\s*(legacy|previous)")
+_LIGHT = re.compile(r"(?i)affordable|easier tasks|lightweight|cheapest")
+_FAST = re.compile(r"(?i)\bfast\b")
+
+
 class ChatGPTPlan(Provider):
     """Responses API with the signed-in user's ChatGPT plan.
 
-    conf: model ("" = first model the account lists), effort ("" = model default).
+    conf: model ("" = first model the account lists, "@light" = lightest current one), effort ("" = model default).
     `max_tokens` is ignored: this route rejects max_output_tokens.
     """
     kind = "chatgpt"
@@ -497,7 +515,11 @@ class ChatGPTPlan(Provider):
 
     async def stream(self, system, messages, images=None, max_tokens=4000) -> AsyncIterator[dict]:
         a = auth()
-        model = self.conf.get("model") or await a.default_model()
+        model = self.conf.get("model") or ""
+        if model == LIGHT:
+            model = await a.light_model()
+        elif not model:
+            model = await a.default_model()
         body = self._body(model, system, messages, images)
         first_401 = ""
         for attempt in (0, 1):

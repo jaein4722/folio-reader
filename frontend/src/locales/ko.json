@@ -13,25 +13,20 @@
   "common.folders": "폴더",
   "common.model": "모델",
   "common.token": "토큰",
-
   "api.streamCut": "응답이 중간에 끊겼습니다.",
-
   "clip.title": "복사하기",
   "clip.hint": "이 브라우저가 자동 복사를 막았어요. 선택된 내용을 ⌘C(Ctrl+C)로 복사하세요.",
-
   "app.tokenTitle": "접속 토큰이 필요합니다",
   "app.tokenHint": "이 Folio 서버는 토큰으로 보호되어 있습니다.",
   "app.importFailed": "가져오기 실패: {message}",
   "app.toLibrary": "라이브러리로",
   "app.importing": "논문을 가져오는 중…",
-
   "pdf.loading": "PDF 불러오는 중…",
   "pdf.loadError": "PDF를 열 수 없습니다.",
   "pdf.outline": "목차",
   "pdf.noOutline": "이 PDF에는 목차 정보가 없어요.",
   "pdf.linkPreviewAlt": "링크 대상 미리보기",
   "pdf.captureHint": "그림·표·수식 영역을 드래그하세요 (Esc 취소)",
-
   "eq.reading": "수식을 읽는 중…",
   "eq.rereading": "다시 읽는 중…",
   "eq.cached": "저장된 결과예요. 원문과 대조한 뒤 복사하세요.",
@@ -48,7 +43,6 @@
   "eq.fxTitle": "수식을 LaTeX로 보기·편집",
   "eq.fxLabel": "수식 LaTeX로 보기",
   "eq.fxLabelNumbered": "수식 {label} LaTeX로 보기",
-
   "cite.added": "라이브러리에 넣었어요.",
   "cite.duplicate": "이미 라이브러리에 있어요.",
   "cite.title": "참고문헌",
@@ -63,7 +57,6 @@
   "cite.adding": "넣는 중…",
   "cite.add": "라이브러리에 추가",
   "cite.jump": "참고문헌 위치로",
-
   "bib.status.dblp": "DBLP 확인",
   "bib.status.doi": "DOI 확인",
   "bib.status.arxiv": "arXiv",
@@ -129,7 +122,6 @@
   "bib.meta.open": "검색용 정보(제목·arXiv·DOI) 고치기",
   "bib.meta.title": "제목",
   "bib.meta.saveResolve": "저장 후 다시 찾기",
-
   "lib.folderName": "폴더 이름",
   "lib.subfolderName": "하위 폴더 이름",
   "lib.deleteFolderConfirm": "'{name}' 폴더와 하위 폴더를 삭제할까요? (논문은 삭제되지 않습니다)",
@@ -164,7 +156,6 @@
   "lib.removeFromFolder": "폴더에서 빼기",
   "lib.empty": "논문이 없습니다.",
   "lib.emptyHint": "위 입력창에 arXiv 주소나 DOI를 붙여넣거나, PDF 파일을 이 창에 끌어다 놓으세요.",
-
   "reader.cat.contribution": "기여",
   "reader.cat.method": "방법",
   "reader.cat.result": "결과",
@@ -220,7 +211,6 @@
   "reader.translateRequesting": "번역 요청 중…",
   "reader.translatePage": "이 페이지 번역",
   "reader.noFolders": "라이브러리 화면에서 폴더를 만드세요.",
-
   "settings.field.pages": "쪽수",
   "settings.field.volume": "권·호",
   "settings.field.doi": "DOI",
@@ -257,7 +247,6 @@
   "settings.jevStrong": "어려운 질문 →",
   "settings.serverToken": "서버 접속 토큰",
   "settings.serverTokenHint": "홈서버처럼 다른 기기에서 접속하게 열 때 필수. 지정하면 이 브라우저에도 같은 값을 넣어야 합니다.",
-
   "ai.feature.summary": "요약 (3줄·상세)",
   "ai.feature.explain": "설명",
   "ai.feature.translate": "번역",
@@ -316,7 +305,7 @@
   "ai.cliDefault": "CLI 기본값",
   "ai.test": "테스트",
   "ai.presets": "프리셋",
-  "ai.chatgptModelHint": "계정에서 쓸 수 있는 모델 · 비우면 목록의 첫 모델",
+  "ai.chatgptModelHint": "계정에서 쓸 수 있는 모델 · 비우면 목록의 첫 모델 · @light는 가장 가벼운 모델",
   "ai.chatgptModelPlaceholder": "(계정 기본 모델)",
   "ai.effort": "추론 강도",
   "ai.modelHintCli": "비우면 CLI 기본값",
@@ -343,5 +332,6 @@
   "ai.addConnection": "＋ 연결 추가",
   "ai.hint": "같은 종류를 여러 개 만들어 설정만 다르게 둘 수 있어요(예: 빠른 번역용 codex-fast). API 키와 ChatGPT 로그인은 이 서버의 설정 폴더(~/.config/folio)에만 저장되고 동기화 폴더로 가지 않아요. {test}는 저장하지 않은 설정으로도 짧은 요청을 보내 응답 시간을 재요.",
   "ai.featuresTitle": "기능별 AI",
-  "ai.missingProvider": "{name} (없음)"
+  "ai.missingProvider": "{name} (없음)",
+  "ai.lightModel": "가장 가벼운 모델 (자동)"
 }

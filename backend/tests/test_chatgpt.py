@@ -344,3 +344,41 @@ def test_auth_endpoints(fake):
     assert st["codex"] == {"ready": False, "note": "ChatGPT 로그인 필요"}
     assert tc.post("/api/auth/chatgpt/logout").json()["logged_in"] is False
     server._state.clear()
+
+
+def test_light_model_reads_the_catalog_descriptions(monkeypatch):
+    import asyncio
+    from folio.ai import chatgpt as C
+
+    catalog = [
+        {"slug": "big-1", "display_name": "Big", "description": "Fast, go-to model for coding and everyday work."},
+        {"slug": "pro-1", "display_name": "Pro", "description": "Our most capable model for complex work."},
+        {"slug": "small-1", "display_name": "Small", "description": "Fast and affordable model for easier tasks."},
+        {"slug": "small-0", "display_name": "Old small", "description": "Legacy fast model for simpler tasks."},
+    ]
+    a = C.ChatGPTAuth.__new__(C.ChatGPTAuth)
+
+    async def models():
+        return catalog
+    monkeypatch.setattr(a, "models", models, raising=False)
+    assert asyncio.run(a.light_model()) == "small-1"
+    catalog[2]["description"] = "Balanced model."
+    assert asyncio.run(a.light_model()) == "big-1"  # no "affordable" one: the first current "fast" model
+    for m in catalog:
+        m["description"] = "Legacy model."
+    assert asyncio.run(a.light_model()) == "big-1"  # nothing current: the account default
+
+
+def test_saved_settings_from_before_codex_light_still_run_equations(tmp_path, monkeypatch):
+    import json
+    from folio import config
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt", "model": "", "effort": "medium"}},
+                                "features": {"summary": "codex"}}))
+    monkeypatch.setenv("FOLIO_CONFIG", str(path))
+    cfg = config.load()
+    assert cfg["features"]["equation"] == "codex-light"
+    assert cfg["providers"]["codex-light"] == {"type": "chatgpt", "model": "@light", "effort": "low"}
+    path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt"}}, "features": {"equation": "codex"}}))
+    cfg = config.load()
+    assert cfg["features"]["equation"] == "codex" and "codex-light" not in cfg["providers"]  # a choice is kept

@@ -171,7 +171,8 @@ function ProviderRow({ name, p, status, open, toggle, set, remove, rename }: {
         : { ok: false, text: t("ai.testFail", { seconds: r.seconds, error: r.error ?? "" }) });
     } catch (e: any) { setTest({ ok: false, text: t("ai.testError", { message: e.message }) }); }
   };
-  const model = p.model || (p.type === "chatgpt" ? t("ai.accountDefaultModel") : cli ? t("ai.cliDefault") : "");
+  const model = p.type === "chatgpt" && p.model === "@light" ? t("ai.lightModel")
+    : p.model || (p.type === "chatgpt" ? t("ai.accountDefaultModel") : cli ? t("ai.cliDefault") : "");
   const effort = p.type === "chatgpt" && p.effort ? ` · ${p.effort}` : "";
 
   return (
@@ -285,7 +286,8 @@ export default function AISettings({ s, setS }: { s: any; setS: (f: (old: any) =
   return <>
     <h3>{t("ai.title")}</h3>
     <ChatGPTAccount onChange={onAuth} />
-    <datalist id="chatgpt-models">{models.map((m) => <option key={m.slug} value={m.slug}>{m.display_name}</option>)}</datalist>
+    <datalist id="chatgpt-models"><option value="@light">{t("ai.lightModel")}</option>
+        {models.map((m) => <option key={m.slug} value={m.slug}>{m.display_name}</option>)}</datalist>
     <div className="ai-list">
       {names.map((n) => <ProviderRow key={n} name={n} p={s.providers[n]} status={status[n]} open={open === n}
         toggle={() => setOpen(open === n ? null : n)} set={(k, v) => setField(n, k, v)}
