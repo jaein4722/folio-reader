@@ -123,6 +123,16 @@ def icon_peaks() -> str:
     return icon(back + caps + ground + glow + book(512, 720, 400), seed=9, flakes=10)
 
 
+def icon_small() -> str:
+    """The same book for 16-48 px (toolbar, favicon): full-bleed tile, a bigger book and its glow, no snow or
+    fireflies, which turn into noise at that size."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">'
+            f'<defs>{DEFS_BG}{BOOK_DEFS}<clipPath id="full"><rect width="1024" height="1024" rx="224"/></clipPath></defs>'
+            f'<rect width="1024" height="1024" rx="224" fill="url(#bg)"/><g clip-path="url(#full)">'
+            f'<circle cx="512" cy="560" r="470" fill="url(#lamp)"/>'
+            f'<g transform="translate(512 600) scale(1.55) translate(-512 -641)">{book_hq()}</g></g></svg>')
+
+
 # ---------------------------------------------------------------- social preview (the banner as vector art)
 def social_preview() -> str:
     rng = random.Random(42)
@@ -187,6 +197,7 @@ def social_preview() -> str:
 
 if __name__ == "__main__":
     for name, svg in [("icon-lamplit-book.svg", icon_lamplit_book()), ("icon-monogram.svg", icon_monogram()),
-                      ("icon-peaks.svg", icon_peaks()), ("social-preview.svg", social_preview())]:
+                      ("icon-peaks.svg", icon_peaks()), ("icon-small.svg", icon_small()),
+                      ("social-preview.svg", social_preview())]:
         (HERE / name).write_text(svg + "\n", encoding="utf-8")
         print("wrote", name)
