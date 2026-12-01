@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snowlit — 정확한 BibTeX를 만드는 로컬 AI 논문 리더</title>
+  <meta name="description" content="Snowlit은 내가 쓰는 AI로 어려운 논문을 읽게 돕고, BibTeX는 AI가 아니라 dblp·Crossref·arXiv에서 받아 코드로 만들어요. macOS·Windows·Linux용 무료 오픈소스 앱이에요.">
+  <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1923" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://jaein4722.github.io/snowlit/ko/">
+  <link rel="alternate" hreflang="en" href="https://jaein4722.github.io/snowlit/">
+  <link rel="alternate" hreflang="ko" href="https://jaein4722.github.io/snowlit/ko/">
+  <link rel="alternate" hreflang="x-default" href="https://jaein4722.github.io/snowlit/">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
+  <link rel="icon" type="image/png" href="../assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Snowlit">
+  <meta property="og:title" content="Snowlit — 정확한 BibTeX를 만드는 로컬 AI 논문 리더">
+  <meta property="og:description" content="Snowlit은 내가 쓰는 AI로 어려운 논문을 읽게 돕고, BibTeX는 AI가 아니라 dblp·Crossref·arXiv에서 받아 코드로 만들어요. macOS·Windows·Linux용 무료 오픈소스 앱이에요.">
+  <meta property="og:url" content="https://jaein4722.github.io/snowlit/ko/">
+  <meta property="og:image" content="https://jaein4722.github.io/snowlit/assets/social-preview.png">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://jaein4722.github.io/snowlit/assets/social-preview.png">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Snowlit",
+    "description": "Snowlit은 내가 쓰는 AI로 어려운 논문을 읽게 돕고, BibTeX는 AI가 아니라 dblp·Crossref·arXiv에서 받아 코드로 만들어요. macOS·Windows·Linux용 무료 오픈소스 앱이에요.", "applicationCategory": "EducationalApplication",
+    "operatingSystem": "macOS 14 or later (Apple silicon), Windows 10 or 11, Linux", "url": "https://jaein4722.github.io/snowlit/",
+    "downloadUrl": "https://github.com/jaein4722/snowlit/releases/latest", "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#content">본문으로 건너뛰기</a>
+  <header class="top">
+    <nav class="shell" aria-label="Main">
+      <a class="brand" href="./"><img src="../assets/icon-256.png" alt="" width="30" height="30">Snowlit</a>
+      <div class="links">
+        <a class="opt" href="#features">기능</a>
+        <a class="opt" href="#bibtex">BibTeX</a>
+        <a href="#download">내려받기</a>
+        <a class="opt" href="#faq">질문</a>
+        <a href="https://github.com/jaein4722/snowlit">GitHub</a>
+        <a class="lang" href="../" hreflang="en" lang="en">English</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="content">
+    <section class="hero">
+      <div class="shell">
+        <h1><span>어려운 논문은 쉽게,</span> <span class="second">인용은 정확하게.</span></h1>
+        <p class="lede">Snowlit은 LaTeX로 논문을 쓰는 연구자를 위한 논문 리더예요. <strong>내가 이미 쓰는 AI</strong>로 요약·설명·번역을 하고, BibTeX는 <strong>AI가 아니라 dblp·Crossref·arXiv에서 받아 코드로</strong> 만들어요. 논문은 내 컴퓨터에만 있어요.</p>
+        <div class="cta">
+          <a class="btn" data-download-main href="#download" data-label-mac="macOS용 내려받기" data-label-win="Windows용 내려받기" data-label-linux="Linux용 내려받기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span data-label>내려받기</span></a>
+          <a class="btn ghost" href="#download">다른 OS</a>
+          <span class="meta">무료 오픈소스 · <a href="https://github.com/jaein4722/snowlit/blob/main/LICENSE">AGPL-3.0</a> · macOS 14 이상(Apple 실리콘), Windows 10·11, Linux</span>
+        </div>
+        <div class="stage">
+          <div class="window"><div class="bar"><i></i><i></i><i></i></div><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/shots/reader-ai-dark-ko.webp"><img src="../assets/shots/reader-ai-light-ko.webp" width="1920" height="1200" alt="SAM 2를 읽는 Snowlit: 왼쪽은 논문, 오른쪽은 쪽 번호가 붙은 3줄 요약" fetchpriority="high"></picture></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="promises">
+      <div class="shell">
+        <h2>정확한 인용, 진짜 도움, 내 컴퓨터.</h2>
+        <div class="promises">
+          <div class="promise"><span class="mark"></span><h3>논문에 그대로 붙이는 BibTeX</h3><p>서지 정보는 dblp·Crossref·arXiv에서 받아 코드가 한 가지 형식으로 써요. 인용 키는 나도 모르게 바뀌지 않고, 출판본이 나오면 프리프린트를 바꿔 줘요.</p></div>
+          <div class="promise ai"><span class="mark"></span><h3>모든 답에 이름을 밝히는 내 AI</h3><p>ChatGPT 요금제로 로그인하거나, Claude Code, API 키(Anthropic·OpenAI·OpenRouter), 로컬 모델을 써요. 기능마다 다른 AI를 고를 수 있고, 모든 답에 어떤 모델이 썼는지와 쪽 번호가 붙어요.</p></div>
+          <div class="promise"><span class="mark"></span><h3>내가 보내지 않은 건 나가지 않아요</h3><p>논문은 내가 고른 폴더에 PDF와 JSON 파일로 있어요. Google Drive나 Dropbox에 두면 동기화돼요. 키는 OS 키체인에 들어가요. 계정도 사용 기록 수집도 없어요.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="bibtex">
+      <div class="shell">
+        <h2>한 논문을, 학회가 원하는 형식으로.</h2>
+        <p class="intro">학회 이름 표기, 넣을 필드, arXiv 번호 위치를 고르면 라이브러리의 모든 항목이 같은 형식으로 바뀌어요. 아래는 Snowlit이 실제로 만든 결과예요.</p>
+        <div class="bibdemo" data-bibdemo data-src="../assets/bibtex.json">
+          <div class="controls">
+            <fieldset><legend>학회 이름</legend><div class="seg" data-group="venue" role="group"><button type="button" data-value="dblp" aria-pressed="true">dblp 그대로</button><button type="button" data-value="full" aria-pressed="false">정식 이름 (약어)</button><button type="button" data-value="short" aria-pressed="false">약어</button></div></fieldset>
+            <fieldset><legend>필드</legend><div class="seg" data-group="preset" role="group"><button type="button" data-value="compact" aria-pressed="false">Compact</button><button type="button" data-value="standard" aria-pressed="true">Standard</button><button type="button" data-value="extended" aria-pressed="false">Extended</button></div></fieldset>
+            <fieldset><legend>출판본의 arXiv 번호</legend><div class="seg" data-group="arxiv" role="group"><button type="button" data-value="none" aria-pressed="true">안 적기</button><button type="button" data-value="eprint" aria-pressed="false">eprint</button><button type="button" data-value="note" aria-pressed="false">note</button></div></fieldset>
+            <p class="note">설정에서 한 번 바꾸면 모든 항목이 따라 바뀌고, 인용 키는 그대로예요.</p>
+          </div>
+          <div class="code">
+            <button class="copy" type="button" data-done="복사됨">복사</button>
+            <pre><code>@inproceedings{he2016deep,
+  title     = {Deep Residual Learning for Image Recognition},
+  author    = {Kaiming He and Xiangyu Zhang and Shaoqing Ren and Jian Sun},
+  booktitle = {2016 IEEE Conference on Computer Vision and Pattern Recognition, CVPR 2016, Las Vegas, NV, USA, June 27-30, 2016},
+  year      = {2016},
+  pages     = {770--778},
+  doi       = {10.1109/CVPR.2016.90}
+}</code></pre>
+            <div class="src">Deep Residual Learning for Image Recognition · dblp 레코드</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="shell">
+        <h2>어려운 부분을 도와주고, 근거는 원문 쪽으로.</h2>
+        <div style="height:28px"></div>
+        <div class="row"><div class="copytext"><h3>쪽 번호가 붙은 요약과 질문</h3><p>3줄 요약, 상세 요약, 논문 전체를 읽은 채팅. 모든 내용에 쪽 번호가 붙어 한 번에 원문으로 가요.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/shots/reader-ai-dark-ko.webp"><img src="../assets/shots/reader-ai-light-ko.webp" width="1920" height="1200" alt="쪽 번호가 붙은 SAM 2의 3줄 요약과 상세 요약" loading="lazy"></picture></div></div><div class="row flip"><div class="copytext"><h3>지어낼 수 없는 하이라이트</h3><p><span class="ai-word">AI 하이라이트</span>가 기여·방법·결과·한계를 표시해요. 논문에 정말 있는 문장만 남겨요.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/shots/reader-highlights-dark-ko.webp"><img src="../assets/shots/reader-highlights-light-ko.webp" width="1920" height="1200" alt="본문의 AI 하이라이트와 종류별 목록" loading="lazy"></picture></div></div><div class="row"><div class="copytext"><h3>논문 옆의 서지 정보</h3><p>BibTeX나 <code>\cite</code>를 한 번에 복사하고, 출처 기록은 그대로 둔 채 필드를 고치고, 출판본이 나오면 알려 주고, 폴더로 정리해요.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/shots/reader-bib-dark-ko.webp"><img src="../assets/shots/reader-bib-light-ko.webp" width="1920" height="1200" alt="BibTeX 항목, 복사 버튼, 폴더가 있는 서지 패널" loading="lazy"></picture></div></div><div class="row flip"><div class="copytext"><h3>그냥 파일인 라이브러리</h3><p>arXiv 주소나 DOI를 붙여 넣거나, PDF를 끌어다 놓거나, 브라우저 확장으로 가져와요. 제목·저자·학회·키로 찾고, 폴더별로 <code>.bib</code>를 내보내요.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/shots/library-dark-ko.webp"><img src="../assets/shots/library-light-ko.webp" width="1920" height="1200" alt="학회와 인용 키가 보이는 논문 다섯 편의 라이브러리" loading="lazy"></picture></div></div>
+        <div class="more"><div><strong>원문 자리에 번역</strong>그림·수식·링크는 그대로 둔 번역 PDF, 또는 문단별 번역.</div><div><strong>인용 카드</strong>본문의 참고문헌을 누르면 BibTeX와 함께 보고 라이브러리에 넣어요.</div><div><strong>수식을 LaTeX로</strong>수식을 고르면 확인하고 복사할 LaTeX가 나와요.</div><div><strong>그림에 대해 묻기</strong>그림·표 같은 영역을 캡처해서 물어봐요.</div><div><strong>밝은·어두운 화면</strong>OS 설정을 따르거나 하나로 고정해요.</div><div><strong>한국어와 영어</strong>화면, 메시지, 답변을 두 언어로.</div><div><strong>MCP로 에이전트 연결</strong>Claude Code 같은 에이전트가 라이브러리를 찾고 읽어요(BibTeX 수정은 못 해요).</div><div><strong>스스로 업데이트</strong>새 버전을 GitHub에서 받아 두고, 다시 시작할지 물어봐요.</div></div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="shell">
+        <h2>Snowlit 받기</h2>
+        <p class="intro">무료예요. 앱은 스스로 업데이트해요(설정 → 업데이트).</p>
+        <div class="dl">
+          <div class="os" data-os="mac"><h3>macOS <small class="rec">내 OS</small></h3><p>Apple 실리콘, macOS 14 이상. Apple 서명·공증을 받은 앱이에요.</p>
+            <a class="btn" href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-macos-arm64.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>.dmg 내려받기</a></div>
+          <div class="os" data-os="win"><h3>Windows <small class="rec">내 OS</small></h3><p>Windows 10·11, x64. 관리자 권한 없이 내 계정에만 설치해요.</p>
+            <a class="btn" href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>설치 파일 내려받기</a><p class="alt">또는 <a href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-portable.zip">포터블 zip</a>. 아직 Windows 인증서로 서명하지 않아서 경고가 뜨면 <em>추가 정보 → 실행</em>을 누르세요.</p></div>
+          <div class="os" data-os="linux"><h3>Linux <small class="rec">내 OS</small></h3><p>x86_64. .deb는 Ubuntu 22.04 이상, AppImage는 libfuse2가 필요해요.</p>
+            <a class="btn" href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-linux-x86_64.AppImage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>AppImage 내려받기</a><p class="alt">또는 <a href="https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-linux-amd64.deb">.deb</a>.</p></div>
+        </div>
+        <div class="side">
+          <div><h3>Python 패키지</h3><p>화면 없는 서버, MCP, 개발용이에요.</p><pre>uv tool install "git+https://github.com/jaein4722/snowlit#subdirectory=backend"
+snowlit</pre></div>
+          <div><h3>브라우저 확장 프로그램</h3><p>보고 있는 페이지를 Snowlit으로 가져와요. <a href="https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-extension.zip">snowlit-extension.zip</a>을 풀고 <code>chrome://extensions</code>에서 개발자 모드로 로드하세요.</p></div>
+        </div>
+        <p class="meta" style="margin-top:18px">모든 파일의 확인값은 릴리스의 <a href="https://github.com/jaein4722/snowlit/releases/latest">SHA256SUMS</a>에 있어요.</p>
+      </div>
+    </section>
+
+    <div class="night" id="name">
+      <div class="snow" aria-hidden="true"></div>
+      <div class="shell">
+        <p class="hanja" lang="zh-Hant">螢雪之功</p>
+        <p class="kicker">이름</p>
+        <h2>눈빛에 비친.</h2>
+        <p>Snowlit은 형설지공(螢雪之功)에서 왔어요. 차윤은 반딧불이 빛으로, 손강은 겨울밤 하얀 눈에 비친 빛으로 책을 읽었다고 전해져요. Snowlit은 그중 손강의 눈빛이에요.</p>
+        <p>눈은 스스로 빛나지 않고, 받은 빛으로 밝아져요. Snowlit도 자체 AI가 없어요. 내가 고른 AI의 빛으로, 내 컴퓨터에서 조용히 논문을 비춰요.</p>
+      </div>
+    </div>
+
+    <section id="faq">
+      <div class="shell">
+        <h2>자주 묻는 질문</h2>
+        <div class="faq"><details><summary>무료인가요?</summary><p>네. Snowlit은 AGPL-3.0 오픈소스예요. 연결하는 AI는 비용이 들 수 있어요(ChatGPT 요금제 사용량이나 API 요금).</p></details><details><summary>어떤 AI가 필요한가요?</summary><p>다음 중 하나면 돼요: ChatGPT Plus·Pro 요금제(ChatGPT로 로그인), Claude Code, Anthropic·OpenAI·OpenRouter API 키, Ollama·LM Studio 로컬 모델. 논문 가져오기와 BibTeX는 AI 없이도 돼요.</p></details><details><summary>Snowlit이 제 논문을 보나요?</summary><p>Snowlit 서버는 없어요. 논문은 내 폴더에만 있고, 내가 고른 AI에는 물어본 내용만, dblp·Crossref·arXiv에는 찾을 제목과 식별자만 가요. <a href="./privacy.html">개인정보 안내</a>를 보세요.</p></details><details><summary>BibTeX를 정말 AI가 안 쓰나요?</summary><p>네, 절대요. 찾기·해석·출력은 정해진 코드가 하고, 서지 정보를 바꾸라는 AI 요청은 모델에 묻기 전에 막아요. 필드를 직접 고칠 수는 있고, 출처 기록은 옆에 그대로 남아요.</p></details><details><summary>Windows에서 설치 파일 경고가 떠요.</summary><p>Windows 빌드는 아직 Windows 인증서로 서명하지 않아서 "Windows의 PC 보호" 창이 뜰 수 있어요. 추가 정보 → 실행을 누르세요. macOS 앱은 Apple 서명·공증을 받았어요.</p></details><details><summary>브라우저나 서버에서도 쓸 수 있나요?</summary><p>네. Python 패키지를 설치하고 <code>snowlit</code>을 실행하면 <code>localhost:8765</code>에서 같은 화면을 열어요. 토큰을 걸면 다른 기기에서도 접속할 수 있어요.</p></details></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell">
+      <span>Snowlit</span>
+      <a href="https://github.com/jaein4722/snowlit/releases">릴리스</a>
+      <a href="https://github.com/jaein4722/snowlit/issues">이슈</a>
+      <a href="./privacy.html">개인정보</a>
+      <div class="end"><a href="https://github.com/jaein4722/snowlit/blob/main/LICENSE">AGPL-3.0</a><a href="https://github.com/jaein4722/snowlit">GitHub</a></div>
+    </div>
+  </footer>
+  <script src="../site.js" defer></script>
+</body>
+</html>

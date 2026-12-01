@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Snowlit</title>
+  <meta name="robots" content="index,follow">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="top"><nav class="shell" aria-label="Main">
+    <a class="brand" href="./"><img src="./assets/icon-256.png" alt="" width="30" height="30">Snowlit</a>
+    <div class="links"><a href="https://github.com/jaein4722/snowlit">GitHub</a><a class="lang" href="./ko/privacy.html">한국어</a></div>
+  </nav></header>
+  <main class="shell page">
+    <h1>Privacy</h1>
+    <p>Snowlit is a program on your own computer. There is no Snowlit account and no Snowlit server, and nothing is
+    collected about you or your use of it.</p>
+    <h2>Your papers and notes</h2>
+    <p>They stay in the library folder you choose, as plain PDF and JSON files. If that folder is in Google Drive,
+    Dropbox or a similar service, that service syncs it under its own terms.</p>
+    <h2>What leaves your computer</h2>
+    <ul>
+      <li><strong>To the AI you connect</strong> (ChatGPT, Claude, an API or a local model): the text of the paper,
+      or the part you select, when you ask for a summary, an explanation, a translation or an answer. That provider's
+      own privacy terms apply. A local model keeps it on your computer.</li>
+      <li><strong>To dblp, Crossref and arXiv</strong>: titles, DOIs and arXiv ids, to look up bibliographic data.
+      PDFs you import by link are downloaded from where the link points.</li>
+      <li><strong>To GitHub</strong>: the desktop app checks GitHub's releases for a new version, at start and once a
+      day, unless you turn it off in Settings.</li>
+    </ul>
+    <h2>Keys and sign-ins</h2>
+    <p>API keys and your ChatGPT sign-in are kept in your system's secret store (macOS Keychain, Windows Credential
+    Manager, the Secret Service on Linux), or in a file readable only by you where there is none. They are never
+    written to the library folder.</p>
+    <h2>The browser extension</h2>
+    <p>When you use it, it sends the address of the page you are on (and the PDF, when it downloads one with your
+    sign-in) to your own Snowlit, on your computer or the server you set. It sends nothing anywhere else.</p>
+    <h2>This website</h2>
+    <p>It is hosted on GitHub Pages, which keeps server logs under
+    <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.
+    The site itself sets no cookies, runs no analytics and loads nothing from other sites.</p>
+    <h2>Questions</h2>
+    <p>Open an issue on <a href="https://github.com/jaein4722/snowlit/issues">GitHub</a>.</p>
+    <p class="meta">Last updated 2026-12-01.</p>
+  </main>
+  <footer><div class="shell"><span>Snowlit</span><a href="./">Home</a><div class="end"><a href="https://github.com/jaein4722/snowlit/blob/main/LICENSE">AGPL-3.0</a><a href="https://github.com/jaein4722/snowlit">GitHub</a></div></div></footer>
+</body>
+</html>
