@@ -31,11 +31,11 @@ DEFS_BG = (f'<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0
            '<clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>')
 
 
-def icon(body: str, seed: int, flakes: int = 14) -> str:
+def icon(body: str, seed: int, flakes: int = 14, defs: str = "") -> str:
     rng = random.Random(seed)
     snow = dots(rng, flakes, (170, 170, 860, 520), (4, 9), (.55, .95))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">'
-            f'<defs>{DEFS_BG}</defs>{TILE}<g clip-path="url(#tile)">{snow}{body}</g></svg>')
+            f'<defs>{DEFS_BG}{defs}</defs>{TILE}<g clip-path="url(#tile)">{snow}{body}</g></svg>')
 
 
 def book(cx: float, cy: float, w: float, lit: bool = True) -> str:
@@ -58,12 +58,52 @@ def book(cx: float, cy: float, w: float, lit: bool = True) -> str:
     return f'<path d="{left}" fill="{page}"/><path d="{right}" fill="{page}"/>{lines}{spine}'
 
 
+BOOK_DEFS = (
+    '<linearGradient id="pageL" x1="250" y1="0" x2="512" y2="0" gradientUnits="userSpaceOnUse">'
+    '<stop offset="0" stop-color="#EFD5A4"/><stop offset=".7" stop-color="#FCEFD3"/><stop offset="1" stop-color="#FFF9EC"/></linearGradient>'
+    '<linearGradient id="gutter" x1="512" y1="0" x2="470" y2="0" gradientUnits="userSpaceOnUse">'
+    '<stop offset="0" stop-color="#9C7440" stop-opacity=".55"/><stop offset="1" stop-color="#9C7440" stop-opacity="0"/></linearGradient>'
+    '<linearGradient id="edges" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EEDCB6"/>'
+    '<stop offset="1" stop-color="#CDB07C"/></linearGradient>'
+    '<linearGradient id="cover" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34506A"/>'
+    '<stop offset="1" stop-color="#1F3346"/></linearGradient>'
+    f'<radialGradient id="rise" cx=".5" cy=".75" r=".6"><stop offset="0" stop-color="{LAMP}" stop-opacity=".55"/>'
+    f'<stop offset=".5" stop-color="{LAMP}" stop-opacity=".16"/><stop offset="1" stop-color="{LAMP}" stop-opacity="0"/></radialGradient>'
+    f'<radialGradient id="fly2"><stop offset="0" stop-color="#FFF1CC"/><stop offset=".3" stop-color="{LAMP}" stop-opacity=".7"/>'
+    f'<stop offset="1" stop-color="{LAMP}" stop-opacity="0"/></radialGradient>'
+)
+
+
+def book_hq() -> str:
+    """An open book seen from the front, a little from above: curved pages over a page block and a cover,
+    the gutter in shadow, the pages lit from inside. The left half is drawn once and mirrored."""
+    lines = "".join(
+        f'<path d="M286 {y} C344 {y - 15} 420 {y - 15} 484 {y + 3}" stroke="#D8B884" stroke-width="5" fill="none" '
+        f'stroke-linecap="round" opacity="{.75 - k * .06:.2f}"/>' for k, y in enumerate(range(600, 680, 17)))
+    half = (
+        '<g id="half">'
+        '<path d="M512 748 C440 716 330 716 232 738 L232 604 C330 570 440 570 512 596 Z" fill="url(#cover)"/>'
+        '<path d="M512 730 C440 698 330 698 248 718 L248 700 C330 680 440 680 512 712 Z" fill="url(#edges)"/>'
+        '<path d="M250 707 C330 687 440 687 512 718" stroke="#C9A66F" stroke-width="2.5" fill="none" opacity=".8"/>'
+        '<path d="M250 713 C330 693 440 693 512 724" stroke="#C9A66F" stroke-width="2.5" fill="none" opacity=".6"/>'
+        '<path d="M512 712 C440 680 330 680 250 700 L250 570 C330 536 440 534 512 572 Z" fill="url(#pageL)"/>'
+        '<path d="M250 570 C330 536 440 534 512 572" stroke="#FFFFFF" stroke-width="4" fill="none" opacity=".7"/>'
+        f'{lines}'
+        '<path d="M512 572 L512 712 C496 702 482 690 474 676 L474 590 C486 582 498 576 512 572 Z" fill="url(#gutter)"/>'
+        '</g>')
+    return (half + '<use href="#half" transform="translate(1024 0) scale(-1 1)"/>'
+            '<path d="M512 574 L512 712" stroke="#B8935C" stroke-width="3"/>')
+
+
 def icon_lamplit_book() -> str:
-    ground = '<path d="M60 760 C300 700 720 700 980 760 L980 1000 L60 1000 Z" fill="url(#snow)"/>'
-    glow = '<circle cx="512" cy="600" r="330" fill="url(#lamp)"/>'
-    fireflies = (f'<circle cx="300" cy="430" r="9" fill="{LAMP}"/><circle cx="300" cy="430" r="26" fill="{LAMP}" opacity=".18"/>'
-                 f'<circle cx="742" cy="380" r="7" fill="{LAMP}"/><circle cx="742" cy="380" r="22" fill="{LAMP}" opacity=".16"/>')
-    return icon(ground + glow + book(512, 640, 520) + fireflies, seed=3)
+    ground = '<path d="M60 770 C300 712 720 712 980 770 L980 1000 L60 1000 Z" fill="url(#snow)"/>'
+    pool = f'<ellipse cx="512" cy="772" rx="300" ry="34" fill="{LAMP}" opacity=".1"/>'
+    glow = ('<circle cx="512" cy="620" r="360" fill="url(#lamp)"/>'
+            '<ellipse cx="512" cy="470" rx="250" ry="280" fill="url(#rise)"/>')
+    flies = "".join(f'<circle cx="{x}" cy="{y}" r="{r * 3.4}" fill="url(#fly2)"/><circle cx="{x}" cy="{y}" r="{r * .55:.1f}" fill="#FFF4D6"/>'
+                    for x, y, r in [(452, 486, 9), (566, 440, 11), (628, 512, 7), (500, 392, 6), (604, 346, 5),
+                                    (290, 430, 8), (744, 380, 7)])
+    return icon(ground + pool + glow + book_hq() + flies, seed=3, defs=BOOK_DEFS)
 
 
 def icon_monogram() -> str:
