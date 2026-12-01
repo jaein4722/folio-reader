@@ -22,7 +22,7 @@ import httpx
 from .bibtex import norm_title, strip_latex
 from .dblp import Dblp, SourceUnavailable, is_corr
 from .render import render
-from ..i18n import t as tr
+from ..i18n import Text, t as tr
 
 UA = "Snowlit/0.1 (personal paper reader)"
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -42,6 +42,11 @@ def _thesis_type(degree) -> str:
         return "mastersthesis"
     return "misc"
 
+
+
+def _why(e: Exception) -> object:
+    """An exception's message, as the translatable text it was raised with when it was one."""
+    return e.args[0] if e.args and isinstance(e.args[0], Text) else str(e)
 
 @dataclass
 class Resolved:
@@ -359,7 +364,7 @@ class Resolver:
                 arx_meta = await self.arxiv_meta(arxiv_id)
                 title = self.ours["title"] = arx_meta["title"]
             except (SourceUnavailable, ValueError) as e:
-                self.notes.append(str(e))
+                self.notes.append(_why(e))
         pub_doi = doi if doi and not _is_arxiv_doi(doi) else ""
         pick = None
         try:
@@ -376,32 +381,32 @@ class Resolver:
                         return res
                     pick = None
         except (SourceUnavailable, LookupError) as e:
-            self.notes.append(str(e))
+            self.notes.append(_why(e))
         if pub_doi:
             try:
                 return Resolved(await self.crossref_record(pub_doi), "doi", f"https://doi.org/{pub_doi}")
             except (SourceUnavailable, LookupError) as e:
-                self.notes.append(str(e))
+                self.notes.append(_why(e))
         if title and not arxiv_id and not pick:
             try:
                 d = await self.crossref_title_doi(title)
                 if d:
                     return Resolved(await self.crossref_record(d), "doi", f"https://doi.org/{d}")
             except (SourceUnavailable, LookupError) as e:  # couldn't ask is not "not found": say why
-                self.notes.append(str(e))
+                self.notes.append(_why(e))
         if pick:
             try:
                 res = await self._dblp_resolved(pick[0]["key"], True)
                 if self._agrees(res, pub_doi, arxiv_id):
                     return res
             except (SourceUnavailable, LookupError) as e:
-                self.notes.append(str(e))
+                self.notes.append(_why(e))
         if arxiv_id:
             try:
                 return Resolved(await self.arxiv_record(arxiv_id, arx_meta), "arxiv",
                                 f"https://arxiv.org/abs/{arxiv_id}", True)
             except (SourceUnavailable, ValueError) as e:
-                self.notes.append(str(e))
+                self.notes.append(_why(e))
         return None
 
     async def find_published(self, title: str) -> dict | None:

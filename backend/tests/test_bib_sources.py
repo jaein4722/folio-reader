@@ -10,6 +10,7 @@ from snowlit import service
 from snowlit.bib.bibtex import parse_entry
 from snowlit.bib.dblp import SourceUnavailable
 from snowlit.bib.render import render
+from snowlit.i18n import shown  # stored messages are keys and values
 from snowlit.bib.resolver import Resolved, Resolver
 from snowlit.storage import Library
 from tests.dblp_fake import FakeDblp, client, replay
@@ -105,7 +106,7 @@ def test_dblp_wall_falls_back_to_arxiv_and_never_stores_the_page(tmp_path):
     p = L.create_paper({"title": "SAM 2"}, None)
     service.apply_resolved(L, CFG, p, res, r.notes)
     assert "not a bot" not in p["bib"]["raw"] and p["bib"]["raw"].startswith("@misc{ravi2024sam,")
-    assert "eprint" in p["bib"]["raw"] and "HTTP 202" in p["bib"]["lookup_error"]
+    assert "eprint" in p["bib"]["raw"] and "HTTP 202" in shown(p["bib"]["lookup_error"])
 
 
 def test_everything_down_reports_why(tmp_path):
@@ -118,7 +119,7 @@ def test_everything_down_reports_why(tmp_path):
             return await service.resolve_bib(L, CFG, p["id"], client=c)
     m = run(go())
     assert m["bib"]["status"] == "unresolved" and m["bib"]["checked_at"] > 0
-    assert "DBLP 연결 실패" in m["bib"]["lookup_error"] and "arXiv 연결 실패" in m["bib"]["lookup_error"]
+    assert "DBLP 연결 실패" in shown(m["bib"]["lookup_error"]) and "arXiv 연결 실패" in shown(m["bib"]["lookup_error"])
 
 
 def test_upgrade_check_unavailable_is_not_no(tmp_path):
@@ -129,7 +130,7 @@ def test_upgrade_check_unavailable_is_not_no(tmp_path):
         async with client(FakeDblp(down=True)) as c:
             return await service.check_upgrade(L, CFG, p["id"], client=c)
     m = run(go())
-    assert m["bib"].get("upgrade") is None and "HTTP 202" in m["bib"]["upgrade_error"]
+    assert m["bib"].get("upgrade") is None and "HTTP 202" in shown(m["bib"]["upgrade_error"])
     with pytest.raises(SourceUnavailable):
         async def direct():
             async with client(FakeDblp(down=True)) as c:
@@ -187,7 +188,7 @@ def test_outage_never_downgrades_a_published_entry(tmp_path):
     raw = m["bib"]["raw"]
     m2 = run(service.resolve_bib(L, CFG, m["id"], client=client(FakeDblp(down=True), {"export.arxiv.org": ARXIV_ATOM})))
     assert m2["bib"]["raw"] == raw and m2["bib"]["status"] == "dblp"
-    assert "HTTP 202" in m2["bib"]["lookup_error"] and "기존 항목" in m2["bib"]["lookup_error"]
+    assert "HTTP 202" in shown(m2["bib"]["lookup_error"]) and "기존 항목" in shown(m2["bib"]["lookup_error"])
 
 
 def test_incomplete_record_is_reported_not_silent(tmp_path):
@@ -195,7 +196,7 @@ def test_incomplete_record_is_reported_not_silent(tmp_path):
     raw = m["bib"]["raw"]
     broken = {**PUB, "type": "Article", "venue": "", "procTitle": ""}  # @article without a journal fails validation
     m2 = run(service.resolve_bib(L, CFG, m["id"], client=client(FakeDblp({"conf/iccv/K23": broken}))))
-    assert m2["bib"]["raw"] == raw and "불완전" in m2["bib"]["lookup_error"]
+    assert m2["bib"]["raw"] == raw and "불완전" in shown(m2["bib"]["lookup_error"])
 
 
 def test_same_title_other_authors_is_not_picked():

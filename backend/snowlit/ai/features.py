@@ -141,7 +141,7 @@ def paper_context(lib: Library, pid: str, limit: int = MAX_CONTEXT_CHARS, query:
 
 
 def _lang(cfg: dict) -> str:
-    return cfg.get("answer_language") or "한국어"
+    return cfg.get("answer_language") or tr("lang.name")  # unset: the language the reader uses
 
 
 def _sys(cfg: dict) -> str:
@@ -360,7 +360,7 @@ TERM_MODES = ("natural", "english")
 
 
 def _translate_sys(cfg) -> str:
-    target = cfg.get("translate_to") or "한국어"
+    target = cfg.get("translate_to") or tr("lang.name")
     if cfg.get("translate_terms") == "english":
         terms = ("keep technical terms, method and model names, dataset names and abbreviations in English exactly as "
                  "written (do not translate or transliterate them) and translate the rest naturally")

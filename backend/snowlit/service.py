@@ -24,6 +24,7 @@ from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi, title
 from .pdftext import first_page_text, sniff
 from .netfetch import fetch_pdf
 from .storage import Library
+from . import i18n
 from .i18n import t as tr
 
 
@@ -96,7 +97,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     if res and old.get("raw") and old.get("status") != "manual" and r.notes and \
             _trust(res.status, res.is_preprint) < _trust(old.get("status", ""), old.get("is_preprint", False)):
         # a better source was unreachable: don't replace a published entry with a preprint
-        old.update({"checked_at": time.time(), "lookup_error": tr("bib.keptExisting", notes="; ".join(r.notes))})
+        old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.keptExisting", notes=r.notes))})
         meta["bib"] = old
         return lib.save_meta(meta)
     if res:
@@ -104,7 +105,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
             apply_resolved(lib, cfg, meta, res, r.notes)
             meta["bib"]["source_diff"] = await _crossref_diff(res, None if own else client)  # ours is closed
         except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
-            old.update({"checked_at": time.time(), "lookup_error": tr("bib.incomplete", error=e)})
+            old.update({"checked_at": time.time(), "lookup_error": i18n.stored(tr("bib.incomplete", error=e))})
             meta["bib"] = old
             return lib.save_meta(meta)
         if r.candidate and res.is_preprint:
@@ -112,7 +113,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     else:
         meta.setdefault("bib", {})
         meta["bib"].update({"checked_at": time.time(), "candidate": r.candidate,
-                            "lookup_error": "; ".join(r.notes) or tr("bib.notFound")})
+                            "lookup_error": i18n.stored(r.notes or tr("bib.notFound"))})
         meta["bib"].setdefault("status", "unresolved")
     return lib.save_meta(meta)
 
@@ -128,7 +129,7 @@ async def check_upgrade(lib: Library, cfg: dict, pid: str, client=None) -> dict:
         meta["bib"]["upgrade"] = hit
         meta["bib"]["upgrade_error"] = None
     except SourceUnavailable as e:  # "couldn't ask" is not "no published version"
-        meta["bib"]["upgrade_error"] = str(e)
+        meta["bib"]["upgrade_error"] = i18n.stored(e)  # shown in the reader's language (server.py)
     finally:
         if own:
             await client.aclose()

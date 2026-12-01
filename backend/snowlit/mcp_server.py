@@ -275,7 +275,9 @@ def main(argv: list[str] | None = None) -> None:
     host = c["server"]["host"]
     url = a.url or config.env("URL") or f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{c['server']['port']}"
     token = a.token or c["server"].get("token") or ""
-    headers = {"x-snowlit-token": token} if token else {}
+    headers = {"x-snowlit-lang": "en"}  # messages for agents in English, like the tool descriptions
+    if token:
+        headers["x-snowlit-token"] = token
     import logging
     logging.getLogger("httpx").setLevel(logging.WARNING)  # no per-request lines; stderr stays readable
     print(f"snowlit mcp -> {url}", file=sys.stderr)

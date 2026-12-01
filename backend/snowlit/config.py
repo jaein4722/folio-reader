@@ -33,10 +33,11 @@ DEFAULT: dict[str, Any] = {
     # desktop app: look for a new version at start and once a day (GitHub's latest release), download it,
     # and offer to restart into it. The browser UI ignores it.
     "update_check": True,
-    "translate_to": "한국어",
+    "ui_language": "auto",          # "auto" (the system's/browser's language), "ko" or "en"
+    "translate_to": "",            # empty: the UI's language (i18n "lang.name")
     "translate_terms": "natural",   # "natural": translate, English in parentheses once; "english": keep terms in English
     "translate_glossary": [],       # lines: "term" (keep as is) or "term = rendering"
-    "answer_language": "한국어",
+    "answer_language": "",         # empty: the UI's language
     "providers": {
         # ChatGPT sign-in (OAuth); tokens live in auth_dir(), not in this file
         "codex": {"type": "chatgpt", "model": "", "effort": "medium"},

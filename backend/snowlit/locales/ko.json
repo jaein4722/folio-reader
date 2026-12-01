@@ -122,5 +122,6 @@
   "library.restoreExists": "같은 논문이 이미 라이브러리에 있어서 되살리지 않았어요.",
   "server.portBusy": "포트 {port}을(를) 다른 프로그램이 쓰고 있어요. snowlit --port 다른번호 로 실행하세요.",
   "server.alreadyRunning": "Snowlit이 이미 켜져 있어요: {url}",
-  "ai.noParagraphs": "{page}쪽에서 번역할 문단을 찾지 못했어요."
+  "ai.noParagraphs": "{page}쪽에서 번역할 문단을 찾지 못했어요.",
+  "lang.name": "한국어"
 }
