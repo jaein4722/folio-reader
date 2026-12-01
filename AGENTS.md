@@ -89,7 +89,7 @@ frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfVie
                      BibPanel.tsx, Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
                      AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
 extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
-docs/                ARCHITECTURE.md, ROADMAP.md, CITATION_ENGINE.md (BibTeX spec), STORAGE_SYNC.md (sync decision),
+docs/                ARCHITECTURE.md, ROADMAP.md, DESIGN.md (look and layout), CITATION_ENGINE.md (BibTeX spec), STORAGE_SYNC.md (sync decision),
                      OVERLEAF_COMPANION.md (idea), MOONLIGHT_PARITY.md (feature gap table)
 ```
 

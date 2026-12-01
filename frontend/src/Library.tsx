@@ -4,6 +4,8 @@ import { go } from "./main";
 import { BibBadge } from "./BibPanel";
 import { copyText } from "./clipboard";
 import { t } from "./i18n";
+import { isDark, setTheme } from "./theme";
+import { ChevronDown, ChevronRight, FolderPlus, Inbox, Library as LibraryIcon, Moon, Pencil, Plus, Settings as SettingsIcon, Sun, Trash2, Upload, X } from "lucide-react";
 
 type Sel = { kind: "all" } | { kind: "unfiled" } | { kind: "trash" } | { kind: "folder"; id: string };
 
@@ -44,12 +46,12 @@ function FolderNode({ f, all, sel, setSel, depth, onDropPaper, reload }: {
         draggable
         onDragStart={(e) => e.dataTransfer.setData("snowlit/folder", f.id)}
       >
-        <span className="twisty" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>{kids.length ? (open ? "▾" : "▸") : "·"}</span>
+        <span className="twisty" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>{kids.length ? (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />) : null}</span>
         <span className="fname">{f.name}</span>
         <span className="factions">
-          <button title={t("lib.subfolder")} onClick={(e) => { e.stopPropagation(); addSub(); }}>＋</button>
-          <button title={t("lib.rename")} onClick={(e) => { e.stopPropagation(); rename(); }}>✎</button>
-          <button title={t("common.delete")} onClick={(e) => { e.stopPropagation(); del(); }}>✕</button>
+          <button title={t("lib.subfolder")} aria-label={t("lib.subfolder")} onClick={(e) => { e.stopPropagation(); addSub(); }}><Plus size={13} /></button>
+          <button title={t("lib.rename")} aria-label={t("lib.rename")} onClick={(e) => { e.stopPropagation(); rename(); }}><Pencil size={13} /></button>
+          <button title={t("common.delete")} aria-label={t("common.delete")} onClick={(e) => { e.stopPropagation(); del(); }}><X size={13} /></button>
         </span>
       </div>
       {open && kids.map((k) => <FolderNode key={k.id} f={k} all={all} sel={sel} setSel={setSel} depth={depth + 1} onDropPaper={onDropPaper} reload={reload} />)}
@@ -78,6 +80,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
   const [trashCount, setTrashCount] = useState(0);
   const [undo, setUndo] = useState<PaperSummary | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [dark, setDark] = useState(isDark);
   const curFolder = sel.kind === "folder" ? sel.id : null;
 
   const loadFolders = () => api.folders().then(setFolders);
@@ -165,10 +168,10 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); doUpload(e.dataTransfer.files); } }}>
       <aside className="sidebar">
         <div className="brand"><span className="logo">S</span> Snowlit</div>
-        <div className={"folder" + (sel.kind === "all" ? " active" : "")} onClick={() => setSel({ kind: "all" })}><span className="twisty">◎</span>{t("lib.all")}</div>
-        <div className={"folder" + (sel.kind === "unfiled" ? " active" : "")} onClick={() => setSel({ kind: "unfiled" })}><span className="twisty">◌</span>{t("lib.unfiled")}</div>
-        <div className={"folder" + (inTrash ? " active" : "")} onClick={() => setSel({ kind: "trash" })}><span className="twisty">⌫</span>{t("lib.trash")}{trashCount > 0 && <small className="fcount">{trashCount}</small>}</div>
-        <div className="side-h">{t("common.folders")} <button onClick={async () => { const n = prompt(t("lib.newFolderName")); if (n) { await api.createFolder(n, null); loadFolders(); } }}>＋</button></div>
+        <div className={"folder" + (sel.kind === "all" ? " active" : "")} onClick={() => setSel({ kind: "all" })}><LibraryIcon size={16} />{t("lib.all")}</div>
+        <div className={"folder" + (sel.kind === "unfiled" ? " active" : "")} onClick={() => setSel({ kind: "unfiled" })}><Inbox size={16} />{t("lib.unfiled")}</div>
+        <div className={"folder" + (inTrash ? " active" : "")} onClick={() => setSel({ kind: "trash" })}><Trash2 size={16} />{t("lib.trash")}{trashCount > 0 && <small className="fcount">{trashCount}</small>}</div>
+        <div className="side-h">{t("common.folders")} <button className="icon" title={t("lib.newFolderName")} aria-label={t("lib.newFolderName")} onClick={async () => { const n = prompt(t("lib.newFolderName")); if (n) { await api.createFolder(n, null); loadFolders(); } }}><FolderPlus size={15} /></button></div>
         <div className="tree"
           onDragOver={(e) => { if (e.dataTransfer.types.includes("snowlit/folder")) e.preventDefault(); }}
           onDrop={async (e) => { const fid = e.dataTransfer.getData("snowlit/folder"); if (fid && e.target === e.currentTarget) { await api.updateFolder(fid, { parent: null }); loadFolders(); } }}>
@@ -176,8 +179,9 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
           {!roots.length && <p className="hint">{t("lib.emptyTree")}</p>}
         </div>
         <div className="side-foot">
-          <span className={"dot " + conn} /> {t(conn === "ok" ? "lib.connOk" : conn === "down" ? "lib.connDown" : "lib.connChecking")}
-          <button className="ghost" onClick={onSettings}>{t("common.settings")}</button>
+          <span className={"dot " + conn} /> <span className="grow">{t(conn === "ok" ? "lib.connOk" : conn === "down" ? "lib.connDown" : "lib.connChecking")}</span>
+          <button className="icon" title={t("reader.theme")} aria-label={t("reader.theme")} onClick={() => { setTheme(dark ? "light" : "dark"); setDark(!dark); }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+          <button className="icon" title={t("common.settings")} aria-label={t("common.settings")} onClick={onSettings}><SettingsIcon size={17} /></button>
         </div>
       </aside>
 
@@ -186,7 +190,7 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
           <input className="grow" placeholder={t("lib.importPlaceholder")} value={imp}
             onChange={(e) => setImp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doImport()} />
           <button onClick={doImport} disabled={!!busy}>{t("lib.import")}</button>
-          <button onClick={() => fileRef.current?.click()} disabled={!!busy}>{t("lib.upload")}</button>
+          <button className="ghost" onClick={() => fileRef.current?.click()} disabled={!!busy}><Upload size={15} aria-hidden />{t("lib.upload")}</button>
           <input ref={fileRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => e.target.files && doUpload(e.target.files)} />
         </div>
         <div className="list-head">

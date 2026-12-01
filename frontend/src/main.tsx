@@ -4,6 +4,9 @@ import "katex/dist/katex.min.css";
 import "./styles.css";
 import { api, conn } from "./api";
 import { t } from "./i18n";
+import { applyTheme } from "./theme";
+
+applyTheme();
 
 // The extension may open "#/paper/<id>?token=..." — store the token and drop it from the URL.
 (() => {

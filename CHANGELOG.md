@@ -6,6 +6,10 @@
   the `SNOWLIT_*` environment variables. On first start, settings and sign-ins are copied from
   `~/.config/folio` to `~/.config/snowlit`; the old `FOLIO_*` variables and the old extension still work,
   and an existing library stays where it is.
+- New look (docs/DESIGN.md): snow, mountain-slate and night colours from the banner, with lamplight amber only for what the AI does,
+  light and dark themes (follow the system or pin one in Settings), a reader with side rails, a summary and
+  chat panel that names the connection answering each part, and a selection menu with shortcut keys
+  (E explain, T translate, H highlight, Enter ask).
 
 ## 0.1.0 - 2026-12-01
 

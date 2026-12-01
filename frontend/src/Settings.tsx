@@ -3,9 +3,12 @@ import AISettings, { typeLabel } from "./AISettings";
 import { api, conn } from "./api";
 import { PRESETS } from "./BibPanel";
 import { t, type Key } from "./i18n";
+import { getTheme, setTheme, type Theme } from "./theme";
 
 const BIB_FIELDS: [string, Key][] = [["pages", "settings.field.pages"], ["volume", "settings.field.volume"], ["doi", "settings.field.doi"], ["url", "settings.field.url"],
   ["series", "settings.field.series"], ["publisher", "settings.field.publisher"], ["editor", "settings.field.editor"], ["isbn", "settings.field.isbn"]];
+
+const THEMES: [Theme, Key][] = [["system", "settings.theme.system"], ["light", "settings.theme.light"], ["dark", "settings.theme.dark"]];
 
 export default function Settings({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<any>(null);
@@ -13,6 +16,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const [token, setToken] = useState(conn.token);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [theme, setThemeState] = useState<Theme>(getTheme);
 
   useEffect(() => { api.settings().then(setS).catch((e) => setErr(t("settings.connectError", { message: e.message }))); }, []);
 
@@ -46,6 +50,12 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         {err && <div className="notice warn">{err}</div>}
         {s && <>
           <AISettings s={s} setS={setS} />
+
+          <h3>{t("settings.theme")}</h3>
+          <div className="seg">
+            {THEMES.map(([v, l]) => <button key={v} className={theme === v ? "on" : ""}
+              onClick={() => { setTheme(v); setThemeState(v); }}>{t(l)}</button>)}
+          </div>
 
           <h3>{t("settings.library")}</h3>
           <label>{t("settings.libraryDir")} <small>{t("settings.libraryDirHint")}</small>
