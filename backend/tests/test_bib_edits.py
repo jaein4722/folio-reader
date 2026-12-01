@@ -41,7 +41,7 @@ def test_a_correction_is_rendered_kept_apart_and_survives_a_relookup(paper):
     meta = bib_store.apply_resolved(lib, CFG, lib.get(meta["id"]), Resolved({**ICCV, "booktitle": "Proceedings of ICCV"}, "dblp", "x"))
     assert meta["bib"]["overrides"] == {}
     # on disk: bib.json version 2 with the record untouched
-    on_disk = json.loads((lib.pdir(meta["id"]) / "bib.json").read_text())
+    on_disk = json.loads((lib.pdir(meta["id"]) / "bib.json").read_text(encoding="utf-8"))
     assert on_disk["version"] == 2 and on_disk["record"]["booktitle"] == "Proceedings of ICCV"
 
 

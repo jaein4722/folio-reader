@@ -8,26 +8,30 @@ from snowlit import config
 
 def test_old_config_folder_is_copied_once(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    for k in ("SNOWLIT_CONFIG", "FOLIO_CONFIG"):
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # what ~ means on Windows
+    for k in ("SNOWLIT_CONFIG", "FOLIO_CONFIG", "SNOWLIT_LIBRARY", "FOLIO_LIBRARY"):
         monkeypatch.delenv(k, raising=False)
     old = tmp_path / ".config" / "folio"
     (old / "auth").mkdir(parents=True)
-    (old / "config.json").write_text(json.dumps({"library_dir": "~/FolioLibrary", "bib_preset": "compact"}))
-    (old / "auth" / "chatgpt.json").write_text("{}")
+    (old / "config.json").write_text(json.dumps({"library_dir": "~/FolioLibrary", "bib_preset": "compact"}), encoding="utf-8")
+    (old / "auth" / "chatgpt.json").write_text("{}", encoding="utf-8")
     os.chmod(old / "auth" / "chatgpt.json", 0o600)
     path = config.config_path()
     assert path == tmp_path / ".config" / "snowlit" / "config.json"
     c = config.load()
     assert c["library_dir"] == "~/FolioLibrary" and c["bib_preset"] == "compact"  # the user's library stays put
     token = tmp_path / ".config" / "snowlit" / "auth" / "chatgpt.json"
-    assert token.exists() and stat.S_IMODE(os.stat(token).st_mode) == 0o600
+    assert token.exists()
+    if os.name != "nt":  # no mode bits on Windows
+        assert stat.S_IMODE(os.stat(token).st_mode) == 0o600
     assert (old / "config.json").exists()  # the old folder is left alone
-    (old / "config.json").write_text(json.dumps({"bib_preset": "extended"}))
+    (old / "config.json").write_text(json.dumps({"bib_preset": "extended"}), encoding="utf-8")
     assert config.load()["bib_preset"] == "compact"  # copied once, never again
 
 
 def test_new_install_without_old_config(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # what ~ means on Windows
     for k in ("SNOWLIT_CONFIG", "FOLIO_CONFIG", "SNOWLIT_LIBRARY", "FOLIO_LIBRARY"):
         monkeypatch.delenv(k, raising=False)
     assert config.load()["library_dir"] == "~/SnowlitLibrary"

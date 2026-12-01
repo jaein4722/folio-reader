@@ -586,7 +586,8 @@ async def provider_test(request: Request):
         # room for a reasoning model to think before it answers (50 tokens could end before any text)
         async for ev in make_provider(conf).stream("Reply with exactly: OK", [Msg("user", "ping")], None, 300):
             if ev.get("t") == "delta":
-                first = first or time.monotonic() - t0
+                if first is None:  # 0.0 is a time too (Windows' clock is coarse)
+                    first = time.monotonic() - t0
                 out.append(ev["text"])
     except Exception as e:
         return {"ok": False, "error": str(e)[:600], "seconds": round(time.monotonic() - t0, 2)}
@@ -595,7 +596,7 @@ async def provider_test(request: Request):
         return {"ok": False, "error": tr("ai.empty", provider=name or conf.get("type", "")),
                 "seconds": round(time.monotonic() - t0, 2)}
     return {"ok": True, "reply": reply[:200], "seconds": round(time.monotonic() - t0, 2),
-            "first_token_seconds": round(first, 2) if first else None}
+            "first_token_seconds": round(first, 2) if first is not None else None}
 
 
 @app.post("/api/providers/status")

@@ -153,8 +153,9 @@ def test_sign_in_registration_and_returning(fake):
         st = G.auth().status()
         assert st["logged_in"] and st["email"] == "user@example.com" and st["welcome"] and st["pending"] is None
         path = config.auth_dir() / "chatgpt.json"
-        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
-        saved = json.loads(path.read_text())
+        if os.name != "nt":  # Windows has no mode bits; the user's profile folder is private to them
+            assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+        saved = json.loads(path.read_text(encoding="utf-8"))
         assert saved["client_id"] == ISSUED and saved["refresh_token"] == "rt-1" and "chatgpt.tokens.use.direct" in saved["scopes"]
         assert not G.auth().acknowledge_welcome()["welcome"]
 
@@ -163,7 +164,7 @@ def test_sign_in_registration_and_returning(fake):
         assert out["revoked"] is True and not out["logged_in"]
         _, _, rv = fake.last("/oauth/revoke")
         assert rv == {"token": "rt-1", "token_type_hint": "refresh_token", "client_id": ISSUED}
-        saved2 = json.loads(path.read_text())
+        saved2 = json.loads(path.read_text(encoding="utf-8"))
         assert "refresh_token" not in saved2 and "id_token" not in saved2
         assert saved2["client_id"] == ISSUED and saved2["host_id"] == q["ext_agent_host_id"]
 
@@ -217,15 +218,15 @@ def test_clock_skew_and_earliest_refresh(fake):
     asyncio.run(sign_in(fake))
     assert G.auth().status()["logged_in"]
     path = config.auth_dir() / "chatgpt.json"
-    d = json.loads(path.read_text())
+    d = json.loads(path.read_text(encoding="utf-8"))
     assert d["earliest_refresh_at"] > time.time()
     d["expires_at"] = time.time() + 200  # inside the refresh margin, but refresh not allowed yet
-    path.write_text(json.dumps(d))
+    path.write_text(json.dumps(d), encoding="utf-8")
     n = len([c for c in fake.calls if c[1] == G.TOKEN_URL])
     assert asyncio.run(G.auth().access_token()) == "at-1"
     assert len([c for c in fake.calls if c[1] == G.TOKEN_URL]) == n
     d["earliest_refresh_at"] = 0
-    path.write_text(json.dumps(d))
+    path.write_text(json.dumps(d), encoding="utf-8")
     fake.refresh_mode = "unavailable"  # early refresh fails, current token still valid -> keep using it
     assert asyncio.run(G.auth().access_token()) == "at-1"
 
@@ -265,28 +266,28 @@ def test_refresh_rotation_and_terminal_errors(fake):
     path = config.auth_dir() / "chatgpt.json"
 
     def expire():
-        d = json.loads(path.read_text())
+        d = json.loads(path.read_text(encoding="utf-8"))
         d["expires_at"] = time.time() + 10
-        path.write_text(json.dumps(d))
+        path.write_text(json.dumps(d), encoding="utf-8")
 
     expire()
     assert asyncio.run(G.auth().access_token()) == "at-2"
     _, _, form = fake.last("/oauth/token")
     assert form == {"grant_type": "refresh_token", "client_id": ISSUED, "refresh_token": "rt-1",
                     "resource": "https://api.openai.com/v1"}  # no scope
-    assert json.loads(path.read_text())["refresh_token"] == "rt-2"  # rotated token persisted
+    assert json.loads(path.read_text(encoding="utf-8"))["refresh_token"] == "rt-2"  # rotated token persisted
     assert asyncio.run(G.auth().access_token()) == "at-2"  # still fresh: no refresh
 
     expire()
     fake.refresh_mode = "unavailable"  # temporary: keep credentials
     with pytest.raises(ProviderError, match="503"):
         asyncio.run(G.auth().access_token())
-    assert json.loads(path.read_text())["refresh_token"] == "rt-2"
+    assert json.loads(path.read_text(encoding="utf-8"))["refresh_token"] == "rt-2"
 
     fake.refresh_mode = "invalid_grant"  # terminal: clear tokens, keep the registration
     with pytest.raises(ProviderError, match="다시 로그인"):
         asyncio.run(G.auth().access_token())
-    d = json.loads(path.read_text())
+    d = json.loads(path.read_text(encoding="utf-8"))
     assert "refresh_token" not in d and d["client_id"] == ISSUED
     assert not G.auth().status()["logged_in"] and G.auth().status()["registered"]
 
@@ -334,15 +335,16 @@ def test_auth_endpoints(fake):
     from fastapi.testclient import TestClient
     from snowlit import server
     server._state.clear()
-    tc = TestClient(server.app, base_url="http://localhost")
-    assert tc.get("/api/auth/chatgpt").json()["logged_in"] is False
-    r = tc.post("/api/auth/chatgpt/login", json={}).json()
-    assert r["auth_url"].startswith("https://auth.openai.com/api/accounts/authorize?") and r["pending"]["mode"] == "browser"
-    assert tc.post("/api/auth/chatgpt/complete", json={"redirect_url": "http://127.0.0.1:1455/auth/callback"}).status_code == 400
-    assert tc.post("/api/auth/chatgpt/cancel").json()["pending"] is None
-    st = tc.post("/api/providers/status", json={"providers": {"codex": {"type": "chatgpt"}}}).json()
-    assert st["codex"] == {"ready": False, "note": "ChatGPT 로그인 필요"}
-    assert tc.post("/api/auth/chatgpt/logout").json()["logged_in"] is False
+    # One event loop for every request, as in the real server: the sign-in listener lives on it.
+    with TestClient(server.app, base_url="http://localhost") as tc:
+        assert tc.get("/api/auth/chatgpt").json()["logged_in"] is False
+        r = tc.post("/api/auth/chatgpt/login", json={}).json()
+        assert r["auth_url"].startswith("https://auth.openai.com/api/accounts/authorize?") and r["pending"]["mode"] == "browser"
+        assert tc.post("/api/auth/chatgpt/complete", json={"redirect_url": "http://127.0.0.1:1455/auth/callback"}).status_code == 400
+        assert tc.post("/api/auth/chatgpt/cancel").json()["pending"] is None
+        st = tc.post("/api/providers/status", json={"providers": {"codex": {"type": "chatgpt"}}}).json()
+        assert st["codex"] == {"ready": False, "note": "ChatGPT 로그인 필요"}
+        assert tc.post("/api/auth/chatgpt/logout").json()["logged_in"] is False
     server._state.clear()
 
 
@@ -374,11 +376,11 @@ def test_saved_settings_from_before_codex_light_still_run_equations(tmp_path, mo
     from snowlit import config
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt", "model": "", "effort": "medium"}},
-                                "features": {"summary": "codex"}}))
+                                "features": {"summary": "codex"}}), encoding="utf-8")
     monkeypatch.setenv("SNOWLIT_CONFIG", str(path))
     cfg = config.load()
     assert cfg["features"]["equation"] == "codex-light"
     assert cfg["providers"]["codex-light"] == {"type": "chatgpt", "model": "@light", "effort": "low"}
-    path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt"}}, "features": {"equation": "codex"}}))
+    path.write_text(json.dumps({"providers": {"codex": {"type": "chatgpt"}}, "features": {"equation": "codex"}}), encoding="utf-8")
     cfg = config.load()
     assert cfg["features"]["equation"] == "codex" and "codex-light" not in cfg["providers"]  # a choice is kept

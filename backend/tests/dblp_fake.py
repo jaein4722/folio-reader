@@ -107,7 +107,7 @@ def client(fake: FakeDblp | None = None, routes: dict | None = None, log: list |
 
 def replay(name: str = "bib_live.json", overrides: dict | None = None) -> httpx.AsyncClient:
     """Serve responses recorded from the real services (exact URL match)."""
-    recorded = {x["url"]: x for x in json.loads((FIXTURES / name).read_text())}
+    recorded = {x["url"]: x for x in json.loads((FIXTURES / name).read_text(encoding="utf-8"))}
 
     def handler(req: httpx.Request):
         url = str(req.url)

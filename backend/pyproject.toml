@@ -33,3 +33,6 @@ snowlit = ["web/**/*", "locales/*.json", "templates/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Text files are UTF-8 everywhere: a file opened without an encoding reads as cp949 on a Korean Windows
+# (Python < 3.15). CI sets PYTHONWARNDEFAULTENCODING=1 so any such call fails here, on every system.
+filterwarnings = ["error::EncodingWarning"]
