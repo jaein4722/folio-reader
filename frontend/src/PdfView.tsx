@@ -1,13 +1,18 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Document, Outline, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
-import type { EqRegion, Highlight } from "./api";
+import type { EqRegion, Highlight, PageBlocks } from "./api";
+import Markdown from "./Markdown";
 import { t } from "./i18n";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
 export type PdfHandle = { scrollToPage: (n: number, text?: string, y?: number) => void };
+export const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
+/** At most this many canvas pixels per page (about 64 MB): high zoom on a high-DPI screen stays bounded. */
+const MAX_CANVAS_PIXELS = 16_777_216;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +z.toFixed(3)));
 /** Where an internal link or a printed citation points: page and position as page fractions. */
 /** name: the named destination (e.g. "cite.brown2020language"), when the link has one. */
 export type LinkTarget = { page: number; x: number | null; y: number; clientX: number; clientY: number; name?: string };
@@ -74,9 +79,29 @@ function eqUnder(eqs: EqRegion[], el: HTMLElement, e: React.PointerEvent) {
   return eqs.findIndex(({ rect: [ex, ey, ew, eh] }) => x >= ex - padX && x <= ex + ew + padY && y >= ey - padY && y <= ey + eh + padY);
 }
 
-function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, onEquation }: {
+const NO_HL: Highlight[] = [];
+
+// Memoised: a page re-renders only when its own props change. Re-rendering the text layer replaces its DOM,
+// which drops the reader's text selection and makes scrolling stutter, so every prop here must be stable.
+/** The paragraph under the pointer and which of its boxes: [paragraph, box], or [-1, -1]. */
+function blockUnder(b: PageBlocks, el: HTMLElement, e: React.PointerEvent): [number, number] {
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, p = 3 / r.height;
+  for (let i = 0; i < b.blocks.length; i++) {
+    const rs = b.blocks[i].rects || [b.blocks[i].rect];
+    const k = rs.findIndex(([bx, by, bw, bh]) => x >= bx - p && x <= bx + bw + p && y >= by - p && y <= by + bh + p);
+    if (k >= 0) return [i, k];
+  }
+  return [-1, -1];
+}
+
+const PdfPage = memo(function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, onEquation, blocks, hoverBlock, onParaMove, busy }: {
   n: number; width: number; visible: boolean; highlights: Highlight[]; aspect: number; onAspect: (n: number, a: number) => void;
-  equations?: EqRegion[]; onEquation?: (eq: EqRegion, button: DOMRect) => void;
+  equations?: EqRegion[]; onEquation?: (n: number, eq: EqRegion, button: DOMRect) => void;
+  /** paragraph translation mode: this page's paragraphs (null while loading), the hovered one, and the hover callback */
+  blocks?: PageBlocks | null; hoverBlock?: number; onParaMove?: (n: number, i: number, page: HTMLElement, k?: number) => void;
+  /** this page is being translated (shown as a small badge) */
+  busy?: boolean;
 }) {
   const [items, setItems] = useState<string[]>([]);
   const [hoverEq, setHoverEq] = useState(-1);
@@ -84,22 +109,36 @@ function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, o
   const renderer = useCallback(({ str, itemIndex }: { str: string; itemIndex: number }) => renderItem(str, ranges.get(itemIndex)), [ranges]);
   useEffect(() => setHoverEq(-1), [equations]);
   const eq = equations?.[hoverEq];
+  // The rendered page (canvas + text layer) is kept apart from hover state: re-rendering <Page> with new
+  // callbacks redraws its text layer, which drops the selection and costs time on every pointer move.
+  const onLoad = useCallback((p: any) => onAspect(n, p.originalHeight / p.originalWidth), [n, onAspect]);
+  const onText = useCallback((tc: any) => setItems(tc.items.map((it: any) => ("str" in it ? it.str : ""))), []);
+  const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_CANVAS_PIXELS / (width * width * aspect)));
+  const pageEl = useMemo(() => (
+    <Page
+      pageNumber={n}
+      width={width}
+      devicePixelRatio={dpr}
+      renderAnnotationLayer
+      renderTextLayer
+      customTextRenderer={renderer}
+      onLoadSuccess={onLoad}
+      onGetTextSuccess={onText}
+      loading={<div className="page-loading" style={{ height: Math.round(width * aspect) }} />}
+    />
+  ), [n, width, dpr, renderer, onLoad, onText]);
   return (
     <div className="pdf-page" data-page={n} style={{ width, minHeight: Math.round(width * aspect) }}
-      onPointerMove={equations?.length ? (e) => { const i = eqUnder(equations, e.currentTarget, e); if (i !== hoverEq) setHoverEq(i); } : undefined}
-      onPointerLeave={() => setHoverEq(-1)}>
-      {visible ? (
-        <Page
-          pageNumber={n}
-          width={width}
-          renderAnnotationLayer
-          renderTextLayer
-          customTextRenderer={renderer}
-          onLoadSuccess={(p) => onAspect(n, p.originalHeight / p.originalWidth)}
-          onGetTextSuccess={(tc) => setItems(tc.items.map((it: any) => ("str" in it ? it.str : "")))}
-          loading={<div className="page-loading" style={{ height: Math.round(width * aspect) }} />}
-        />
-      ) : <div className="page-loading" style={{ height: Math.round(width * aspect) }}>{n}</div>}
+      onPointerMove={equations?.length || blocks ? (e) => {
+        if (equations?.length) { const i = eqUnder(equations, e.currentTarget, e); if (i !== hoverEq) setHoverEq(i); }
+        // not while dragging a selection or with text selected (the selection menu is up)
+        if (blocks && onParaMove && !e.buttons && !String(window.getSelection() || "").trim()) {
+          const [i, k] = blockUnder(blocks, e.currentTarget, e);
+          onParaMove(n, i, e.currentTarget, k);
+        }
+      } : undefined}
+      onPointerLeave={() => { setHoverEq(-1); if (blocks && onParaMove) onParaMove(n, -1, null as any); }}>
+      {visible ? pageEl : <div className="page-loading" style={{ height: Math.round(width * aspect) }}>{n}</div>}
       {visible && eq && onEquation && (
         <>
           <div className="eq-zone" style={{ left: `${eq.rect[0] * 100}%`, top: `${eq.rect[1] * 100}%`,
@@ -107,13 +146,17 @@ function PdfPage({ n, width, visible, highlights, aspect, onAspect, equations, o
           <button className="eq-fx" title={t("eq.fxTitle")} aria-label={eq.number ? t("eq.fxLabelNumbered", { label: `(${eq.number})` }) : t("eq.fxLabel")}
             style={{ left: `${eq.rect[0] * 100}%`, top: `${(eq.rect[1] + eq.rect[3] / 2) * 100}%` }}
             onMouseUp={(e) => e.stopPropagation()}
-            onClick={(e) => onEquation(eq, e.currentTarget.getBoundingClientRect())}>fx</button>
+            onClick={(e) => onEquation(n, eq, e.currentTarget.getBoundingClientRect())}>fx</button>
         </>
       )}
+      {visible && blocks && hoverBlock != null && hoverBlock >= 0 && blocks.blocks[hoverBlock] &&
+        (blocks.blocks[hoverBlock].rects || [blocks.blocks[hoverBlock].rect]).map(([x, y, w, h], k) =>
+          <div key={k} className="para-outline" style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }} />)}
+      {visible && busy && <div className="tr-busy"><span className="spin" /> {t("reader.paraLoading")}</div>}
       <div className="page-num">{n}</div>
     </div>
   );
-}
+});
 
 const PdfView = forwardRef<PdfHandle, {
   url: string; zoom: number; highlights: Highlight[]; captureMode: boolean;
@@ -128,7 +171,23 @@ const PdfView = forwardRef<PdfHandle, {
   initialPage?: number;
   /** display equations per page ("1": [...]) and what to do with one, rendered sharp */
   equations?: Record<string, EqRegion[]>; onEquation?: (c: Capture) => void;
-}>(function PdfView({ url, zoom, highlights, captureMode, onPage, onNumPages, onSelect, onCapture, onCaptureEnd, onLink, onCite, previewText, showOutline, onCloseOutline, initialPage, equations, onEquation }, ref) {
+  /** pinch, Ctrl/Cmd+wheel and Ctrl/Cmd +/-/0 zoom the PDF only (not the whole page) */
+  onZoom?: (z: number) => void;
+  /** paragraph translation: when on, visible pages load their paragraphs (and translation) and hovering a
+   * paragraph shows its translation next to it */
+  /** translation view: off, the translated PDF (overlay: `url` is then the translated file and pages being read get
+   * translated), or one paragraph at a time on hover */
+  transMode?: "off" | "overlay" | "hover"; paraWho?: (provider?: string) => string;
+  /** a page's paragraphs were just translated (the translated PDF can be reloaded) */
+  onPageTranslated?: (n: number) => void;
+  /** the page's paragraph boxes (and translation if cached): no AI */
+  getBlocks?: (n: number) => Promise<PageBlocks>;
+  /** translate the page's paragraphs (an AI call, only when the reader points at an untranslated paragraph) */
+  translateBlocks?: (n: number, force?: boolean) => Promise<PageBlocks>;
+  /** a click on an underlined (translated) passage: the note's id */
+  onNote?: (id: string, rect: DOMRect) => void;
+}>(function PdfView({ url, zoom, highlights, captureMode, onPage, onNumPages, onSelect, onCapture, onCaptureEnd, onLink, onCite, previewText, showOutline, onCloseOutline, initialPage, equations, onEquation, onZoom, transMode = "off", getBlocks, translateBlocks, paraWho, onNote, onPageTranslated }, ref) {
+  const paraMode = transMode === "hover", overlayMode = transMode === "overlay";
   const [hasOutline, setHasOutline] = useState<boolean | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const pdfDoc = useRef<any>(null);
@@ -136,6 +195,7 @@ const PdfView = forwardRef<PdfHandle, {
   const [num, setNum] = useState(0);
   const [boxW, setBoxW] = useState(800);
   const [visible, setVisible] = useState<Set<number>>(new Set([1, 2]));
+  const [cur, setCur] = useState(1);
   const [aspects, setAspects] = useState<Record<number, number>>({});
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const width = Math.max(320, Math.min(boxW - 48, 1100) * zoom);
@@ -181,7 +241,98 @@ const PdfView = forwardRef<PdfHandle, {
     if (n && n > 1 && n <= num) { anchor.current = n; requestAnimationFrame(() => holdAt(n)); }
   }, [num]);
   useEffect(() => { startPage.current = initialPage; }, [url]);
-  useEffect(() => {  // zooming keeps the page being read in view
+  // A new file for the same paper (the translated PDF with more pages, or back to the original): stay on the page
+  // being read once the new file is loaded.
+  const restoreTo = useRef<number | null>(null);
+  const [loads, setLoads] = useState(0);
+  const prevUrl = useRef(url);
+  if (prevUrl.current !== url) {
+    if (currentRef.current > 1) restoreTo.current = currentRef.current;
+    prevUrl.current = url;
+  }
+  useEffect(() => {
+    const n = restoreTo.current;
+    if (!loads || !n) return;
+    restoreTo.current = null;
+    anchor.current = n;
+    requestAnimationFrame(() => holdAt(n));
+  }, [loads]);
+  // ---- zoom the PDF only, like a desktop PDF viewer: pinch / Ctrl or Cmd + wheel / Ctrl or Cmd + (+, -, 0).
+  // While the gesture runs the pages are scaled with a CSS transform (cheap, smooth); when it pauses the new
+  // zoom is committed, pages re-render sharp, and the point under the cursor stays where it was.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const onZoomRef = useRef(onZoom);
+  onZoomRef.current = onZoom;
+  const gesture = useRef<{ z: number; target: number; ox: number; oy: number; cx: number; cy: number; timer?: number } | null>(null);
+  const cursorHold = useRef<{ ox: number; oy: number; cx: number; cy: number; r: number } | null>(null);
+  const docEl = () => box.current?.querySelector<HTMLElement>(".react-pdf__Document") ?? null;
+  const commitZoom = () => {
+    const g = gesture.current;
+    gesture.current = null;
+    if (!g) return;
+    if (Math.abs(g.target - g.z) < 0.001) { const d = docEl(); if (d) d.style.transform = ""; return; }
+    cursorHold.current = { ox: g.ox, oy: g.oy, cx: g.cx, cy: g.cy, r: g.target / g.z };
+    onZoomRef.current?.(g.target);
+  };
+  const previewZoom = (next: number, cx: number, cy: number) => {
+    const el = box.current, d = docEl();
+    if (!el || !d || !onZoomRef.current) return;
+    let g = gesture.current;
+    if (!g) {
+      anchor.current = null;
+      g = gesture.current = { z: zoomRef.current, target: zoomRef.current, cx, cy,
+        ox: el.scrollLeft + cx - d.offsetLeft, oy: el.scrollTop + cy - d.offsetTop };
+    }
+    g.target = clampZoom(next);
+    d.style.transformOrigin = `${g.ox}px ${g.oy}px`;
+    d.style.transform = `scale(${g.target / g.z})`;
+    window.clearTimeout(g.timer);
+    g.timer = window.setTimeout(commitZoom, 160);
+  };
+  useEffect(() => {
+    const el = box.current!;
+    const at = (x: number, y: number) => { const r = el.getBoundingClientRect(); return [x - r.left, y - r.top] as const; };
+    const wheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();  // keep the browser/webview from zooming the whole UI
+      const dy = Math.max(-25, Math.min(25, e.deltaMode ? e.deltaY * 16 : e.deltaY));
+      const [cx, cy] = at(e.clientX, e.clientY);
+      previewZoom((gesture.current?.target ?? zoomRef.current) * Math.exp(-dy * 0.01), cx, cy);
+    };
+    // Safari reports trackpad pinch as gesture events instead of ctrl+wheel.
+    let start = 1;
+    const gStart = (e: any) => { e.preventDefault(); start = gesture.current?.target ?? zoomRef.current; };
+    const gChange = (e: any) => { e.preventDefault(); const [cx, cy] = at(e.clientX, e.clientY); previewZoom(start * e.scale, cx, cy); };
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const cx = el.clientWidth / 2, cy = el.clientHeight / 2, cur = gesture.current?.target ?? zoomRef.current;
+      if (e.key === "=" || e.key === "+") { e.preventDefault(); previewZoom(cur * 1.15, cx, cy); }
+      else if (e.key === "-") { e.preventDefault(); previewZoom(cur / 1.15, cx, cy); }
+      else if (e.key === "0") { e.preventDefault(); previewZoom(1, cx, cy); }
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("gesturestart", gStart as any);
+    el.addEventListener("gesturechange", gChange as any);
+    window.addEventListener("keydown", key);
+    return () => {
+      el.removeEventListener("wheel", wheel); el.removeEventListener("gesturestart", gStart as any);
+      el.removeEventListener("gesturechange", gChange as any); window.removeEventListener("keydown", key);
+    };
+  }, []);
+  useLayoutEffect(() => {  // a new zoom: drop the preview transform and keep the right spot in view, before paint
+    const d = docEl();
+    if (d) d.style.transform = "";
+    const h = cursorHold.current, el = box.current;
+    if (h && el && d) {
+      cursorHold.current = null;
+      el.scrollTop = d.offsetTop + h.oy * h.r - h.cy;
+      el.scrollLeft = d.offsetLeft + h.ox * h.r - h.cx;
+      return;
+    }
+    // zoom from the toolbar keeps the page being read in view
     if (num) { anchor.current = anchor.current ?? currentRef.current; requestAnimationFrame(() => anchor.current && holdAt(anchor.current)); }
   }, [zoom]);
 
@@ -200,8 +351,10 @@ const PdfView = forwardRef<PdfHandle, {
         if (overlap > best) { best = overlap; current = n; }
       });
       setVisible((old) => (old.size === vis.size && [...vis].every((v) => old.has(v)) ? old : vis));
+      setPara((h) => (h ? null : h));  // the card is placed for the old scroll position
       currentRef.current = anchor.current ?? current;  // while anchored, the anchored page is the one being read
       onPage(currentRef.current);
+      setCur(currentRef.current);
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
@@ -381,6 +534,70 @@ const PdfView = forwardRef<PdfHandle, {
       label: eq.number ? `(${eq.number})` : undefined });
   };
 
+  // ---- paragraph translation (hover a paragraph, its translation shows beside it)
+  // Boxes for visible pages are free (code); a page is translated only when the reader points at one of its
+  // paragraphs, so turning the mode on and scrolling costs nothing.
+  const [paraData, setParaData] = useState<Record<number, PageBlocks | null>>({});
+  const [trState, setTrState] = useState<Record<number, "busy" | "failed">>({});
+  const [para, setPara] = useState<{ n: number; i: number; k: number; rect: DOMRect } | null>(null);
+  const hideTimer = useRef<number>();
+  const fns = useRef({ getBlocks, translateBlocks });
+  fns.current = { getBlocks, translateBlocks };
+  const pageDone = useRef(onPageTranslated);
+  pageDone.current = onPageTranslated;
+  useEffect(() => {
+    if (!paraMode) setPara(null);
+    if (transMode === "off") return;
+    for (const n of visible) {
+      if (n in paraData || !fns.current.getBlocks) continue;
+      setParaData((o) => ({ ...o, [n]: null }));
+      fns.current.getBlocks(n).then((d) => setParaData((o) => ({ ...o, [n]: d })))
+        .catch(() => setParaData((o) => { const c = { ...o }; delete c[n]; return c; }));
+    }
+  }, [transMode, visible]);
+  // The translated-PDF view translates the page being read and the next one, once the reader has stayed on it a
+  // moment (scrolling past pages costs nothing).
+  useEffect(() => {
+    if (!overlayMode) return;
+    const timer = window.setTimeout(() => {
+      for (const n of [cur, cur + 1]) {
+        const d = dataRef.current.paraData[n];
+        if (d && !d.items && !dataRef.current.trState[n]) translatePage(n);
+      }
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [overlayMode, cur, paraData]);
+  useEffect(() => { setParaData({}); setTrState({}); }, [url]);
+  const translatePage = useCallback((n: number, force = false) => {
+    if (!fns.current.translateBlocks) return;
+    setTrState((s) => ({ ...s, [n]: "busy" }));
+    fns.current.translateBlocks(n, force)
+      .then((d) => { setParaData((o) => ({ ...o, [n]: d })); setTrState((s) => { const c = { ...s }; delete c[n]; return c; }); pageDone.current?.(n); })
+      .catch(() => setTrState((s) => ({ ...s, [n]: "failed" })));  // the reader shows why; no automatic retry
+  }, []);
+  const dataRef = useRef({ paraData, trState });
+  dataRef.current = { paraData, trState };
+  const onParaMove = useCallback((n: number, i: number, pageEl: HTMLElement, k = 0) => {
+    window.clearTimeout(hideTimer.current);
+    if (i < 0) { hideTimer.current = window.setTimeout(() => setPara(null), 280); return; }
+    const d = dataRef.current.paraData[n];
+    if (d && !d.items && !dataRef.current.trState[n]) translatePage(n);
+    setPara((h) => {
+      if (h && h.n === n && h.i === i) return h;
+      return { n, i, k, rect: pageEl.getBoundingClientRect() };
+    });
+  }, []);
+
+  const hlByPage = useMemo(() => {
+    const m = new Map<number, Highlight[]>();
+    for (const h of highlights) m.set(h.page, [...(m.get(h.page) || []), h]);
+    return m;
+  }, [highlights]);
+  const onAspect = useCallback((k: number, a: number) => setAspects((o) => (o[k] === a ? o : { ...o, [k]: a })), []);
+  const eqRef = useRef(openEquation);
+  eqRef.current = openEquation;
+  const onEq = useCallback((n: number, eq: EqRegion, b: DOMRect) => { eqRef.current(n, eq, b).catch(() => {}); }, []);
+
   // region capture (figures / tables / equations)
   const pt = (e: React.MouseEvent) => ({ x: e.clientX, y: e.clientY });
   const finishCapture = () => {
@@ -412,9 +629,13 @@ const PdfView = forwardRef<PdfHandle, {
 
   return (
     <div className="pdf-box" ref={box} onMouseUp={handleMouseUp}
+      onClick={(e) => {
+        const m = (e.target as HTMLElement).closest<HTMLElement>("mark.hl-tr");
+        if (m && onNote && !String(window.getSelection() || "").trim()) onNote(m.dataset.hl!, m.getBoundingClientRect());
+      }}
       onPointerDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}
       onPointerOver={onLinkOver} onPointerOut={onLinkOut}>
-      <Document file={url} onLoadSuccess={(d) => { pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); }}
+      <Document file={url} onLoadSuccess={(d) => { pdfDoc.current = d; setNum(d.numPages); onNumPages(d.numPages); setLoads((k) => k + 1); }}
         onItemClick={followLink} externalLinkTarget="_blank" externalLinkRel="noopener noreferrer"
         loading={<div className="center-msg"><span className="spin" /> {t("pdf.loading")}</div>}
         error={<div className="center-msg err">{t("pdf.loadError")}</div>}>
@@ -425,12 +646,46 @@ const PdfView = forwardRef<PdfHandle, {
         </div>
         {Array.from({ length: num }, (_, i) => i + 1).map((n) => (
           <PdfPage key={n} n={n} width={width} visible={visible.has(n)} aspect={aspects[n] || defAspect}
-            highlights={highlights.filter((h) => h.page === n)}
-            onAspect={(k, a) => setAspects((o) => (o[k] === a ? o : { ...o, [k]: a }))}
+            highlights={hlByPage.get(n) || NO_HL} onAspect={onAspect}
             equations={captureMode ? undefined : equations?.[String(n)]}
-            onEquation={onEquation && ((eq, b) => { openEquation(n, eq, b).catch(() => {}); })} />
+            onEquation={onEquation ? onEq : undefined}
+            blocks={paraMode ? paraData[n] : undefined} hoverBlock={para?.n === n ? para.i : undefined}
+            onParaMove={paraMode ? onParaMove : undefined}
+            busy={overlayMode && trState[n] === "busy"} />
         ))}
       </Document>
+      {paraMode && para && (() => {
+        const d = paraData[para.n], b = d?.blocks[para.i];
+        if (d === undefined || (d && !b)) return null;
+        // the hovered box together with the paragraph's other boxes in the same column (a wrapped title)
+        const rs = b?.rects || (b ? [b.rect] : [[0, 0, 1, 0]]), hk = rs[para.k] || rs[0];
+        const col = rs.filter(([bx, , bw]) => bx < hk[0] + hk[2] && hk[0] < bx + bw);
+        const x = Math.min(...col.map((q) => q[0])), y = Math.min(...col.map((q) => q[1]));
+        const w = Math.max(...col.map((q) => q[0] + q[2])) - x, h = Math.max(...col.map((q) => q[1] + q[3])) - y;
+        const r = para.rect;
+        const left = r.left + x * r.width, top = r.top + y * r.height, right = left + w * r.width, bottom = top + h * r.height;
+        // Stay inside the PDF area: beside the paragraph when there is room, otherwise just below it.
+        const B = box.current!.getBoundingClientRect();
+        const W = Math.min(360, B.width - 24);
+        const pos = B.right - right > W + 16 ? { left: right + 10, top: Math.max(B.top + 8, Math.min(top, B.bottom - 200)) }
+          : { left: Math.max(B.left + 8, Math.min(left, B.right - W - 12)), top: Math.min(bottom + 8, B.bottom - 160) };
+        const text = d && b ? d.items?.[b.id] : undefined;
+        const st = trState[para.n];
+        return (
+          <div className="para-card" style={{ ...pos, width: W }}
+            onPointerEnter={() => window.clearTimeout(hideTimer.current)}
+            onPointerLeave={() => { hideTimer.current = window.setTimeout(() => setPara(null), 280); }}>
+            {st === "failed" ? <p className="err">{t("reader.paraFailed")}</p>
+              : !d || !d.items || st === "busy" ? <p className="muted"><span className="spin" /> {t("reader.paraLoading")}</p>
+              : text ? <Markdown text={text} /> : <p className="muted">{t("reader.paraMissing")}</p>}
+            <div className="row between">
+              {d?.items && paraWho ? <div className="who">{paraWho(d.provider)}</div> : <span />}
+              {(st === "failed" || (d?.items && st !== "busy")) &&
+                <button className="link" onClick={() => translatePage(para.n, true)}>{t("reader.paraRetry")}</button>}
+            </div>
+          </div>
+        );
+      })()}
       {preview && (
         <div className="link-preview" style={{ left: Math.max(8, Math.min(innerWidth - 470, preview.x - 40)),
           top: preview.y + 18 + 360 > innerHeight ? Math.max(8, preview.y - 380) : preview.y + 18 }}>

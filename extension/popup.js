@@ -31,7 +31,10 @@ $("go").onclick = async () => {
     await openPaper(p.id);
     window.close();
   } catch (e) {
-    $("msg").innerHTML = `<span class="err">${e.message}</span>`;
+    const err = document.createElement("span");
+    err.className = "err";
+    err.textContent = e.message;
+    $("msg").replaceChildren(err);
     $("go").disabled = false;
   }
 };

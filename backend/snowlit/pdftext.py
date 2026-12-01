@@ -9,14 +9,45 @@ import pymupdf
 from .bib.resolver import find_arxiv_id, find_doi
 
 
+TEXT_VERSION = 2  # bump when extract_pages() changes, so cached page text is extracted again
+
+
 def extract_pages(path: Path) -> list[str]:
+    """Page text in the PDF's own reading order. Sorting by position (sort=True) runs the two columns of a
+    two-column paper together line by line; the stored order keeps each column whole (99% of paragraphs
+    intact vs 41%, measured on 15 papers)."""
     with pymupdf.open(path) as doc:
         pages = []
         for page in doc:
-            t = page.get_text("text", sort=True)
+            t = page.get_text("text")
             t = re.sub(r"-\n(?=[a-z])", "", t)  # de-hyphenate line breaks
             pages.append(t)
         return pages
+
+
+def page_count(path: Path) -> int:
+    if not path.exists():
+        return 0
+    with pymupdf.open(path) as doc:
+        return doc.page_count
+
+
+def page_blocks(path: Path, page: int) -> list[dict]:
+    """The page's paragraphs for the reader: id, text, boxes as page fractions [x, y, w, h] and the font size as a
+    fraction of the page height (fs). The paragraphs themselves come from paragraphs.page_paragraphs()."""
+    from .paragraphs import page_paragraphs
+    paras, W, H = page_paragraphs(path, page)
+    out = []
+    for p in paras:
+        rects = [[round(x0 / W, 4), round(y0 / H, 4), round((x1 - x0) / W, 4), round((y1 - y0) / H, 4)]
+                 for x0, y0, x1, y1 in p["boxes"]]
+        out.append({"id": p["id"], "text": p["text"], "rect": rects[0], "rects": rects, "fs": round(p["size"] / H, 5)})
+    return out
+
+
+def first_page_text(path: Path) -> str:
+    with pymupdf.open(path) as doc:
+        return doc[0].get_text("text") if doc.page_count else ""
 
 
 def sniff(path: Path) -> dict:

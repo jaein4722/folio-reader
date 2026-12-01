@@ -19,6 +19,7 @@ ALLOWED = {
                                  r'or "한국어"|양자화\(quantization\)'),
     "config.py": re.compile(r'"(translate_to|answer_language)": "한국어"'),
     "references.py": re.compile(r"참고\\s\*문헌"),
+    "paragraphs.py": re.compile(r"참고\\s\*문헌|\[가-힣\]"),  # patterns: the Korean references heading, Hangul as prose
     "ai/guard.py": re.compile(r'^\s*(_TARGET|_VERB_KO|_VERB_EN)\s*=|^\s*r"'),  # patterns that detect requests
 }
 

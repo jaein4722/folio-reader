@@ -73,7 +73,7 @@ backend/snowlit/
   ai/guard.py        Layer 0: refuse requests to change bibliographic data before any model call
   config.py          per-machine settings outside the library (currently ~/.config/snowlit/config.json on every OS)
   i18n.py            t(key, **values) over locales/<lang>.json (imported as `tr`); locales/ko.json
-  pdftext.py         PyMuPDF text extraction + first-page title/arXiv/DOI sniffing
+  pdftext.py         PyMuPDF text extraction, paragraph boxes per page, first-page title/arXiv/DOI sniffing
   bib/bibtex.py      lossless BibTeX parse, set_key, protect_title, make_key
   bib/resolver.py    dblp (SPARQL) -> Crossref (DOI) -> dblp CoRR -> arXiv; optional verifier hook
   bib/dblp.py        dblp SPARQL client (search, by-DOI, record + ordered authors); SourceUnavailable
@@ -136,7 +136,7 @@ artifact, nothing published). Tag and push only when the owner asks.
   Replaced records go to `bib.history`.
 - **Auto-accept only on a strong match.** DBLP title similarity >= 0.93; the grey zone (0.75–0.93) is
   left as `bib.candidate` for the user (or the optional verifier).
-- **Library files are plain JSON + PDF, one directory per paper**, written atomically. Don't introduce a
+- **Library files are plain JSON + PDF (plus the optional `translation.md`), one directory per paper**, written atomically. Don't introduce a
   database file into the library folder (breaks Drive/Dropbox sync). Sync is left to the user's own sync
   tool (docs/STORAGE_SYNC.md); all library file access goes through `storage.py`.
 - **One writer for bibliographic data** (docs/BIB_GUARDRAILS.md). `papers/<pid>/bib.json` and

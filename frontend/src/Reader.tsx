@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { AIText, api, Chat, Folder, Highlight, Paper } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AIText, api, Chat, Folder, Highlight, PageBlocks, Paper, TranslationNote, TranslationStatus } from "./api";
 import { go } from "./main";
-import PdfView, { Capture, PdfHandle, Selection } from "./PdfView";
+import PdfView, { Capture, PdfHandle, Selection, ZOOM_MAX, ZOOM_MIN } from "./PdfView";
 import Markdown from "./Markdown";
 import BibPanel, { BibBadge, CopyBibButton } from "./BibPanel";
 import { copyText } from "./clipboard";
@@ -12,7 +12,7 @@ import { typeLabel } from "./AISettings";
 import { isDark, setTheme } from "./theme";
 import type { EqRegion, RefEntry } from "./api";
 import { BookMarked, Copy, Crop, Highlighter, Languages, Library as LibraryIcon, ListTree, Lightbulb, MessageSquare, Minus, Moon, Plus,
-  RotateCw, Send, Settings as SettingsIcon, Sparkles, Sun, X } from "lucide-react";
+  ChevronDown, GripVertical, RotateCw, Send, Settings as SettingsIcon, Sparkles, Square, Sun, Trash2, X } from "lucide-react";
 import type { CiteClick, LinkTarget } from "./PdfView";
 
 type Tab = "ai" | "highlights" | "translate" | "bib";
@@ -21,6 +21,8 @@ const TABS: [Tab, Key, typeof Sparkles][] = [["ai", "reader.tab.summary", Sparkl
   ["translate", "reader.tab.translate", Languages], ["bib", "reader.tab.bib", BookMarked]];
 const COLORS = ["yellow", "green", "blue", "pink"];
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const TR_MODES: ["off" | "overlay" | "hover", Key, Key][] = [["off", "reader.trOff", "reader.trOffHint"],
+  ["overlay", "reader.trOverlay", "reader.trOverlayHint"], ["hover", "reader.trHover", "reader.trHoverHint"]];
 const SWATCH: Record<string, string> = { yellow: "#ffdd57", green: "#78cd96", blue: "#78aaeb", pink: "#f08cb4" };
 
 function useAsync() {
@@ -100,7 +102,41 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     if (e) setCite({ entry: e, x: c.clientX, y: c.clientY });
   };
   const [captureMode, setCaptureMode] = useState(false);
-  const [card, setCard] = useState<{ title: string; feature: string; provider?: string; text: string; loading: boolean; status?: string; x: number; y: number } | null>(null);
+  const [card, setCard] = useState<{ title: string; feature: string; provider?: string; text: string; loading: boolean; status?: string; x: number; y: number;
+    noteId?: string } | null>(null);
+  const [notes, setNotes] = useState<TranslationNote[]>([]);
+  type TransMode = "off" | "overlay" | "hover";
+  const [transMode, setTransMode] = useState<TransMode>(() => {
+    const v = localStorage.getItem("snowlit.trmode");
+    return v === "overlay" || v === "hover" ? v : localStorage.getItem("snowlit.para") === "on" ? "hover" : "off";
+  });
+  const [trMenu, setTrMenu] = useState(false);
+  // The translated PDF is rebuilt by the server from the cached paragraph translations; reload it (batched) when
+  // pages have just been translated.
+  const [trVersion, setTrVersion] = useState(() => Date.now());
+  const bumpTimer = useRef<number>();
+  // The new file is fetched in the background and swapped in when it is ready, so the page never goes blank.
+  const [trFile, setTrFile] = useState<string | null>(null);
+  useEffect(() => {
+    if (transMode !== "overlay") return;
+    let alive = true;
+    fetch(api.translatedPdfUrl(id, trVersion)).then(async (r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const u = URL.createObjectURL(await r.blob());
+      if (!alive) { URL.revokeObjectURL(u); return; }
+      setTrFile((old) => { if (old) setTimeout(() => URL.revokeObjectURL(old), 10000); return u; });
+    }).catch((e) => alive && setErr(e.message || String(e)));
+    return () => { alive = false; };
+  }, [transMode, trVersion, id]);
+  useEffect(() => () => { setTrFile((old) => { if (old) URL.revokeObjectURL(old); return null; }); }, [id]);
+  useEffect(() => { if (!fullRun.current) api.translationStatus(id).then(setFull).catch(() => {}); }, [trVersion, id]);
+  const pageTranslated = useMemo(() => () => {
+    window.clearTimeout(bumpTimer.current);
+    bumpTimer.current = window.setTimeout(() => setTrVersion(Date.now()), 1200);
+  }, []);
+  const [full, setFull] = useState<TranslationStatus | null>(null);
+  const [fullBusy, setFullBusy] = useState(false);
+  const fullRun = useRef(false);
   const [s3, setS3] = useState<AIText | null>(null);
   const [sum, setSum] = useState<AIText | null>(null);
   const [aiHl, setAiHl] = useState<Highlight[]>([]);
@@ -111,7 +147,6 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   const [draft, setDraft] = useState("");
   const [quote, setQuote] = useState<{ text: string; page: number } | null>(null);
   const [attach, setAttach] = useState<{ image: string; page: number } | null>(null);
-  const [pageTr, setPageTr] = useState<Record<number, AIText>>({});
   const [live, setLive] = useState<Record<string, Live>>({});
   const pdf = useRef<PdfHandle>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
@@ -121,7 +156,9 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   useEffect(() => {
     api.paper(id).then(setPaper).catch((e) => setErr(e.message));
     api.folders().then(setFolders);
-    api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); });
+    api.aiCached(id).then((c) => { setS3(c.summary3); setSum(c.summary); setAiHl(c.highlights?.items || []); setNotes(c.translation_notes?.items || []); });
+    blocksCache.current.clear(); fullRun.current = false; setFull(null);
+    api.translationStatus(id).then(setFull).catch(() => {});
     api.annotations(id).then((a) => setMyHl(a.items || []));
     setEqs({});
     let alive = true;
@@ -132,6 +169,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   useEffect(() => { localStorage.setItem("snowlit.tab", tab); }, [tab]);
   useEffect(() => { localStorage.setItem("snowlit.panel", panelOpen ? "open" : "closed"); }, [panelOpen]);
   useEffect(() => { api.settings().then(setCfg).catch(() => {}); }, []);
+  const whoRef = useRef<(f: string, s?: string) => string>(() => "");
   // Before a run: the connection the feature is set to. After: the connection that actually answered (stored).
   const who = (feature: string, stored?: string) => {
     const name = stored || cfg?.features?.[feature];
@@ -140,6 +178,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
     const model = p.model === "@light" ? t("ai.lightModel") : p.model;
     return [name, typeLabel(p), model].filter(Boolean).join(" · ");
   };
+  whoRef.current = who;
   useEffect(() => { try { localStorage.setItem("snowlit.zoom", String(zoom)); } catch { /* ignore */ } }, [zoom]);
   useEffect(() => {
     if (!numPages || !restored.current) return;
@@ -184,15 +223,99 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   };
   const saveMine = (items: Highlight[]) => { setMyHl(items); api.saveAnnotations(id, items); };
 
-  const popAt = (r: DOMRect) => ({ x: Math.min(innerWidth - 440, Math.max(8, r.left)), y: Math.min(innerHeight - 160, r.bottom + 8) });
+  // The explain/translate card is a small window: it opens under the selection, or where the reader last put
+  // it (dragged by its title bar), kept inside the PDF area.
+  const rpdfRef = useRef<HTMLDivElement>(null);
+  const cardPos = useRef<{ x: number; y: number } | null>(null);
+  const clampCard = (x: number, y: number, w = 430) => {
+    const b = rpdfRef.current?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+    return { x: Math.min(b.right - Math.min(w, b.width) - 8, Math.max(b.left + 8, x)), y: Math.min(b.bottom - 80, Math.max(b.top + 8, y)) };
+  };
+  const popAt = (r: DOMRect) => cardPos.current ? clampCard(cardPos.current.x, cardPos.current.y) : clampCard(r.left, r.bottom + 8);
+  const dragCard = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button") || !card) return;
+    const el = e.currentTarget.parentElement!, w = el.offsetWidth;
+    const dx = e.clientX - card.x, dy = e.clientY - card.y;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => { const p = clampCard(ev.clientX - dx, ev.clientY - dy, w); cardPos.current = p; setCard((c) => c && { ...c, ...p }); };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  };
 
   const explainSel = (s: { text: string; page: number; rect: DOMRect }, image?: string) => {
     setSel(null); setCap(null);
     streamCard(t("reader.card.explain"), "explain", { text: s.text, page: s.page, image }, s.rect);
   };
-  const translateSel = (s: Selection) => {
+  // A selection translation is kept as a note: its source gets an underline, the card can be reopened from it.
+  const translateSel = async (s: Selection) => {
     setSel(null);
-    streamCard(t("reader.card.translate"), "translate", { text: s.text, page: s.page }, s.rect);
+    setCard({ title: t("reader.card.translate"), feature: "translate", text: "", loading: true, ...popAt(s.rect) });
+    try {
+      const note = await api.stream<TranslationNote>(id, "translate-note", { text: s.text, page: s.page }, {
+        onDelta: (_, full) => setCard((c) => c && { ...c, text: full }),
+        onStatus: (st) => setCard((c) => c && { ...c, status: st }),
+      });
+      setNotes((ns) => [...ns, note]);
+      setCard((c) => c && { ...c, text: note.text, provider: note.provider, loading: false, noteId: note.id });
+      window.getSelection()?.removeAllRanges();
+    } catch (e: any) { setCard((c) => c && { ...c, text: (c.text ? c.text + "\n\n" : "") + "⚠ " + e.message, loading: false }); }
+  };
+  const openNote = (nid: string, r: DOMRect) => {
+    const n = notes.find((x) => x.id === nid);
+    if (n) setCard({ title: t("reader.card.translate"), feature: "translate", text: n.text, provider: n.provider, loading: false, noteId: n.id, ...popAt(r) });
+  };
+  const deleteNote = async (nid: string) => {
+    await api.deleteTranslationNote(id, nid);
+    setNotes((ns) => ns.filter((x) => x.id !== nid));
+    setCard((c) => (c?.noteId === nid ? null : c));
+  };
+
+  // Paragraph translations, one page at a time and at most two requests at once (light on the machine
+  // and on the AI). Shared by the hover view and the full translation.
+  const blocksCache = useRef(new Map<number, Promise<PageBlocks>>());
+  const slots = useRef({ n: 0, q: [] as (() => void)[] });
+  const withSlot = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    const s = slots.current;
+    if (s.n >= 2) await new Promise<void>((r) => s.q.push(r));
+    s.n++;
+    try { return await fn(); } finally { s.n--; s.q.shift()?.(); }
+  };
+  const loadBlocks = (n: number, force = false): Promise<PageBlocks> => {
+    if (force) blocksCache.current.delete(n);
+    let p = blocksCache.current.get(n);
+    if (!p) {
+      p = (async () => {
+        const b = force ? null : await api.blocks(id, n);
+        if (b?.items) return b;
+        return withSlot(() => api.stream<PageBlocks>(id, "translate-blocks", { page: n }, {}, force));
+      })();
+      p.catch(() => blocksCache.current.delete(n));
+      blocksCache.current.set(n, p);
+    }
+    return p;
+  };
+  const loadBlocksRef = useRef(loadBlocks);
+  loadBlocksRef.current = loadBlocks;
+  const getBlocks = useMemo(() => (n: number) => api.blocks(id, n), [id]);
+  const translateBlocks = useMemo(() => (n: number, force?: boolean) =>
+    loadBlocksRef.current(n, force).catch((e: any) => { setErr(e.message || String(e)); throw e; }), []);
+  useEffect(() => () => { fullRun.current = false; }, []);  // leaving the paper stops a running full translation
+  const runFull = async () => {
+    const st = await api.translationStatus(id);
+    const done = new Set(st.done);
+    const todo = Array.from({ length: st.total }, (_, i) => i + 1).filter((n) => !done.has(n));
+    fullRun.current = true; setFullBusy(true); setErr(""); setFull(st);
+    const worker = async () => {
+      while (fullRun.current && todo.length) {
+        const n = todo.shift()!;
+        try { await loadBlocks(n); done.add(n); setFull((f) => f && { ...f, done: [...done].sort((a, b) => a - b) }); }
+        catch (e: any) { setErr(e.message || String(e)); fullRun.current = false; }
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    fullRun.current = false; setFullBusy(false);
+    try { setFull(await api.exportTranslation(id)); } catch (e: any) { setErr(e.message || String(e)); }
+    setTrVersion(Date.now());
   };
   const askSel = (s: Selection) => { setQuote({ text: s.text, page: s.page }); setTab("ai"); setPanelOpen(true); setSel(null); setTimeout(() => composer.current?.focus(), 0); };
   const highlightSel = (s: Selection, color: string) => {
@@ -227,7 +350,16 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   };
 
   const curChat = chats.find((c) => c.id === chatId);
-  const shownHl = [...(showAiHl ? aiHl : []), ...myHl];
+  useEffect(() => { localStorage.setItem("snowlit.trmode", transMode); localStorage.removeItem("snowlit.para"); }, [transMode]);
+  useEffect(() => {
+    if (!trMenu) return;
+    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".trmenu-wrap")) setTrMenu(false); };
+    addEventListener("mousedown", close);
+    return () => removeEventListener("mousedown", close);
+  }, [trMenu]);
+  const shownHl = useMemo(() => [...(showAiHl ? aiHl : []), ...myHl,
+    ...notes.filter((n) => n.page).map((n) => ({ id: n.id, text: n.source, page: n.page!, category: "tr" }) as Highlight)], [showAiHl, aiHl, myHl, notes]);
+  const paraWho = useMemo(() => (p?: string) => whoRef.current("translate", p), []);
   selKeys.current = (e) => {
     if (!sel || e.metaKey || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLElement;
@@ -240,7 +372,6 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
   };
   if (!paper) return <div className="center-msg">{err ? <p className="err">{err}</p> : <span className="spin" />}</div>;
   const runHighlights = () => run("hl", () => api.ai<{ items: Highlight[] }>(id, "highlights", {}, aiHl.length > 0)).then((r) => { if (r) { setAiHl(r.items); setShowAiHl(true); } });
-  const translatePage = (force = false) => runStream("tp", "translate-page", { page }, force).then((r) => r && setPageTr((o) => ({ ...o, [page]: r })));
   const b = paper.bib;
 
   return (
@@ -261,27 +392,36 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
           <div className="rtools">
             <span className="pager"><input aria-label={t("reader.pageInput")} value={page} onChange={(e) => { const n = +e.target.value; if (n >= 1 && n <= numPages) toPage(n); }} /> / {numPages}</span>
             <span className="vsep" />
-            <button className="icon" aria-label={t("reader.zoomOut")} title={t("reader.zoomOut")} onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}><Minus size={16} /></button>
+            <button className="icon" aria-label={t("reader.zoomOut")} title={t("reader.zoomOut")} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, +(z - 0.1).toFixed(2)))}><Minus size={16} /></button>
             <span className="zoom">{Math.round(zoom * 100)}%</span>
-            <button className="icon" aria-label={t("reader.zoomIn")} title={t("reader.zoomIn")} onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}><Plus size={16} /></button>
+            <button className="icon" aria-label={t("reader.zoomIn")} title={t("reader.zoomIn")} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.1).toFixed(2)))}><Plus size={16} /></button>
             <span className="vsep" />
             <button className={aiHl.length && showAiHl ? "ghost" : "ai"} disabled={!!busy.hl} title={t("reader.aiHighlights") + " · " + who("highlights")}
               onClick={() => aiHl.length ? setShowAiHl(!showAiHl) : runHighlights()}>
               {busy.hl ? <span className="spin" /> : <Sparkles size={15} aria-hidden />}<span className="lbl">{t("reader.aiHighlights")}</span></button>
             <button className={captureMode ? "" : "ghost"} title={t("reader.captureTitle")} onClick={() => setCaptureMode(!captureMode)}><Crop size={15} aria-hidden /><span className="lbl">{t("reader.capture")}</span></button>
-            <button className={pageTr[page] ? "ghost" : "ai"} title={t("reader.translatePageTool") + " · " + who("translate")} onClick={() => { setTab("translate"); setPanelOpen(true); if (!pageTr[page] && !busy.tp) translatePage(); }}><Languages size={15} aria-hidden /><span className="lbl">{t("reader.translatePageTool")}</span></button>
+            <span className="trmenu-wrap">
+              <button className={transMode !== "off" ? "ai" : "ghost"} aria-haspopup="menu" aria-expanded={trMenu} title={who("translate")}
+                onClick={() => setTrMenu(!trMenu)}><Languages size={15} aria-hidden /><span className="lbl">{t("reader.trTool")}</span><ChevronDown size={13} aria-hidden /></button>
+              {trMenu && <div className="trmenu" role="menu">
+                {TR_MODES.map(([m, l, h]) => <button key={m} role="menuitemradio" aria-checked={transMode === m} className={transMode === m ? "on" : ""}
+                  onClick={() => { setTransMode(m); setTrMenu(false); }}><span className="l">{t(l)}</span><small>{t(h)}</small></button>)}
+              </div>}
+            </span>
           </div>
           <div className="rend"><CopyBibButton paper={paper} /></div>
         </header>
         <div className="rbody">
-          <div className="rpdf">
+          <div className="rpdf" ref={rpdfRef}>
             {paper.has_pdf ? (
-              <PdfView ref={pdf} url={api.pdfUrl(id)} zoom={zoom} highlights={shownHl} captureMode={captureMode}
+              <PdfView ref={pdf} url={transMode === "overlay" && trFile ? trFile : api.pdfUrl(id)} zoom={zoom} onZoom={setZoom} highlights={shownHl} captureMode={captureMode}
                 onPage={setPage} onNumPages={setNumPages} onSelect={setSel}
                 onCapture={(c) => setCap(c)} onCaptureEnd={() => setCaptureMode(false)} onLink={onLink} onCite={onCite}
                 previewText={async (l) => entryAt(await references(), l.page, l.x, l.y, l.name)?.text ?? null}
                 showOutline={showOutline} onCloseOutline={() => setShowOutline(false)} initialPage={saved?.page}
-                equations={eqs} onEquation={(c) => { setSel(null); setCap(null); setEqCap(c); }} />
+                equations={eqs} onEquation={(c) => { setSel(null); setCap(null); setEqCap(c); }}
+              onPageTranslated={pageTranslated}
+              transMode={transMode} getBlocks={getBlocks} translateBlocks={translateBlocks} paraWho={paraWho} onNote={openNote} />
             ) : (
               <div className="center-msg">
                 <p>{t("reader.noPdf")}</p>
@@ -317,8 +457,10 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
               onOpen={(pid) => { setCite(null); go(`/paper/${pid}`); }} />}
             {card && (
               <div className="card-float" style={{ left: card.x, top: card.y }}>
-                <div className="sec-h"><h3>{card.title}</h3>
+                <div className="sec-h drag" title={t("reader.cardDrag")} onPointerDown={dragCard}
+                  onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest("button")) cardPos.current = null; }}><GripVertical size={14} aria-hidden className="grip" /><h3>{card.title}</h3>
                   {!card.loading && card.text && <button className="icon" aria-label={t("common.copy")} title={t("common.copy")} onClick={() => copyText(card.text)}><Copy size={15} /></button>}
+                  {card.noteId && <button className="icon" aria-label={t("reader.noteDelete")} title={t("reader.noteDelete")} onClick={() => deleteNote(card.noteId!)}><Trash2 size={15} /></button>}
                   <button className="icon" aria-label={t("common.close")} title={t("common.close")} onClick={() => setCard(null)}><X size={15} /></button></div>
                 {card.loading ? <LiveText live={{ text: card.text, status: card.status || "" }} onPage={(n) => toPage(n)} /> : <Markdown text={card.text} onPage={(n) => toPage(n)} />}
                 <Who text={who(card.feature, card.provider)} />
@@ -364,7 +506,7 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                     {curChat?.messages.map((m, i) => (
                       <div key={i} className={"msg " + m.role}>
                         {m.role === "assistant" ? <Markdown text={m.content} onPage={toPage} /> : <div className="utext">{m.has_image && <span className="badge muted">{t("reader.image")}</span>} {m.content}</div>}
-                        {m.role === "assistant" && <div className="prov">{m.provider}{m.routed ? ` · Jev: ${m.routed}` : ""}</div>}
+                        {m.role === "assistant" && <Who text={who("chat", m.provider) + (m.routed ? ` · Jev: ${m.routed}` : "")} />}
                       </div>
                     ))}
                     {busy.chat && <div className="msg assistant"><LiveText live={live.chat} onPage={toPage} hint={t("reader.answering")} /></div>}
@@ -402,15 +544,44 @@ export default function Reader({ id, onSettings }: { id: string; onSettings: () 
                 </section>
               </>}
 
-              {tab === "translate" && <section className="aiblock">
-                <div className="sec-h"><h3>{t("reader.pageTranslation", { page })}</h3>
-                  {pageTr[page] && <button className="icon" title={t("reader.retranslate")} aria-label={t("reader.retranslate")} onClick={() => translatePage(true)}><RotateCw size={15} /></button>}</div>
-                <p className="hint">{t("reader.translateHint")}</p>
-                {busy.tp ? <LiveText live={live.tp} onPage={toPage} hint={t("reader.translateRequesting")} />
-                  : pageTr[page] ? <Markdown text={pageTr[page].text} onPage={toPage} />
-                  : <button className="ai" onClick={() => translatePage()}><Sparkles size={15} aria-hidden />{t("reader.translatePage")}</button>}
-                <Who text={who("translate", busy.tp ? undefined : pageTr[page]?.provider)} />
-              </section>}
+              {tab === "translate" && <>
+                <section className="aiblock">
+                  <div className="sec-h"><h3>{t("reader.trHeading")}</h3>
+                  </div>
+                  <div className="seg">{TR_MODES.map(([m, l]) => <button key={m} className={transMode === m ? "on" : ""} onClick={() => setTransMode(m)}>{t(l)}</button>)}</div>
+                  <p className="hint">{t("reader.paraHint")}</p>
+                  <Who text={who("translate")} />
+                </section>
+                <section className="aiblock">
+                  <div className="sec-h"><h3>{t("reader.fullHeading")}</h3>
+                    {full && <span className="muted">{t("reader.fullProgress", { done: full.done.length, total: full.total })}</span>}</div>
+                  <p className="hint">{t("reader.fullHint")}</p>
+                  {full && full.total > 0 && <div className="progress"><span style={{ width: `${(full.done.length / full.total) * 100}%` }} /></div>}
+                  <div className="row wrap">
+                    {fullBusy ? <button className="ghost" onClick={() => { fullRun.current = false; }}><Square size={13} aria-hidden />{t("reader.fullStop")}</button>
+                      : full && full.total > 0 && full.done.length >= full.total ? null
+                      : <button className="ai" onClick={runFull}><Sparkles size={15} aria-hidden />{t(full?.done.length ? "reader.fullResume" : "reader.fullStart")}</button>}
+                    {fullBusy && <span className="muted"><span className="spin" /></span>}
+                  </div>
+                  {full?.file && !fullBusy && <details className="fullread">
+                    <summary>{t("reader.fullRead")} <small className="muted">{t("reader.fullSaved")}</small></summary>
+                    <Markdown text={full.file} onPage={toPage} />
+                  </details>}
+                  <Who text={who("translate")} />
+                </section>
+                <section className="aiblock">
+                  <h3>{t("reader.notesHeading")}</h3>
+                  {!notes.length && <p className="hint">{t("reader.notesHint")}</p>}
+                  {[...notes].reverse().map((n) => (
+                    <div key={n.id} className="note-item">
+                      <div className="src" onClick={() => n.page && toPage(n.page, n.source)}>{n.source}{n.page ? <small> p.{n.page}</small> : null}</div>
+                      <Markdown text={n.text} onPage={toPage} />
+                      <div className="row between"><Who text={who("translate", n.provider)} />
+                        <button className="icon" title={t("reader.noteDelete")} aria-label={t("reader.noteDelete")} onClick={() => deleteNote(n.id)}><Trash2 size={14} /></button></div>
+                    </div>
+                  ))}
+                </section>
+              </>}
 
               {tab === "bib" && <>
                 <section className="aiblock"><h3>BibTeX</h3><BibPanel paper={paper} onChange={setPaper} /></section>

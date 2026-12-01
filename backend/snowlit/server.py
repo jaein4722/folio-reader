@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 import json
+import threading
 import time
 
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
@@ -380,7 +381,65 @@ async def put_ann(pid: str, request: Request):
 @app.get("/api/papers/{pid}/ai")
 def ai_cached(pid: str):
     L = lib()
-    return {n: L.read_blob(pid, f"ai/{n}") for n in ("summary3", "summary", "highlights")}
+    return {n: L.read_blob(pid, f"ai/{n}") for n in ("summary3", "summary", "highlights", "translation_notes")}
+
+
+@app.get("/api/papers/{pid}/blocks/{page}")
+def page_blocks(pid: str, page: int):
+    """The page's paragraphs with their boxes, and their translation if there is one (no AI call)."""
+    L = lib()
+    try:
+        L.get(pid)
+        return ai.cached_blocks(L, pid, page, cfg()) or {"page": page, "blocks": ai.page_blocks(L.pdf_path(pid), page)}
+    except Exception as e:
+        _err(e)
+
+
+@app.get("/api/papers/{pid}/translation")
+def translation_status(pid: str):
+    L = lib()
+    try:
+        L.get(pid)
+        return ai.translation_status(L, pid, cfg())
+    except Exception as e:
+        _err(e)
+
+
+_tr_locks: dict[str, threading.Lock] = {}
+
+
+@app.get("/api/papers/{pid}/translated.pdf")
+def translated_pdf(pid: str):
+    """The paper with its translated pages set in (built on demand from the cached paragraph translations)."""
+    L = lib()
+    try:
+        L.get(pid)
+        with _tr_locks.setdefault(pid, threading.Lock()):
+            path, _meta = ai.translated_pdf(L, cfg(), pid)
+        return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-cache"})
+    except Exception as e:
+        _err(e)
+
+
+@app.post("/api/papers/{pid}/translation/export")
+def translation_export(pid: str):
+    L = lib()
+    try:
+        L.get(pid)
+        return ai.export_translation(L, pid, cfg())
+    except Exception as e:
+        _err(e)
+
+
+@app.delete("/api/papers/{pid}/translation-notes/{nid}")
+def translation_note_delete(pid: str, nid: str):
+    L = lib()
+    try:
+        L.get(pid)
+        ai.delete_translation_note(L, pid, nid)
+        return {"ok": True}
+    except Exception as e:
+        _err(e)
 
 
 @app.post("/api/papers/{pid}/ai/{kind}")
@@ -401,8 +460,6 @@ async def ai_run(pid: str, kind: str, request: Request, force: bool = False):
             return await ai.explain(L, C, pid, body.get("text", ""), body.get("page"), img)
         if kind == "translate":
             return await ai.translate(L, C, pid, body.get("text", ""), body.get("page"))
-        if kind == "translate-page":
-            return await ai.translate_page(L, C, pid, int(body.get("page", 1)), force)
         if kind == "equation":
             img = base64.b64decode(body.get("image") or "")
             return await ai.equation(L, C, pid, img, int(body.get("page") or 0), body.get("rect"), force)
@@ -457,13 +514,18 @@ async def ai_stream(pid: str, kind: str, request: Request, force: bool = False):
             job = ai.job_explain(L, C, pid, body.get("text", ""), body.get("page"), img)
         elif kind == "translate":
             job = ai.job_translate(L, C, pid, body.get("text", ""), body.get("page"))
-        elif kind == "translate-page":
+        elif kind == "translate-note":
+            job = ai.job_translate_note(L, C, pid, body.get("text", ""), body.get("page"))
+        elif kind == "translate-blocks":
             page = int(body.get("page", 1))
-            cached = None if force else ai.cached_page(L, pid, page)
+            cached = None if force else ai.cached_blocks(L, pid, page, C)
             if cached:
                 yield {"t": "done", "result": cached, "cached": True}
                 return
-            job = ai.job_translate_page(L, C, pid, page)
+            if not ai.page_blocks(L.pdf_path(pid), page):
+                yield {"t": "done", "result": ai.store_empty_page(L, pid, page, C)}
+                return
+            job = ai.job_translate_blocks(L, C, pid, page)
         else:
             raise ValueError(tr("server.noStreaming", kind=kind))
         async for ev in ai.stream_job(C, job):
@@ -693,7 +755,9 @@ if (WEB_DIR / "index.html").exists():
         f = WEB_DIR / rest
         if rest and f.is_file() and WEB_DIR in f.resolve().parents:
             return FileResponse(f)
-        return FileResponse(WEB_DIR / "index.html")
+        # always revalidated: after an update the page must load the new asset names (the assets themselves are
+        # content-hashed and may be cached)
+        return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 else:
     @app.get("/")
     def no_ui():

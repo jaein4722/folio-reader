@@ -6,11 +6,13 @@ import json
 import math
 import re
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable
 
-from ..pdftext import extract_pages
+from ..pdftext import TEXT_VERSION, extract_pages, page_blocks, page_count  # noqa: F401 (page_blocks: server)
+from ..paragraphs import page_paragraphs
 from ..storage import Library
 from . import jev
 from .guard import BIB_RULE, is_bib_change_request, refused
@@ -354,11 +356,31 @@ def save_equation(lib, pid, page: int, rect: list[float], latex: str) -> dict:
     return item
 
 
+TERM_MODES = ("natural", "english")
+
+
 def _translate_sys(cfg) -> str:
     target = cfg.get("translate_to") or "한국어"
-    return (f"You are a professional translator of machine-learning papers into {target}. Translate faithfully, "
-            f"keep established English terms in parentheses on first use (e.g. 양자화(quantization)), keep "
-            f"LaTeX math, citation markers like [12] and model names unchanged. Output only the translation.")
+    if cfg.get("translate_terms") == "english":
+        terms = ("keep technical terms, method and model names, dataset names and abbreviations in English exactly as "
+                 "written (do not translate or transliterate them) and translate the rest naturally")
+    else:
+        terms = "keep established English terms in parentheses on first use (e.g. 양자화(quantization))"
+    glossary = [g.strip() for g in cfg.get("translate_glossary") or [] if str(g).strip()]
+    rule = ""
+    if glossary:
+        rule = (" Always follow this glossary (a bare term stays in English; 'term = rendering' uses that rendering): "
+                + "; ".join(glossary) + ".")
+    return (f"You are a professional translator of research papers into {target}. Translate faithfully and "
+            f"fluently, {terms}, keep LaTeX math, citation markers like [12], numbers and model names unchanged."
+            f"{rule} Output only the translation.")
+
+
+def translation_style(cfg) -> str:
+    """What a cached translation depends on besides the text: the term mode and the glossary."""
+    import hashlib
+    g = json.dumps([str(x).strip() for x in cfg.get("translate_glossary") or []], ensure_ascii=False)
+    return f"{cfg.get('translate_terms') or 'natural'}:{hashlib.sha1(g.encode()).hexdigest()[:8]}"
 
 
 def job_translate(lib, cfg, pid, text: str, page: int | None = None, finish=None) -> Job:
@@ -376,29 +398,229 @@ async def translate(lib, cfg, pid, text: str, page: int | None = None):
     return await run_job(cfg, job_translate(lib, cfg, pid, text, page))
 
 
-def job_translate_page(lib, cfg, pid, page: int) -> Job:
-    pg = pages(lib, pid)
-    if not (1 <= page <= len(pg)):
-        raise ValueError(tr("ai.pageRange"))
+# ---- paragraph translation: the page's paragraphs (found by code) translated one by one, so each
+# translation can be shown next to its own paragraph and kept as plain text.
+_MARK = re.compile(r"^\s*\[(b\d+)\]\s*", re.M)
+BLOCKS_VERSION = 7  # bump when paragraphs are found or marked differently: older translations are redone
+_FORMULA = re.compile(r"⟦(\d+)⟧")
+_TAG = re.compile(r"</?a(\d+)>")
+
+
+def _valid(marked: str, out: str) -> bool:
+    """The translation kept every formula marker exactly once and every link tag, in pairs."""
+    if sorted(_FORMULA.findall(marked)) != sorted(_FORMULA.findall(out)):
+        return False
+    if sorted(_TAG.findall(marked)) != sorted(_TAG.findall(out)):
+        return False
+    return all(out.count(f"<a{n}>") == out.count(f"</a{n}>") == 1 for n in set(_TAG.findall(marked)))
+
+
+# As BabelDOC does with a model's output (rust/py_bridge/src/translation/ordinary.rs, parse_output /
+# strip_hallucinated; BabelDOC © the BabelDOC authors (funstory.ai), AGPL-3.0): markers the source never had are
+# dropped; unlike BabelDOC, a missing formula still rejects the paragraph (it keeps its original).
+def _repair(marked: str, out: str) -> str:
+    """Drop formula markers and link tags that are not in the source, and a formula written twice after its
+    first time."""
+    known = set(_FORMULA.findall(marked))
+    seen: set[str] = set()
+
+    def formula(m):
+        k = m.group(1)
+        if k not in known or k in seen:
+            return ""
+        seen.add(k)
+        return m.group(0)
+    out = _FORMULA.sub(formula, out)
+    tags = set(_TAG.findall(marked))
+    out = _TAG.sub(lambda m: m.group(0) if m.group(1) in tags else "", out)
+    return re.sub(r"[ \t]{2,}", " ", out).strip()
+
+
+def _fix_bold(out: str) -> str:
+    """Bold tags are a nicety: when the model left them unbalanced, drop them rather than the paragraph."""
+    return out if out.count("<b>") == out.count("</b>") else out.replace("<b>", "").replace("</b>", "")
+
+
+def _readable(p: dict, out: str) -> str:
+    """The translation for reading in a card or a file: formulas as their original text, link tags dropped."""
+    runs = p["runs"]
+    s = _FORMULA.sub(lambda m: runs[int(m.group(1)) - 1]["text"].strip() if 0 < int(m.group(1)) <= len(runs) else "", out)
+    return re.sub(r"\s+", " ", _TAG.sub("", s).replace("<b>", "").replace("</b>", "")).strip()
+
+
+def _parse_blocks(text: str, ids: set[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    parts = _MARK.split(text)
+    for i in range(1, len(parts) - 1, 2):
+        if parts[i] in ids and parts[i + 1].strip():
+            out[parts[i]] = parts[i + 1].strip()
+    return out
+
+
+def _current(c: dict | None, cfg) -> bool:
+    return bool(c) and c.get("v") == BLOCKS_VERSION and c.get("style") == translation_style(cfg)
+
+
+def _src_key(p: dict) -> str:
+    """A paragraph's translation is keyed by its source text, so it survives a change in how a page is split."""
+    import hashlib
+    return hashlib.sha1(p["marked"].encode()).hexdigest()[:12]
+
+
+def page_translation(lib, pid, page: int, cfg=None, paras: list[dict] | None = None) -> dict | None:
+    """The page's cached translation mapped onto its current paragraphs, or None when it is missing, made with
+    other settings, or no longer covers every paragraph."""
+    c = (lib.read_blob(pid, "ai/translate_blocks", {}) or {}).get(str(page))
+    if not _current(c, cfg or {}):
+        return None
+    if paras is None:
+        paras, _w, _h = page_paragraphs(lib.pdf_path(pid), page)
+    by_src = {key: k for k, key in (c.get("src") or {}).items()}
+    raw, items, bad = {}, {}, []
+    for p in paras:
+        k = by_src.get(_src_key(p))
+        if k is None:
+            return None
+        if k in c.get("raw", {}):
+            raw[p["id"]] = c["raw"][k]
+            items[p["id"]] = c["items"].get(k, "")
+        if k in (c.get("bad") or []):
+            bad.append(p["id"])
+    return {**{k: v for k, v in c.items() if k not in ("raw", "items", "bad", "src")}, "raw": raw, "items": items,
+            "bad": bad}
+
+
+def cached_blocks(lib, pid, page: int, cfg=None) -> dict | None:
+    c = page_translation(lib, pid, page, cfg)
+    if not c:
+        return None
+    return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
+            **{k: v for k, v in c.items() if k != "raw"}}
+
+
+def store_empty_page(lib, pid, page: int, cfg=None) -> dict:
+    """A page without text paragraphs (a full-page figure, a blank page) is done without asking the AI."""
+    store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+    store[str(page)] = {"items": {}, "raw": {}, "bad": [], "src": {}, "provider": "", "at": time.time(),
+                        "v": BLOCKS_VERSION, "style": translation_style(cfg or {})}
+    lib.write_blob(pid, "ai/translate_blocks", store)
+    return {"page": page, "blocks": [], **store[str(page)]}
+
+
+def job_translate_blocks(lib, cfg, pid, page: int) -> Job:
+    paras, _w, _h = page_paragraphs(lib.pdf_path(pid), page)
+    if not paras:
+        raise ValueError(tr("ai.noParagraphs", page=page))
+    listing = "\n\n".join(f"[{p['id']}] {p['marked']}" for p in paras)
+    prompt = ("Translate each paragraph of this page.\n"
+              "- Answer with the same markers [b0], [b1] …, one paragraph per marker, in the same order; keep every "
+              "marker, even for headings or short labels.\n"
+              "- ⟦1⟧, ⟦2⟧ … stand for formulas. Put each one exactly once, unchanged, where it belongs in your "
+              "sentence. Never write the formula itself.\n"
+              "- <a1>…</a1>, <a2>…</a2> … mark linked words (a citation, a figure, table or section reference). Keep "
+              "each pair of tags, around the words of your translation that say the same thing.\n"
+              "- <b>…</b> marks bold words (a run-in heading). Keep it around the same words in your translation.\n"
+              "- Keep citation numbers, figure/table/equation numbers, model and dataset names, abbreviations and "
+              "symbols exactly as written.\n\n" + listing)
 
     def fin(text, prov):
-        store = lib.read_blob(pid, "ai/translate_pages", {}) or {}
-        store[str(page)] = {"text": text, "provider": prov, "at": time.time()}
-        lib.write_blob(pid, "ai/translate_pages", store)
-        return store[str(page)]
-    j = job_translate(lib, cfg, pid, pg[page - 1], None, fin)
-    j.lock = f"{pid}:tp{page}"
+        src = {p["id"]: p["marked"] for p in paras}
+        raw = {k: _repair(src[k], _fix_bold(v)) for k, v in _parse_blocks(text, set(src)).items()}
+        bad = [p["id"] for p in paras if p["id"] in raw and not _valid(p["marked"], raw[p["id"]])]
+        items = {p["id"]: _readable(p, raw[p["id"]]) for p in paras if p["id"] in raw}
+        store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+        store[str(page)] = {"items": items, "raw": raw, "bad": bad, "src": {p["id"]: _src_key(p) for p in paras},
+                            "provider": prov, "at": time.time(), "v": BLOCKS_VERSION, "style": translation_style(cfg)}
+        lib.write_blob(pid, "ai/translate_blocks", store)
+        return {"page": page, "blocks": page_blocks(lib.pdf_path(pid), page),
+                **{k: v for k, v in store[str(page)].items() if k != "raw"}}
+    j = Job(_provider_for(cfg, "translate"), _translate_sys(cfg), [Msg("user", prompt)])
+    j.finish = fin
+    j.lock = f"{pid}:tb{page}"
     return j
 
 
-def cached_page(lib, pid, page: int):
-    return (lib.read_blob(pid, "ai/translate_pages", {}) or {}).get(str(page))
+def translation_status(lib, pid, cfg=None) -> dict:
+    store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+    return {"total": page_count(lib.pdf_path(pid)), "done": sorted(int(k) for k, c in store.items() if _current(c, cfg or {})),
+            "file": lib.read_text(pid, "translation.md")}
 
 
-async def translate_page(lib, cfg, pid, page: int, force=False):
-    if not force and (c := cached_page(lib, pid, page)):
-        return c
-    return await run_job(cfg, job_translate_page(lib, cfg, pid, page))
+def export_translation(lib, pid, cfg=None) -> dict:
+    """Write the translated pages into translation.md in the paper's folder: plain Markdown, one section per
+    page, readable without Snowlit."""
+    store = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+    meta = lib.get(pid)
+    out = [f"# {meta.get('title') or pid}", ""]
+    for n in sorted(int(k) for k, c in store.items() if _current(c, cfg or {})):
+        c = page_translation(lib, pid, n, cfg)
+        if not c:
+            continue
+        blocks = page_blocks(lib.pdf_path(pid), n)
+        out += [f"## [p.{n}]", ""]
+        out += [c["items"][b["id"]] + "\n" for b in blocks if c["items"].get(b["id"])]
+    text = "\n".join(out).rstrip() + "\n"
+    lib.write_text(pid, "translation.md", text)
+    return translation_status(lib, pid, cfg)
+
+
+# ---- the translated PDF: the paper itself with each translated paragraph set into the page (tr_pdf.py)
+TR_PDF_VERSION = 2  # bump when tr_pdf.py sets pages differently: translation.pdf is rebuilt
+
+
+def translated_pdf(lib, cfg, pid):
+    """translation.pdf in the paper's folder, brought up to date with the translated pages: new pages are set
+    into the existing file; a changed translation or setting rebuilds it from the original."""
+    import pymupdf
+    from .. import tr_pdf
+    style = translation_style(cfg)
+    pages_cached = [int(k) for k, c in (lib.read_blob(pid, "ai/translate_blocks", {}) or {}).items() if _current(c, cfg)]
+    store = {}
+    for n in pages_cached:
+        c = page_translation(lib, pid, n, cfg)
+        if c:
+            store[n] = c
+    want = {n: c["at"] for n, c in store.items() if c.get("raw")}
+    meta = lib.read_blob(pid, "ai/translated_pdf", {}) or {}
+    built = {int(k): v for k, v in (meta.get("pages") or {}).items()}
+    path = lib.derived_path(pid, "translation.pdf")
+    fresh = (meta.get("v") == TR_PDF_VERSION and meta.get("style") == style and path.exists()
+             and all(want.get(n) == at for n, at in built.items()))
+    if fresh and set(want) <= set(built):
+        return path, meta
+    if not fresh:
+        built, kept = {}, {}
+    else:
+        kept = dict(meta.get("kept") or {})
+    doc = pymupdf.open(path if fresh else lib.pdf_path(pid))
+    for n in sorted(set(want) - set(built)):
+        paras, _w, _h = page_paragraphs(lib.pdf_path(pid), n)
+        c = store[n]
+        res = tr_pdf.set_page(doc, n - 1, paras, {k: v for k, v in c["raw"].items() if k not in (c.get("bad") or [])})
+        built[n] = c["at"]
+        kept[str(n)] = res["kept"] + [b for b in c.get("bad") or [] if b not in res["kept"]]
+    doc.subset_fonts()
+    lib.write_bytes(pid, "translation.pdf", doc.tobytes(garbage=3, deflate=True))
+    meta = {"v": TR_PDF_VERSION, "style": style, "pages": {str(k): v for k, v in built.items()}, "kept": kept}
+    lib.write_blob(pid, "ai/translated_pdf", meta)
+    return path, meta
+
+
+# ---- selection translations are kept as notes on the paper (shown in the margin and in the panel)
+def job_translate_note(lib, cfg, pid, text: str, page: int | None) -> Job:
+    def fin(out, prov):
+        notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
+        note = {"id": "t_" + uuid.uuid4().hex[:8], "source": text, "page": page, "text": out, "provider": prov, "at": time.time()}
+        notes["items"].append(note)
+        lib.write_blob(pid, "ai/translation_notes", notes)
+        return note
+    return job_translate(lib, cfg, pid, text, page, fin)
+
+
+def delete_translation_note(lib, pid, nid: str) -> None:
+    notes = lib.read_blob(pid, "ai/translation_notes", {"items": []}) or {"items": []}
+    notes["items"] = [n for n in notes["items"] if n.get("id") != nid]
+    lib.write_blob(pid, "ai/translation_notes", notes)
 
 
 HL_CATS = ["contribution", "method", "result", "limitation"]

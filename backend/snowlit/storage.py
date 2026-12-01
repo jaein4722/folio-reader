@@ -337,6 +337,28 @@ class Library:
             raise ValueError(name)
         return self.pdir(pid) / f"{name}.json"
 
+    # ---------------- per-paper derived files, readable outside Snowlit (the translations) ----------------
+    DERIVED_FILES = {"translation.md", "translation.pdf"}
+
+    def read_text(self, pid: str, name: str) -> str | None:
+        p = self.derived_path(pid, name)
+        return p.read_text(encoding="utf-8") if p.exists() else None
+
+    def write_text(self, pid: str, name: str, text: str) -> None:
+        self.write_bytes(pid, name, text.encode("utf-8"))  # "\n" line ends on every OS
+
+    def write_bytes(self, pid: str, name: str, data: bytes) -> None:
+        self.check_writable()
+        p = self.derived_path(pid, name)
+        tmp = p.with_name(f".{p.name}.{uuid.uuid4().hex[:8]}.tmp")
+        tmp.write_bytes(data)
+        _replace(tmp, p)
+
+    def derived_path(self, pid: str, name: str) -> Path:
+        if name not in self.DERIVED_FILES:
+            raise ValueError(name)
+        return self.pdir(pid) / name
+
     def find_duplicate(self, *, arxiv_id: str = "", doi: str = "", norm: str = "") -> dict | None:
         from .bib.bibtex import norm_title
         for p in self.papers():

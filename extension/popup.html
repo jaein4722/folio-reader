@@ -1,15 +1,25 @@
 <!doctype html>
 <html><head><meta charset="utf-8" />
 <style>
-  body { font: 13px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; width: 320px; margin: 0; padding: 14px; color: #1d1f1e; }
-  h1 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
-  .logo { width: 20px; height: 20px; border-radius: 5px; background: #2f5d50; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
-  .url { font-size: 11.5px; color: #5b605d; word-break: break-all; background: #f6f5f1; padding: 6px 8px; border-radius: 6px; margin-bottom: 10px; max-height: 48px; overflow: hidden; }
-  select, button { width: 100%; font: inherit; padding: 7px; border-radius: 6px; border: 1px solid #e4e2db; margin-bottom: 8px; }
-  button { background: #2f5d50; color: #fff; border-color: #2f5d50; cursor: pointer; }
-  button.ghost { background: #fff; color: #1d1f1e; border-color: #e4e2db; }
-  .msg { font-size: 12px; margin-top: 4px; } .err { color: #a3542b; }
-  a { color: #2f5d50; font-size: 12px; }
+  /* Snowlit theme (docs/DESIGN.md): snow, night, mountain slate; follows the system's light/dark setting */
+  :root { --bg: #f5f7fa; --panel: #fff; --ink: #1d2b38; --ink2: #566676; --line: #d9e1e8; --primary: #1b3c53; --on: #f5f7fa;
+    --acc: #456882; --err: #a4532e; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121c26; --panel: #182532; --ink: #e6ecf2; --ink2: #a5b4c2; --line: #26384a;
+    --primary: #dce6ee; --on: #121c26; --acc: #9db7cc; --err: #e3a07a; color-scheme: dark; } }
+  body { font: 13px -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif; width: 320px; margin: 0;
+    padding: 14px; color: var(--ink); background: var(--bg); }
+  h1 { font: 400 17px/1 Georgia, "Times New Roman", serif; margin: 0 0 12px; display: flex; gap: 8px; align-items: center; }
+  .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--primary); color: var(--on); display: inline-flex;
+    align-items: center; justify-content: center; font: 400 13px/1 Georgia, serif; }
+  .url { font-size: 11.5px; color: var(--ink2); word-break: break-all; background: var(--panel); border: 1px solid var(--line);
+    padding: 6px 8px; border-radius: 7px; margin-bottom: 10px; max-height: 48px; overflow: hidden; }
+  select, button { width: 100%; font: inherit; padding: 7px; border-radius: 7px; border: 1px solid var(--line); margin-bottom: 8px;
+    background: var(--panel); color: var(--ink); }
+  button { background: var(--primary); color: var(--on); border-color: var(--primary); cursor: pointer; }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  button:disabled { opacity: .6; cursor: default; }
+  .msg { font-size: 12px; margin: 2px 0 8px; } .err { color: var(--err); }
+  a { color: var(--acc); font-size: 12px; }
 </style></head>
 <body>
   <h1><span class="logo">S</span> Snowlit</h1>

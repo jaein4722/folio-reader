@@ -26,7 +26,9 @@
   papers/<pid>/ai/summary3.json        cached AI outputs
   papers/<pid>/ai/summary.json
   papers/<pid>/ai/highlights.json
-  papers/<pid>/ai/translate_pages.json
+  papers/<pid>/ai/translate_blocks.json  paragraph translations per page (by paragraph id)
+  papers/<pid>/ai/translation_notes.json selection translations kept as notes
+  papers/<pid>/translation.md          the whole paper translated, plain Markdown (written on "Translate all")
   papers/<pid>/ai/chats.json
 ```
 
@@ -142,9 +144,12 @@ PUT     /api/papers/{pid}/bib/key {key}       POST /api/papers/{pid}/bib/check-u
 POST    /api/papers/{pid}/bib/accept-dblp {key}
 POST    /api/bib/check-upgrades               GET /api/export.bib?folder=&include_sub=
 GET/PUT /api/papers/{pid}/annotations
-GET     /api/papers/{pid}/ai                  cached summary3 / summary / highlights
-POST    /api/papers/{pid}/ai/{kind}           non-streaming (summary3|summary|highlights|explain|translate|translate-page)
-POST    /api/papers/{pid}/stream/{kind}       NDJSON (summary3|summary|explain|translate|translate-page)
+GET     /api/papers/{pid}/ai                  cached summary3 / summary / highlights / translation notes
+POST    /api/papers/{pid}/ai/{kind}           non-streaming (summary3|summary|highlights|explain|translate)
+POST    /api/papers/{pid}/stream/{kind}       NDJSON (summary3|summary|explain|translate|translate-note|translate-blocks)
+GET     /api/papers/{pid}/blocks/{page}       paragraphs with boxes (code) and their translation if cached
+GET     /api/papers/{pid}/translation         pages translated / total / translation.md
+POST    /api/papers/{pid}/translation/export  write translation.md      DELETE /api/papers/{pid}/translation-notes/{id}
 GET/POST /api/papers/{pid}/chats              DELETE /api/papers/{pid}/chats/{cid}
 POST    /api/papers/{pid}/chats/{cid}         non-streaming chat turn
 POST    /api/papers/{pid}/chats/{cid}/stream  NDJSON chat turn

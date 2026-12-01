@@ -1,10 +1,16 @@
 <!doctype html>
 <html><head><meta charset="utf-8" /><title data-i18n="optionsTitle"></title>
 <style>
-  body { font: 14px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; max-width: 520px; margin: 40px auto; color: #1d1f1e; }
-  label { display: block; margin: 14px 0 4px; } small { color: #5b605d; }
-  input { width: 100%; padding: 8px; font: inherit; border: 1px solid #e4e2db; border-radius: 6px; box-sizing: border-box; }
-  button { margin-top: 16px; padding: 8px 16px; background: #2f5d50; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
+  :root { --bg: #f5f7fa; --panel: #fff; --ink: #1d2b38; --ink2: #566676; --line: #d9e1e8; --primary: #1b3c53; --on: #f5f7fa; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121c26; --panel: #182532; --ink: #e6ecf2; --ink2: #a5b4c2; --line: #26384a;
+    --primary: #dce6ee; --on: #121c26; color-scheme: dark; } }
+  body { font: 14px -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif; max-width: 520px;
+    margin: 40px auto; padding: 0 16px; color: var(--ink); background: var(--bg); }
+  h2 { font: 400 22px Georgia, "Times New Roman", serif; }
+  label { display: block; margin: 14px 0 4px; } small { color: var(--ink2); }
+  input { width: 100%; padding: 8px; font: inherit; border: 1px solid var(--line); border-radius: 7px; box-sizing: border-box;
+    background: var(--panel); color: var(--ink); }
+  button { margin-top: 16px; padding: 8px 16px; background: var(--primary); color: var(--on); border: 0; border-radius: 7px; font: inherit; cursor: pointer; }
 </style></head>
 <body>
   <h2 data-i18n="optionsHeading"></h2>

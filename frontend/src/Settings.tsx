@@ -19,6 +19,11 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const [theme, setThemeState] = useState<Theme>(getTheme);
 
   useEffect(() => { api.settings().then(setS).catch((e) => setErr(t("settings.connectError", { message: e.message }))); }, []);
+  useEffect(() => {  // Esc closes the dialog, as any dialog
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [onClose]);
 
   const set = (path: string[], v: any) => setS((old: any) => {
     const n = structuredClone(old);
@@ -63,6 +68,14 @@ export default function Settings({ onClose }: { onClose: () => void }) {
           <div className="grid2">
             <label>{t("settings.translateTo")}<input value={s.translate_to} onChange={(e) => set(["translate_to"], e.target.value)} /></label>
             <label>{t("settings.answerLanguage")}<input value={s.answer_language} onChange={(e) => set(["answer_language"], e.target.value)} /></label>
+          </div>
+          <div className="bibfields"><small className="muted">{t("settings.termsTitle")} <span>{t("settings.termsHint")}</span></small>
+            <div className="seg">
+              {TERMS.map(([k, l]) => <button key={k} className={(s.translate_terms || "natural") === k ? "on" : ""} onClick={() => set(["translate_terms"], k)}>{t(l)}</button>)}
+            </div>
+            <label>{t("settings.glossary")} <small>{t("settings.glossaryHint")}</small>
+              <textarea rows={3} value={(s.translate_glossary || []).join("\n")} placeholder={t("settings.glossaryPlaceholder")}
+                onChange={(e) => set(["translate_glossary"], e.target.value.split("\n").map((x) => x.trim()).filter(Boolean))} /></label>
           </div>
           <div className="bibfields"><small className="muted">{t("settings.bibFormat")} <span>{t("settings.bibFormatHint")}</span></small>
             <div className="seg">

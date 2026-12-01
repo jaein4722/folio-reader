@@ -35,8 +35,8 @@ Legend: ✅ have · 🟡 partial · ❌ missing · 🚫 marked "out of scope" in
 | Cmd/Ctrl+drag region capture | ⬚ button | 🟡 | ROADMAP #15 |
 | Copy equation as LaTeX (fx button) | Hover an equation → fx → LaTeX preview, edit, copy; equations it cannot find go through ⬚ 영역 | ✅ | Located by math fonts (no AI). Scanned PDFs and Word equations go through ⬚ 영역 |
 | Infographic explanations (image generation) | None | 🚫 | Out of scope in ROADMAP |
-| Selection translation / page translation | Have | ✅ | |
-| Layout-preserving translation (paragraph by paragraph next to the original) | Page text translation | 🟡 | Needs paragraph position mapping |
+| Selection translation / page translation | Selection translations kept as notes (underlined); paragraph translation on hover; whole paper to translation.md | ✅ | Snowlit's own approach (docs/DESIGN.md) |
+| Layout-preserving translation (paragraph by paragraph next to the original) | Translation drawn in place over each paragraph on the same page (hold Alt for the original) | ✅ | Same page instead of a second copy; reuses the cached paragraph translations |
 
 ## 4. Chat
 

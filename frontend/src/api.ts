@@ -165,8 +165,11 @@ export const api = {
   },
   attachPdf: (id: string, file: File) => { const fd = new FormData(); fd.append("file", file); return req<Paper>("POST", `/api/papers/${id}/pdf`, fd); },
   pdfUrl: (id: string) => withToken(`/api/papers/${id}/pdf`),
+  /** the paper with its translated pages set in (built by the server from the cached translations) */
+  translatedPdfUrl: (id: string, v: number) => withToken(`/api/papers/${id}/translated.pdf?v=${v}`),
   resolveBib: (id: string) => req<Paper>("POST", `/api/papers/${id}/bib/resolve`),
   putBib: (id: string, raw: string, use_raw_key: boolean) => req<Paper>("PUT", `/api/papers/${id}/bib`, { raw, use_raw_key }),
+  putBibField: (id: string, field: string, value: string | null) => req<Paper>("PUT", `/api/papers/${id}/bib/field`, { field, value }),
   equations: (id: string) => req<{ pages: Record<string, EqRegion[]> }>("GET", `/api/papers/${id}/equations`),
   references: (id: string) => req<{ page?: number; style?: string; entries: RefEntry[] }>("GET", `/api/papers/${id}/references`),
   lookupReference: (id: string, i: number) => req<RefLookup>("POST", `/api/papers/${id}/references/${i}/lookup`),
@@ -178,7 +181,12 @@ export const api = {
   checkAllUpgrades: () => req<{ checked: number }>("POST", "/api/bib/check-upgrades"),
   exportUrl: (folder: string | null) => withToken("/api/export.bib" + (folder ? `?folder=${folder}` : "")),
   exportText: (folder: string | null) => req<string>("GET", "/api/export.bib" + (folder ? `?folder=${folder}` : ""), undefined, true),
-  aiCached: (id: string) => req<{ summary3: AIText | null; summary: AIText | null; highlights: { items: Highlight[] } | null }>("GET", `/api/papers/${id}/ai`),
+  aiCached: (id: string) => req<{ summary3: AIText | null; summary: AIText | null; highlights: { items: Highlight[] } | null;
+    translation_notes: { items: TranslationNote[] } | null }>("GET", `/api/papers/${id}/ai`),
+  blocks: (id: string, page: number) => req<PageBlocks>("GET", `/api/papers/${id}/blocks/${page}`),
+  translationStatus: (id: string) => req<TranslationStatus>("GET", `/api/papers/${id}/translation`),
+  exportTranslation: (id: string) => req<TranslationStatus>("POST", `/api/papers/${id}/translation/export`),
+  deleteTranslationNote: (id: string, nid: string) => req("DELETE", `/api/papers/${id}/translation-notes/${nid}`),
   ai: <T = AIText>(id: string, kind: string, body?: unknown, force = false) =>
     req<T>("POST", `/api/papers/${id}/ai/${kind}${force ? "?force=true" : ""}`, body ?? {}),
   annotations: (id: string) => req<{ items: Highlight[] }>("GET", `/api/papers/${id}/annotations`),

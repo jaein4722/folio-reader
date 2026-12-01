@@ -424,3 +424,16 @@ def test_start_detects_a_running_server(monkeypatch):
         busy.listen()
         port = busy.getsockname()[1]
         assert server._running(f"http://127.0.0.1:{port}") is False
+
+
+def test_index_is_revalidated(tmp_path, monkeypatch):
+    """After an update the browser must fetch the new index.html (new asset names), not a cached old one."""
+    monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setenv("SNOWLIT_LIBRARY", str(tmp_path / "lib"))
+    from fastapi.testclient import TestClient
+    from snowlit import server
+    server._state.clear()
+    r = TestClient(server.app, base_url="http://localhost").get("/")
+    if r.status_code == 200 and "text/html" in r.headers.get("content-type", ""):
+        assert r.headers.get("cache-control") == "no-cache"
+    server._state.clear()
