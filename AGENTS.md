@@ -55,8 +55,9 @@ This repository follows GitHub Flow. If `AGENTS.local.md` exists in the root of 
 path in `git worktree list`), read it as well: it holds maintainer-only notes and is never committed.
 
 - `main` is the release-ready default branch. Never force-push it. Changes reach it through pull requests,
-  except release commits (versions and the CHANGELOG section) and documentation-only commits, which may be
-  pushed to `main` directly once the owner approves that push: a tag runs the full tests before publishing.
+  except release commits (versions and the CHANGELOG section), documentation-only commits and commits that
+  change only the website (`site/`), which may be pushed to `main` directly once the owner approves that push:
+  a tag runs the full tests before publishing, and a push that changes `site/` redeploys the website.
 - Each change gets a short-lived, descriptive branch from the latest `origin/main`: `feat/<topic>` for
   user-facing features, `fix/<topic>` for bug fixes, `chore/<topic>` for tooling, build or cleanup work,
   `docs/<topic>` for documentation only. Keep unrelated work on separate branches. No long-lived `develop`,
@@ -163,6 +164,8 @@ frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfVie
 extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
 desktop/             desktop app (Tauri 2, OS webview): src-tauri/ (Rust shell: starts/stops the server, links,
                      downloads), ui/ (splash and error page + locales), sidecar/ + scripts/ (PyInstaller server)
+site/                the website (GitHub Pages, deployed by pages.yml on a push to main): en at the root, ko/,
+                     plain HTML/CSS/JS with no build step and nothing loaded from other sites
 docs/                ARCHITECTURE.md, ROADMAP.md, LIVE_CHECKS.md (what was run live), DESIGN.md (look and layout), CITATION_ENGINE.md (BibTeX spec), STORAGE_SYNC.md (sync decision),
                      OVERLEAF_COMPANION.md (idea), MOONLIGHT_PARITY.md (feature gap table)
 ```
