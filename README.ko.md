@@ -48,8 +48,10 @@ snowlit                     # Snowlit을 켜고 브라우저로 열어요
 - Python 3.10 이상이 필요해요. 화면은 빌드된 상태로 들어 있어서 Node.js는 필요 없어요.
 - 라이브러리 폴더 기본값은 `~/SnowlitLibrary`예요. 다른 곳을 쓰려면 `snowlit --library ~/경로`, 브라우저 없이
   켜려면 `snowlit --no-browser`로 실행하세요.
-- 설정(API 키 포함)은 `~/.config/snowlit/config.json`에 저장돼요. 라이브러리 폴더와 따로 있어서 동기화되지
-  않아요.
+- 설정은 OS의 앱 설정 폴더에 저장돼요(macOS `~/Library/Application Support/Snowlit`, Windows
+  `%APPDATA%\Snowlit`, Linux `~/.config/snowlit`). API 키와 로그인 정보는 OS 보안 저장소(키체인, 자격 증명
+  관리자, Secret Service)에 들어가요. 라이브러리 폴더와 따로 있어서 동기화되지 않아요. 예전 버전의
+  `~/.config/snowlit`는 처음 실행할 때 한 번 복사하고 그대로 둬요.
 
 ## 데스크톱 앱 (미리보기)
 
@@ -134,8 +136,9 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <이름> (<팀>)" \
 
 - OpenAI가 공개한 **Sign in with ChatGPT** 방식이에요(로컬에서 돌리는 개인·오픈소스 앱용). 요청은 공개
   Responses API(`api.openai.com/v1/responses`)로 가요.
-- 로그인 정보는 `~/.config/snowlit/auth/chatgpt.json`에 소유자만 읽을 수 있게 저장돼요. 라이브러리 폴더로는
-  가지 않아요.
+- 로그인 정보는 OS 보안 저장소(키체인, 자격 증명 관리자, Secret Service)에 저장돼요. 보안 저장소가 없는
+  환경(화면 없는 Linux 서버 등)에서는 설정 폴더의 `secrets.json`에 소유자만 읽을 수 있게 저장돼요. 라이브러리
+  폴더로는 가지 않아요.
 - 사용량은 ChatGPT 요금제에서 빠져요. [ChatGPT 설정 → 사용량](https://chatgpt.com/settings/usage)에서 확인하고
   앱별 한도를 정할 수 있어요.
 - 브라우저와 Snowlit 서버가 다른 컴퓨터라면(홈서버 등), 허용한 뒤 뜨는 "연결할 수 없음" 페이지의 주소를 통째로

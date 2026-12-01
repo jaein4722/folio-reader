@@ -8,8 +8,8 @@
                                              │                         │   Anthropic, OpenAI-compatible, custom CLI
                                              ▼                         └── OpenRouter Decisions API (Jev, optional)
                                    Library folder (JSON + PDF)
-                                   ~/.config/snowlit/config.json (per machine, secrets)
-                                   ~/.config/snowlit/auth/chatgpt.json (ChatGPT sign-in, 0600)
+                                   config folder (per machine; OS place, config.config_dir()): config.json
+                                   OS secret store: API keys, server token, ChatGPT sign-in (secret_store.py)
 ```
 
 The desktop app (`desktop/`) shows the same browser UI in the OS webview and starts the server for it

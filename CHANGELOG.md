@@ -52,6 +52,11 @@
 - The desktop app updates itself from GitHub releases: it looks at start and once a day, downloads a new
   version in the background (signature checked) and offers to restart into it. Settings has a switch and a
   "check now" button. The `.deb` and the portable zip only say that a new version is out.
+- Settings move to the system's place for app settings (macOS `~/Library/Application Support/Snowlit`, Windows
+  `%APPDATA%\Snowlit`; Linux stays `~/.config/snowlit`), copied once from `~/.config/snowlit`, which is left as
+  it was. API keys, the server token and the ChatGPT sign-in go to the system's secret store (Keychain, Credential
+  Manager, Secret Service), or to a `secrets.json` readable only by you where there is none; `config.json` keeps
+  only a reference. An older Snowlit on the same machine no longer sees the keys.
 - Windows: custom CLI commands keep the backslashes of their paths; a CLI started through a `.cmd` file (as
   npm installs `claude`) is ended with everything it started; text files are read as UTF-8 on Korean Windows.
 

@@ -124,12 +124,12 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
 
 ## Platform (from the principles in AGENTS.md; all in 0.2.0)
 
-24. Config and secrets in OS-conventional places: config dir per OS (macOS Application Support, Windows
+24. (0.2.0, done) Config and secrets in OS-conventional places: config dir per OS (macOS Application Support, Windows
     %APPDATA%, Linux XDG), secrets (API keys, ChatGPT tokens) in the OS secret store (Keychain, Credential
     Manager, Secret Service) with a file fallback. Migrate without losing anything: copy, keep reading
     `~/.config/snowlit`, never delete the old files automatically.
-25. Packaged app on the OS webview (no bundled browser), near-zero CPU when idle.
-26. Windows and Linux: run the tests and the app; file permissions (0600 means nothing on Windows), paths,
+25. (0.2.0, done) Packaged app on the OS webview (no bundled browser), near-zero CPU when idle.
+26. (0.2.0, done) Windows and Linux: run the tests and the app; file permissions (0600 means nothing on Windows), paths,
     shells for CLI providers. Only macOS has been run so far.
 27. Languages: a UI language setting and `en.json` for frontend, backend and extension; messages already
     stored in the library (`lookup_error`, `upgrade_error`, `render_warnings`) become key + values.
