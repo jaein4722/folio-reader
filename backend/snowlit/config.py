@@ -1,12 +1,14 @@
 """Per-machine settings (provider keys, which library folder to use).
 
-Stored outside the library on purpose: API keys never travel through your
-synced folder. Location: $SNOWLIT_CONFIG or ~/.config/snowlit/config.json
+Stored outside the library on purpose: API keys never travel through your synced folder. Location:
+$SNOWLIT_CONFIG, else the OS's place for app settings (config_dir()). Secrets (API keys, the server token)
+are kept in the OS secret store (secret_store.py); config.json holds "store:<name>" in their place.
 """
 from __future__ import annotations
 
 import copy
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -72,28 +74,44 @@ def env(name: str) -> str:
     return os.environ.get("SNOWLIT_" + name) or os.environ.get("FOLIO_" + name) or ""
 
 
+LEGACY_DIR = "~/.config/snowlit"  # every OS up to 0.2 (still the place on Linux)
 OLD_DIR = "~/.config/folio"  # the app was called Folio until 0.1.0
+
+
+def config_dir() -> Path:
+    """The OS's place for an app's settings: macOS ~/Library/Application Support/Snowlit, Windows
+    %APPDATA%\\Snowlit, Linux $XDG_CONFIG_HOME/snowlit (~/.config/snowlit)."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Snowlit"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Snowlit"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "snowlit"
 
 
 def config_path() -> Path:
     if env("CONFIG"):
         return Path(env("CONFIG")).expanduser()
-    path = Path("~/.config/snowlit/config.json").expanduser()
-    _adopt_old_config(path.parent)
-    return path
+    new = config_dir()
+    if not (new / "config.json").exists():
+        old = _adopt_old_config(new)
+        if old and not (new / "config.json").exists():
+            return old / "config.json"  # couldn't copy: keep using the old place
+    return new / "config.json"
 
 
-def _adopt_old_config(new_dir: Path) -> None:
-    """First run after the rename: copy ~/.config/folio (settings and sign-ins) to the new place, once.
-    The old folder is left as it was."""
-    old = Path(OLD_DIR).expanduser()
-    if new_dir.exists() or not (old / "config.json").exists():
-        return
+def _adopt_old_config(new_dir: Path) -> Path | None:
+    """First start with the OS's place: copy the settings (and sign-ins) from where an older version kept them,
+    ~/.config/snowlit or, before the rename, ~/.config/folio, once. The old folder is never changed."""
     import shutil
-    try:
-        shutil.copytree(old, new_dir, copy_function=shutil.copy2)  # keeps 0600 on the token files
-    except OSError:
-        pass
+    for old in (Path(LEGACY_DIR).expanduser(), Path(OLD_DIR).expanduser()):
+        if old == new_dir or not (old / "config.json").exists():
+            continue
+        try:
+            shutil.copytree(old, new_dir, copy_function=shutil.copy2, dirs_exist_ok=True)  # keeps 0600
+        except OSError:
+            pass
+        return old
+    return None
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -127,6 +145,9 @@ def _migrate(cfg: dict) -> dict:
 
 def load() -> dict:
     saved = read_json(config_path(), {}) or {}
+    if _plain_secrets(saved):  # from an older version: move them into the secret store now
+        _write(saved)
+    saved = _resolve(saved)
     cfg = _migrate(_merge(DEFAULT, saved))
     # A feature the saved settings never assigned gets its default connection; when the saved provider list
     # predates that connection (e.g. "codex-light"), add the default definition so the feature still runs.
@@ -144,7 +165,58 @@ def load() -> dict:
 
 
 def save(cfg: dict) -> None:
-    atomic_write_json(config_path(), cfg)
+    _write(copy.deepcopy(cfg))
+
+
+STORE = "store:"  # config.json's stand-in for a secret kept in the secret store under that name
+
+
+def _secrets(d: dict, at: tuple = ()):
+    """(path, value) of every secret field (SECRET_KEYS) in a settings dict."""
+    for k, v in d.items():
+        if isinstance(v, dict):
+            yield from _secrets(v, at + (k,))
+        elif k in SECRET_KEYS and isinstance(v, str):
+            yield at + (k,), v
+
+
+def _plain_secrets(d: dict) -> list:
+    return [(p, v) for p, v in _secrets(d) if v and not v.startswith(("env:", STORE))]
+
+
+def _put(d: dict, path: tuple, value: str) -> None:
+    for k in path[:-1]:
+        d = d[k]
+    d[path[-1]] = value
+
+
+def _write(d: dict) -> None:
+    """Write config.json with each secret moved to the secret store, and forget stored secrets no longer used."""
+    from . import secret_store
+    used = set()
+    for path, v in _secrets(d):
+        if v.startswith(STORE):
+            used.add(v[len(STORE):])
+        elif v and not v.startswith("env:"):
+            name = "config:" + ".".join(path)
+            secret_store.set(name, v)
+            _put(d, path, STORE + name)
+            used.add(name)
+    before = read_json(config_path(), {}) or {}
+    for _, v in _secrets(before):
+        if v.startswith(STORE) and v[len(STORE):] not in used:
+            secret_store.delete(v[len(STORE):])
+    atomic_write_json(config_path(), d)
+
+
+def _resolve(d: dict) -> dict:
+    """The settings with each "store:<name>" replaced by the secret (empty when the store has lost it)."""
+    from . import secret_store
+    d = copy.deepcopy(d)
+    for path, v in _secrets(d):
+        if v.startswith(STORE):
+            _put(d, path, secret_store.get(v[len(STORE):]) or "")
+    return d
 
 
 def secret(value: str | None) -> str:

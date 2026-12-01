@@ -12,6 +12,7 @@ dependencies = [
   "pymupdf>=1.24",
   "python-multipart>=0.0.9",
   "pyjwt[crypto]>=2.8",
+  "keyring>=25",  # API keys and sign-ins in the OS secret store (secret_store.py)
 ]
 
 [project.optional-dependencies]

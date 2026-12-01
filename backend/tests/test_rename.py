@@ -9,6 +9,8 @@ from snowlit import config
 def test_old_config_folder_is_copied_once(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # what ~ means on Windows
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData" / "Roaming"))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     for k in ("SNOWLIT_CONFIG", "FOLIO_CONFIG", "SNOWLIT_LIBRARY", "FOLIO_LIBRARY"):
         monkeypatch.delenv(k, raising=False)
     old = tmp_path / ".config" / "folio"
@@ -17,10 +19,10 @@ def test_old_config_folder_is_copied_once(tmp_path, monkeypatch):
     (old / "auth" / "chatgpt.json").write_text("{}", encoding="utf-8")
     os.chmod(old / "auth" / "chatgpt.json", 0o600)
     path = config.config_path()
-    assert path == tmp_path / ".config" / "snowlit" / "config.json"
+    assert path == config.config_dir() / "config.json"
     c = config.load()
     assert c["library_dir"] == "~/FolioLibrary" and c["bib_preset"] == "compact"  # the user's library stays put
-    token = tmp_path / ".config" / "snowlit" / "auth" / "chatgpt.json"
+    token = config.config_dir() / "auth" / "chatgpt.json"
     assert token.exists()
     if os.name != "nt":  # no mode bits on Windows
         assert stat.S_IMODE(os.stat(token).st_mode) == 0o600
@@ -34,8 +36,10 @@ def test_new_install_without_old_config(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # what ~ means on Windows
     for k in ("SNOWLIT_CONFIG", "FOLIO_CONFIG", "SNOWLIT_LIBRARY", "FOLIO_LIBRARY"):
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData" / "Roaming"))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     assert config.load()["library_dir"] == "~/SnowlitLibrary"
-    assert not (tmp_path / ".config" / "snowlit").exists()  # nothing written just by reading
+    assert not config.config_dir().exists()  # nothing written just by reading
 
 
 def test_old_env_names_still_work(tmp_path, monkeypatch):

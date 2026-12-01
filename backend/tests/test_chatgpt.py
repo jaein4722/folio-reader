@@ -152,9 +152,11 @@ def test_sign_in_registration_and_returning(fake):
         assert digest == q["code_challenge"]
         st = G.auth().status()
         assert st["logged_in"] and st["email"] == "user@example.com" and st["welcome"] and st["pending"] is None
-        path = config.auth_dir() / "chatgpt.json"
+        path = _SignIn()
+        assert not (config.auth_dir() / "chatgpt.json").exists()  # in the secret store, not a token file
+        store_file = config.config_path().parent / "secrets.json"  # tests use the file fallback
         if os.name != "nt":  # Windows has no mode bits; the user's profile folder is private to them
-            assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+            assert stat.S_IMODE(os.stat(store_file).st_mode) == 0o600
         saved = json.loads(path.read_text(encoding="utf-8"))
         assert saved["client_id"] == ISSUED and saved["refresh_token"] == "rt-1" and "chatgpt.tokens.use.direct" in saved["scopes"]
         assert not G.auth().acknowledge_welcome()["welcome"]
@@ -213,11 +215,30 @@ def test_paste_completion_and_bad_nonce(fake):
     asyncio.run(go())
 
 
+class _SignIn:
+    """The stored ChatGPT sign-in, read and written like the file it used to be."""
+    def read_text(self, encoding=None):
+        from snowlit import secret_store
+        return secret_store.get("chatgpt") or ""
+
+    def write_text(self, text, encoding=None):
+        from snowlit import secret_store
+        secret_store.set("chatgpt", text)
+
+
+def test_sign_in_moves_from_the_old_token_file(fake):
+    old = config.auth_dir() / "chatgpt.json"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text(json.dumps({"client_id": ISSUED, "host_id": "urn:uuid:x"}), encoding="utf-8")
+    assert G.auth().status()["registered"]
+    assert json.loads(_SignIn().read_text())["client_id"] == ISSUED and not old.exists()
+
+
 def test_clock_skew_and_earliest_refresh(fake):
     fake.skew = 4  # server clock slightly ahead: iat in our future must still validate
     asyncio.run(sign_in(fake))
     assert G.auth().status()["logged_in"]
-    path = config.auth_dir() / "chatgpt.json"
+    path = _SignIn()
     d = json.loads(path.read_text(encoding="utf-8"))
     assert d["earliest_refresh_at"] > time.time()
     d["expires_at"] = time.time() + 200  # inside the refresh margin, but refresh not allowed yet
@@ -263,7 +284,7 @@ def test_stream_request_shape_and_models(fake):
 
 def test_refresh_rotation_and_terminal_errors(fake):
     asyncio.run(sign_in(fake))
-    path = config.auth_dir() / "chatgpt.json"
+    path = _SignIn()
 
     def expire():
         d = json.loads(path.read_text(encoding="utf-8"))

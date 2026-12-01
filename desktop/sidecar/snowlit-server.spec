@@ -35,7 +35,8 @@ a = Analysis(
     ["snowlit_server.py"],
     binaries=stable_abi,
     datas=collect_data_files("snowlit"),  # web/ (built UI), locales/, templates/
-    hiddenimports=collect_submodules("uvicorn"),  # loops/protocols are picked by name at run time
+    # uvicorn picks loops/protocols by name at run time; keyring finds its OS backends through entry points
+    hiddenimports=collect_submodules("uvicorn") + collect_submodules("keyring.backends"),
     excludes=[
         "snowlit.mcp_server", "mcp",  # `snowlit mcp` is for pip installs; not part of the app
         "tkinter", "_tkinter", "pytest", "IPython", "numpy",

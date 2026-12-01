@@ -3,7 +3,7 @@
 // The app is the server: it starts the packaged server (desktop/sidecar, `snowlit.desktop`) on the configured
 // port, waits for /api/health, then shows the same UI a browser tab or the extension gets. If a Snowlit server
 // already answers on that port (e.g. `snowlit` in a terminal) it is used instead and left running on quit.
-// The server reads ~/.config/snowlit itself; this file never parses the config or localized text.
+// The server reads its own settings (config.py); this file never parses the config or localized text.
 //
 // The server we start stops when its stdin closes. We hold that pipe, so quitting, a crash or a force-quit all
 // end it; on a normal quit we close the pipe and give it a few seconds before killing it.

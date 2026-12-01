@@ -362,7 +362,7 @@
   "ai.nameExists": "'{name}'은(는) 이미 있어요.",
   "ai.title": "AI 연결",
   "ai.addConnection": "＋ 연결 추가",
-  "ai.hint": "같은 종류를 여러 개 만들어 설정만 다르게 둘 수 있어요(예: 빠른 번역용 codex-fast). API 키와 ChatGPT 로그인은 이 서버의 설정 폴더(~/.config/snowlit)에만 저장되고 동기화 폴더로 가지 않아요. {test}는 저장하지 않은 설정으로도 짧은 요청을 보내 응답 시간을 재요.",
+  "ai.hint": "같은 종류를 여러 개 만들어 설정만 다르게 둘 수 있어요(예: 빠른 번역용 codex-fast). API 키와 ChatGPT 로그인은 이 컴퓨터의 보안 저장소(macOS 키체인, Windows 자격 증명 관리자 등)에만 저장되고 동기화 폴더로 가지 않아요. {test}는 저장하지 않은 설정으로도 짧은 요청을 보내 응답 시간을 재요.",
   "ai.featuresTitle": "기능별 AI",
   "ai.missingProvider": "{name} (없음)",
   "ai.lightModel": "가장 가벼운 모델 (자동)",
