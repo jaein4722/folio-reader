@@ -54,7 +54,9 @@ These decide trade-offs. When a feature conflicts with one, change the feature.
 This repository follows GitHub Flow. If `AGENTS.local.md` exists in the root of the main checkout (the first
 path in `git worktree list`), read it as well: it holds maintainer-only notes and is never committed.
 
-- `main` is the release-ready default branch. Never commit to it directly and never force-push it.
+- `main` is the release-ready default branch. Never force-push it. Changes reach it through pull requests,
+  except release commits (versions and the CHANGELOG section) and documentation-only commits, which may be
+  pushed to `main` directly once the owner approves that push: a tag runs the full tests before publishing.
 - Each change gets a short-lived, descriptive branch from the latest `origin/main`: `feat/<topic>` for
   user-facing features, `fix/<topic>` for bug fixes, `chore/<topic>` for tooling, build or cleanup work,
   `docs/<topic>` for documentation only. Keep unrelated work on separate branches. No long-lived `develop`,
