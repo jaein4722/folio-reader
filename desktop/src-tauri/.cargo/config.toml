@@ -1,0 +1,4 @@
+# The macOS app supports Apple silicon on macOS 14 and later (also bundle.macOS.minimumSystemVersion).
+# Ignored when building for other systems.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "14.0"
