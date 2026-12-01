@@ -22,10 +22,9 @@
 </div>
 
 > [!NOTE]
-> **Snowlit is an early prototype (0.1).** The interface is in Korean and English (Settings → Language), it
-> runs in your browser from a local server, and it has been used on
-> macOS; Windows and Linux have passed automated checks and one Windows PC. A desktop app for all three is in
-> progress.
+> **Snowlit is an early prototype (0.2).** It comes as a desktop app for macOS, Windows and Linux (or a Python
+> package that runs in your browser), in Korean and English. It has been used mostly on macOS; Windows and Linux
+> have passed automated checks and one Windows PC.
 
 Snowlit runs on your own computer, keeps your papers as plain files in a folder you choose, and lights
 them with the AI you already use: your ChatGPT plan, Claude, an API key or a local model. It is built
@@ -38,8 +37,25 @@ around two jobs:
 
 ## Install
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) (or `pipx install` with the same
-address):
+### Desktop app
+
+Download the file for your system. The app fetches new versions itself and asks before restarting into them
+(Settings → Updates).
+
+- **macOS** (Apple silicon, macOS 14 or later): open [Snowlit-macos-arm64.dmg](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-macos-arm64.dmg) and drag
+  Snowlit to Applications. The app is notarized by Apple.
+- **Windows** (10 and 11, x64): the [installer](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-setup.exe) (per user, no admin rights) or the
+  [portable zip](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-portable.zip). It isn't signed with a Windows certificate, so if
+  "Windows protected your PC" appears, choose **More info → Run anyway**.
+- **Linux** (x86_64): the [AppImage](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-linux-x86_64.AppImage) (make it executable; Ubuntu needs `libfuse2`)
+  or the [.deb](https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-linux-amd64.deb) (`sudo apt install ./snowlit-linux-amd64.deb`, Ubuntu 22.04 or later).
+
+Checksums are in the release's `SHA256SUMS`.
+
+### Python package (servers, MCP, development)
+
+To run Snowlit on a server without a screen, or to use MCP (`snowlit mcp`), install it with
+[uv](https://docs.astral.sh/uv/getting-started/installation/) (or `pipx install` with the same address):
 
 ```bash
 uv tool install "git+https://github.com/jaein4722/snowlit#subdirectory=backend"
@@ -56,10 +72,9 @@ if it is already running, it just opens the browser. Update with `uv tool upgrad
   and load it as an unpacked extension in Chrome (`chrome://extensions`, Developer mode, Load unpacked). Settings
   in Snowlit shows the same steps. It doesn't update by itself yet.
 
-## Desktop app (preview)
+## Building the desktop app
 
-A desktop app is in progress in `desktop/` for macOS, Windows and Linux; no download yet (the first release will
-carry it). It shows
+The desktop app's sources are in `desktop/`. It shows
 the same UI in the system's own webview (no bundled browser) and it is the server. It starts Snowlit on the
 configured port, or uses the one already running there. Quitting it stops only a server it started itself.
 Browser tabs and the extension keep connecting to it as before. It updates itself from GitHub releases (it

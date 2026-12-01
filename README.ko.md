@@ -22,8 +22,9 @@
 </div>
 
 > [!NOTE]
-> **Snowlit은 초기 프로토타입(0.1)이에요.** 지금은 로컬 서버를 띄우고 브라우저로 열어서 써요. 주로 macOS에서
-> 써 봤고, Windows·Linux는 자동 점검과 Windows PC 한 대에서 확인했어요. 세 OS용 데스크톱 앱을 만들고 있어요.
+> **Snowlit은 초기 프로토타입(0.2)이에요.** macOS·Windows·Linux용 데스크톱 앱(또는 브라우저로 여는 Python
+> 패키지)으로 쓰고, 화면은 한국어와 영어예요. 주로 macOS에서 써 봤고, Windows·Linux는 자동 점검과 Windows PC 한
+> 대에서 확인했어요.
 
 Snowlit은 내 컴퓨터에서 돌고, 논문을 내가 고른 폴더에 평범한 파일로 보관하고, 내가 이미 쓰는 AI(ChatGPT
 요금제, Claude, API 키, 로컬 모델)로 논문을 비춰요. 두 가지를 위해 만들었어요.
@@ -35,7 +36,24 @@ Snowlit은 내 컴퓨터에서 돌고, 논문을 내가 고른 폴더에 평범�
 
 ## 설치
 
-[uv](https://docs.astral.sh/uv/getting-started/installation/)로 한 줄이면 돼요(`pipx install`에 같은 주소를 줘도 돼요).
+### 데스크톱 앱
+
+내 OS에 맞는 파일을 받아 설치하세요. 앱은 새 버전을 스스로 받아 다시 시작할지 물어봐요(설정 → 업데이트).
+
+- **macOS** (Apple 실리콘, macOS 14 이상): [Snowlit-macos-arm64.dmg](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-macos-arm64.dmg)를 열고
+  Snowlit을 응용 프로그램 폴더로 끌어다 놓아요. Apple 공증을 받은 앱이에요.
+- **Windows** (10·11, x64): [설치 파일](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-setup.exe)(관리자 권한 없이 사용자별로 설치) 또는
+  [포터블 zip](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-portable.zip). Windows 인증서로 서명하지 않아서 "Windows의 PC 보호" 창이 뜨면
+  **추가 정보 → 실행**을 누르세요.
+- **Linux** (x86_64): [AppImage](https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-linux-x86_64.AppImage)(실행 권한을 주고 실행, Ubuntu는 `libfuse2` 필요)
+  또는 [.deb](https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-linux-amd64.deb)(`sudo apt install ./snowlit-linux-amd64.deb`, Ubuntu 22.04 이상).
+
+파일 확인값은 릴리스의 `SHA256SUMS`에 있어요.
+
+### Python 패키지 (서버·MCP·개발용)
+
+화면 없는 서버에서 돌리거나 MCP(`snowlit mcp`)를 쓰려면 [uv](https://docs.astral.sh/uv/getting-started/installation/)로
+설치해요(`pipx install`에 같은 주소를 줘도 돼요).
 
 ```bash
 uv tool install "git+https://github.com/jaein4722/snowlit#subdirectory=backend"
@@ -53,10 +71,9 @@ snowlit                     # Snowlit을 켜고 브라우저로 열어요
   관리자, Secret Service)에 들어가요. 라이브러리 폴더와 따로 있어서 동기화되지 않아요. 예전 버전의
   `~/.config/snowlit`는 처음 실행할 때 한 번 복사하고 그대로 둬요.
 
-## 데스크톱 앱 (미리보기)
+## 데스크톱 앱 직접 빌드하기
 
-`desktop/`에서 macOS·Windows·Linux용 데스크톱 앱을 만들고 있어요. 아직 내려받을 수 있는 빌드는 없고, 첫 릴리스에
-함께 나와요. macOS는 Apple 실리콘 Mac과 macOS 14 이상, Windows는 관리자 권한 없이 설치하는 사용자별 설치 파일
+데스크톱 앱의 소스는 `desktop/`에 있어요. macOS는 Apple 실리콘 Mac과 macOS 14 이상, Windows는 관리자 권한 없이 설치하는 사용자별 설치 파일
 (WebView2 사용), Linux는 `.deb`와 AppImage(WebKitGTK 4.1)예요. 브라우저를 따로 넣지 않고 OS에 들어 있는 웹뷰로 같은 화면을 보여줘요.
 
 앱이 곧 서버예요:
@@ -242,7 +259,6 @@ Snowlit 자체는 무료예요. AI 사용료는 연결한 서비스에서 나가
 <summary>알려진 한계는요?</summary>
 
 - 하이라이트 위치가 일부 PDF 글꼴에서 몇 글자 밀려 보일 수 있어요.
-- 데스크톱 앱은 아직 내려받을 수 없어요. 지금은 브라우저에서 `localhost`로 열어 써요.
 - Windows·Linux는 자동 점검(설치·실행·논문 가져오기·종료)과 Windows PC 한 대에서만 확인했어요.
 - Word용 인용(CSL)은 지원하지 않아요. BibTeX와 LaTeX 중심이에요.
 </details>
