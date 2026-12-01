@@ -1,0 +1,101 @@
+# Check the desktop app's update path before a release; run by hand only.
+#
+# Builds an "old" app and a "new" one (version + 1 patch) signed with a throwaway updater key, with a config that
+# trusts that key and a plain-http update server (test builds only; releases use the real key and GitHub).
+# Linux: the old AppImage updates itself here, under Xvfb, from a latest.json on 127.0.0.1 (the notice's
+# "restart" is clicked with xdotool; desktop/scripts/update_test_linux.py), and the AppImage on disk must end up
+# as the new one.
+# Windows: the old installer, the new one and latest.json are kept as an artifact, for a run on a real PC
+# (the runner's screen is too small for the window).
+name: Update test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: update · ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-22.04, name: Linux }
+    env:
+      BUNDLE: desktop/src-tauri/target/release/bundle
+      TEST: ${{ github.workspace }}/update-test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Tools
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          (cd desktop && npm ci)
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+              xvfb xdotool libfuse2 fonts-noto-cjk
+          fi
+          mkdir -p "$TEST/srv" "$TEST/old"
+      - name: Package the server
+        run: python desktop/scripts/build_sidecar.py
+      - name: Build the old and the new app with a throwaway key
+        shell: bash
+        run: |
+          cd desktop
+          npx tauri signer generate -w "$TEST/test.key" --ci -p "" -f
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$TEST/test.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          old=$(node -p "require('./package.json').version")
+          new=$(node -p "v=require('./package.json').version.split('.'); v[2]=+v[2]+1; v.join('.')")
+          echo "OLD=$old" >> "$GITHUB_ENV"; echo "NEW=$new" >> "$GITHUB_ENV"
+          cfg() { python -c "import json,sys; print(json.dumps({'version': sys.argv[2], 'bundle': {'createUpdaterArtifacts': True}, 'plugins': {'updater': {'pubkey': sys.argv[1], 'dangerousInsecureTransportProtocol': True}}}))" "$(cat "$TEST/test.key.pub")" "$1"; }
+          b=src-tauri/target/release/bundle
+          npx tauri build --config "$(cfg "$old")"
+          if [ "$RUNNER_OS" = Windows ]; then cp $b/nsis/*-setup.exe "$TEST/old/Snowlit-setup.exe"
+          else cp $b/appimage/*.AppImage "$TEST/old/Snowlit.AppImage"; fi
+          rm -rf $b/nsis $b/appimage $b/deb
+          npx tauri build --config "$(cfg "$new")"
+      - name: The new version, served as an update
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then f=$(ls $BUNDLE/nsis/*-setup.exe); key=windows-x86_64
+          else f=$(ls $BUNDLE/appimage/*.AppImage); key=linux-x86_64; fi
+          name=$(basename "$f"); cp "$f" "$f.sig" "$TEST/srv/"
+          python - "$TEST/srv" "$name" "$key" "$NEW" <<'EOF'
+          import json, sys
+          srv, name, key, new = sys.argv[1:]
+          sig = open(f"{srv}/{name}.sig", encoding="utf-8").read().strip()
+          json.dump({"version": new, "notes": "Update test", "pub_date": "2026-01-01T00:00:00Z",
+                     "platforms": {key: {"signature": sig, "url": f"http://127.0.0.1:18765/{name}"}}},
+                    open(f"{srv}/latest.json", "w", encoding="utf-8"))
+          EOF
+          ls -la "$TEST/srv" "$TEST/old"
+      - name: Update the old AppImage to the new one (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install --quiet mss
+          xvfb-run -a -s "-screen 0 1440x900x24" python desktop/scripts/update_test_linux.py "$TEST/old/Snowlit.AppImage" "$TEST/srv"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: update-test-${{ matrix.name }}
+          path: |
+            shot-*.png
+            update-test/old/*.exe
+            update-test/srv/
+          if-no-files-found: ignore
+          retention-days: 3

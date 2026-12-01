@@ -1,7 +1,15 @@
-# A tag is a release. Push v0.1.0 (matching the version in backend/pyproject.toml, frontend/package.json
-# and extension/manifest.json, with a "## 0.1.0 - <date>" section in CHANGELOG.md): the tests run, then the
-# Python package and the Chrome extension are published as a GitHub release (pre-release below 1.0).
-# Run it by hand for a dry run: it builds and uploads the files as a workflow artifact, publishes nothing.
+# A tag is a release. Push v0.1.0 (matching the versions that ci.yml checks, with a "## 0.1.0 - <date>"
+# section in CHANGELOG.md): the tests run, then the Python package, the Chrome extension and the desktop app
+# (macOS signed and notarized, Windows and Linux unsigned) are published as a GitHub release (pre-release
+# below 1.0). The desktop app checks the release's latest.json for updates; its files and the extension's carry no
+# version in their names, so https://github.com/jaein4722/snowlit/releases/latest/download/<file> always gives
+# the newest (the wheel and sdist keep theirs: pip needs it). SHA256SUMS lists every file. Run it by hand for a dry run: it builds and uploads the files as a workflow artifact, publishes
+# nothing; without the Apple secrets the dry run's macOS app is unsigned.
+#
+# macOS signing reads repository secrets: DEVELOPER_ID_P12_BASE64 and DEVELOPER_ID_P12_PASSWORD (the
+# Developer ID Application certificate), and for notarization APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD
+# (an app-specific password). Update files are signed with TAURI_SIGNING_PRIVATE_KEY(_PASSWORD), the private half
+# of the public key in desktop/src-tauri/tauri.conf.json.
 name: Release
 
 on:
@@ -16,8 +24,109 @@ jobs:
   tests:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  desktop:
     needs: tests
+    name: desktop app · ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false  # one system failing doesn't stop the others; the release still needs all three
+      matrix:
+        include:
+          - { os: macos-latest, name: macOS }
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-22.04, name: Linux }
+    env:
+      BUNDLE: desktop/src-tauri/target/release/bundle
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      HAS_CERT: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7  # python.org's build: runs on macOS 14 (desktop/scripts/build_sidecar.py)
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Tools
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          (cd desktop && npm ci)
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          fi
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::error::a release needs the updater key (TAURI_SIGNING_PRIVATE_KEY)"; exit 1
+          fi
+          mkdir -p dist
+
+      - name: Developer ID certificate (macOS)
+        if: runner.os == 'macOS' && env.HAS_CERT == 'true'
+        uses: apple-actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          p12-password: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+      - name: Signing identity and notarization credentials (macOS)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          identity="$(security find-identity -v -p codesigning | awk -F '"' '/Developer ID Application:/ { print $2; exit }')"
+          if [ -z "$identity" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_TEAM_ID" ] || [ -z "$APPLE_APP_PASSWORD" ]; then
+            if [ "$GITHUB_EVENT_NAME" = push ]; then
+              echo "::error::a release needs the Developer ID certificate and the notarization secrets"; exit 1
+            fi
+            echo "::warning::no Apple secrets: the dry run builds an unsigned app"; exit 0
+          fi
+          xcrun notarytool store-credentials snowlit \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Build (macOS, signed and notarized when the secrets are there)
+        if: runner.os == 'macOS'
+        run: |
+          python desktop/scripts/build_macos.py --python "$(which python)" ${APPLE_SIGNING_IDENTITY:+--notarize}
+          cp "$BUNDLE/dmg/Snowlit-macos-arm64.dmg" dist/
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            cp "$BUNDLE/macos/Snowlit.app.tar.gz" dist/Snowlit-macos-arm64.app.tar.gz
+            cp "$BUNDLE/macos/Snowlit.app.tar.gz.sig" dist/Snowlit-macos-arm64.app.tar.gz.sig
+          fi
+      - name: Build (Windows, Linux)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          python desktop/scripts/build_sidecar.py
+          python desktop/scripts/smoke_sidecar.py
+          updater=""
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && updater='{"bundle":{"createUpdaterArtifacts":true}}'
+          (cd desktop && npm run build -- ${updater:+--config "$updater"})
+          sig() { [ -f "$1.sig" ] && cp "$1.sig" "$2.sig" || true; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            setup=$(ls $BUNDLE/nsis/*-setup.exe)
+            cp "$setup" dist/Snowlit-windows-x64-setup.exe; sig "$setup" dist/Snowlit-windows-x64-setup.exe
+            python desktop/scripts/release_files.py portable
+            cp $BUNDLE/portable/Snowlit-windows-x64-portable.zip dist/
+          else
+            cp $BUNDLE/deb/*.deb dist/snowlit-linux-amd64.deb
+            appimage=$(ls $BUNDLE/appimage/*.AppImage)
+            cp "$appimage" dist/Snowlit-linux-x86_64.AppImage; sig "$appimage" dist/Snowlit-linux-x86_64.AppImage
+          fi
+          ls -la dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.name }}
+          path: dist/
+
+  release:
+    needs: [tests, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -44,7 +153,14 @@ jobs:
           python -m build backend --outdir dist
 
       - name: Package the Chrome extension
-        run: cd extension && zip -r "../dist/snowlit-extension-$VERSION.zip" . -x '.*'
+        run: cd extension && zip -r ../dist/snowlit-extension.zip . -x '.*'
+
+      - name: The desktop apps
+        uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
 
       - name: Release notes from CHANGELOG.md
         run: |
@@ -56,6 +172,14 @@ jobs:
               on { print }' CHANGELOG.md
           } > "$NOTES_PATH"
           grep -q . <(tail -n +3 "$NOTES_PATH") || { echo "::error::no '## $VERSION' section in CHANGELOG.md"; exit 1; }
+
+      - name: Update manifest for the desktop app, and checksums
+        run: |
+          if ls dist/*.sig >/dev/null 2>&1; then
+            tail -n +3 "$NOTES_PATH" > "$RUNNER_TEMP/update-notes.md"  # the notes without the intro line
+            python desktop/scripts/release_files.py latest dist "$VERSION" "$RUNNER_TEMP/update-notes.md"
+          fi
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Upload the files (dry run)
         if: github.event_name == 'workflow_dispatch'
