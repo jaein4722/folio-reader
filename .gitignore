@@ -5,3 +5,8 @@ __pycache__/
 dist/
 build/
 .claude/
+.worktrees/
+AGENTS.local.md
+*.local.md
+.env
+.env.*

@@ -32,6 +32,12 @@ npm run build                               # type-checks, then writes backend/s
 After changing anything in `frontend/src`, run `npm run build` and commit `backend/snowlit/web` with it:
 `pip install` serves the committed build, so users never need Node.js.
 
+## Branches and pull requests
+
+GitHub Flow: one short-lived branch per change (`feat/`, `fix/`, `chore/`, `docs/`) from `origin/main`, a pull
+request into `main`, and a separate worktree per branch when work runs in parallel. Branch rules, the commit
+style and the pull request format are in [AGENTS.md](../AGENTS.md#development-strategy).
+
 ## Conventions in short
 
 - User-facing text lives in locale files (`frontend/src/locales/`, `backend/snowlit/locales/`,
