@@ -52,6 +52,10 @@
 - The desktop app updates itself from GitHub releases: it looks at start and once a day, downloads a new
   version in the background (signature checked) and offers to restart into it. Settings has a switch and a
   "check now" button. The `.deb` and the portable zip only say that a new version is out.
+- **English interface.** Settings → Language: follow the system, 한국어 or English. Server messages, the extension
+  and the desktop app's start page follow it; answers and translations default to the interface language when no
+  language is set. Failed lookups stored in the library are kept as message keys, so they read in either language
+  (ones stored by older versions stay as written).
 - Settings move to the system's place for app settings (macOS `~/Library/Application Support/Snowlit`, Windows
   `%APPDATA%\Snowlit`; Linux stays `~/.config/snowlit`), copied once from `~/.config/snowlit`, which is left as
   it was. API keys, the server token and the ChatGPT sign-in go to the system's secret store (Keychain, Credential
