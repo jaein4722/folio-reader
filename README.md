@@ -22,8 +22,8 @@
 </div>
 
 > [!NOTE]
-> **Snowlit is an early prototype (0.1).** The interface is in Korean for now (English is on the
-> [roadmap](docs/ROADMAP.md)), it runs in your browser from a local server, and it has been used on
+> **Snowlit is an early prototype (0.1).** The interface is in Korean and English (Settings → Language), it
+> runs in your browser from a local server, and it has been used on
 > macOS; Windows and Linux have passed automated checks and one Windows PC. A desktop app for all three is in
 > progress.
 

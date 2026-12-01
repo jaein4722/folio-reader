@@ -12,7 +12,8 @@ Two goals, in priority order:
    (ChatGPT plan via Sign in with ChatGPT, Claude Code CLI, Anthropic API, OpenAI-compatible incl.
    OpenRouter, custom CLI).
 
-Korean is the default UI language. Code, comments, commit messages and developer docs are in English.
+The UI is in Korean and English (Settings → Language; "auto" follows the system). Code, comments, commit messages
+and developer docs are in English.
 
 ## Principles
 
@@ -140,7 +141,8 @@ backend/snowlit/
   config.py          per-machine settings outside the library, in the OS's place (config_dir(); copied once from
                      ~/.config/snowlit); secret fields saved as "store:<name>"
   secret_store.py    API keys, server token, ChatGPT sign-in in the OS secret store (keyring), secrets.json fallback
-  i18n.py            t(key, **values) over locales/<lang>.json (imported as `tr`); locales/ko.json
+  i18n.py            t(key, **values) over locales/<lang>.json (imported as `tr`), per request (X-Snowlit-Lang);
+                     stored()/shown() for messages kept in the library; locales/ko.json, en.json
   pdftext.py         PyMuPDF text extraction, paragraph boxes per page, first-page title/arXiv/DOI sniffing
   bib/bibtex.py      lossless BibTeX parse, set_key, protect_title, make_key
   bib/resolver.py    dblp (SPARQL) -> Crossref (DOI) -> dblp CoRR -> arXiv; optional verifier hook
@@ -251,7 +253,8 @@ installed apps can't be updated. Tag and push only when the owner asks.
   settings screen can preview the exact command.
 - Keep prompts in `ai/features.py` (`job_*` functions) until they move to editable files (see ROADMAP).
   Write Snowlit's own prompts. Prompts are not UI text and do not go into locale files.
-- User-facing text (principle 3), one place per part, Korean (`ko`) is the reference and the fallback:
+- User-facing text (principle 3), one place per part, Korean (`ko`) is the reference and the fallback; every
+  file has an English (`en`) twin with the same keys and placeholders (`tests/test_i18n.py` checks):
   - frontend: `frontend/src/locales/<lang>.json`, read with `t(key, vars)` / `tn(key, nodes)` from
     `frontend/src/i18n.ts`; an unknown key fails the build.
   - backend (errors, status lines, the ChatGPT sign-in page): `backend/snowlit/locales/<lang>.json`, read with
@@ -263,8 +266,11 @@ installed apps can't be updated. Tag and push only when the owner asks.
   - Keys are `area.name`; whole sentences with named placeholders, never fragments glued in code.
     `tests/test_i18n.py` fails on Korean in code and on missing or unused keys.
   - MCP tool descriptions and the paper card are written for agents: English, in `mcp_server.py` (like prompts).
-  - Known gap: messages already written into the library (`bib.lookup_error`, `upgrade_error`,
-    `render_warnings`) are stored as text in the language of the moment.
+  - Messages kept in the library (`bib.lookup_error`, `upgrade_error`) are stored as key + values
+    (`i18n.stored()`) and turned into text in the reader's language when a response is sent (`i18n.present()`);
+    ones stored as text by older versions are shown as they are.
+  - The server's language is per request: the UI sends `X-Snowlit-Lang`, the extension its UI language, a browser
+    `Accept-Language`; `snowlit mcp` asks for English.
 
 ## Things that were never verified against the live services
 
