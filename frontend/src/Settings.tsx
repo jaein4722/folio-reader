@@ -13,6 +13,7 @@ const AUTHORS: [string, Key][] = [["first_last", "settings.bibAuthorsFirstLast"]
 const ARXIV: [string, Key][] = [["none", "settings.bibArxivNone"], ["eprint", "settings.bibArxivEprint"], ["note", "settings.bibArxivNoteField"]];
 import { t, type Key } from "./i18n";
 import { getTheme, setTheme, type Theme } from "./theme";
+import { CHECK_NOW, inDesktopApp, updates } from "./desktop";
 
 const BIB_FIELDS: [string, Key][] = [["pages", "settings.field.pages"], ["volume", "settings.field.volume"], ["doi", "settings.field.doi"], ["url", "settings.field.url"],
   ["series", "settings.field.series"], ["publisher", "settings.field.publisher"], ["editor", "settings.field.editor"], ["isbn", "settings.field.isbn"]];
@@ -27,6 +28,20 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [theme, setThemeState] = useState<Theme>(getTheme);
+  const [upd, setUpd] = useState("");
+  const [version, setVersion] = useState("");
+  const checkNow = async () => {
+    setUpd("…");
+    try {
+      const u = await updates.check();
+      setVersion(u.current);
+      if (!u.available) setUpd(t("settings.updateLatest"));
+      else {
+        setUpd(t(u.can_install ? "settings.updateFound" : "settings.updateFoundManual", { version: u.version || "" }));
+        dispatchEvent(new Event(CHECK_NOW));
+      }
+    } catch (e: any) { setUpd(t("settings.updateError", { message: String(e?.message || e) })); }
+  };
 
   useEffect(() => { api.settings().then(setS).catch((e) => setErr(t("settings.connectError", { message: e.message }))); }, []);
   useEffect(() => {  // Esc closes the dialog, as any dialog
@@ -71,6 +86,16 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             {THEMES.map(([v, l]) => <button key={v} className={theme === v ? "on" : ""}
               onClick={() => { setTheme(v); setThemeState(v); }}>{t(l)}</button>)}
           </div>
+
+          {inDesktopApp && <>
+            <h3>{t("settings.updates")}</h3>
+            <label className="check"><input type="checkbox" checked={s.update_check !== false} onChange={(e) => set(["update_check"], e.target.checked)} /> {t("settings.updateCheck")}</label>
+            <div className="row">
+              <button className="ghost" onClick={checkNow}>{t("settings.updateNow")}</button>
+              {version && <small className="muted">{t("settings.updateCurrent", { version })}</small>}
+              {upd && <small className="muted">{upd}</small>}
+            </div>
+          </>}
 
           <h3>{t("settings.library")}</h3>
           <label>{t("settings.libraryDir")} <small>{t("settings.libraryDirHint")}</small>

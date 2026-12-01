@@ -34,6 +34,7 @@ function TokenGate() {
 import Library from "./Library";
 import Reader from "./Reader";
 import Settings from "./Settings";
+import UpdateBanner from "./UpdateBanner";
 
 function useHash() {
   const [h, setH] = useState(location.hash);
@@ -81,6 +82,7 @@ function App() {
     <>
       {page}
       {showSettings && <Settings onClose={() => setShowSettings(false)} />}
+      <UpdateBanner />
     </>
   );
 }

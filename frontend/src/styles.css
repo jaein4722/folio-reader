@@ -325,6 +325,15 @@ button, .btn, .folder, .prow, .ai-row-head, .ai-kind, input, select, textarea, .
   transition: background-color var(--dur-state) ease-out, border-color var(--dur-state) ease-out, color var(--dur-state) ease-out; }
 .popover, .selmenu, .card-float, .link-preview, .modal, .outline-panel.open { animation: surface-enter var(--dur-enter) var(--ease-enter); }
 @keyframes surface-enter { from { opacity: 0; transform: translateY(4px); } }
+/* desktop app: a new version, bottom right, above everything but dialogs */
+.update-banner { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  max-width: min(560px, calc(100vw - 32px)); padding: 10px 12px; border-radius: var(--r-lg); background: var(--panel); border: 1px solid var(--line);
+  box-shadow: var(--shadow); font-size: var(--fs-ui-sm); animation: update-in var(--dur-enter) var(--ease-enter); }
+.update-banner > span:first-child { flex: 1 1 220px; }
+.update-banner a { color: var(--primary); }
+.update-banner a.btn { color: var(--on-primary); text-decoration: none; padding: 5px 12px; }
+@keyframes update-in { from { opacity: 0; transform: translateY(6px); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .spin { animation: s 2.4s linear infinite !important; }
