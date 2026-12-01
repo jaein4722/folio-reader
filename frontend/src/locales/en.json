@@ -450,5 +450,12 @@
   "settings.language.auto": "Follow the system",
   "settings.language.ko": "한국어",
   "settings.language.en": "English",
-  "settings.sameAsUi": "(same as the interface)"
+  "settings.sameAsUi": "(same as the interface)",
+  "settings.extension": "Browser extension",
+  "settings.extensionIntro": "Imports the paper you're looking at in Chrome (arXiv, DOI, PDF) with one button. It isn't in the Chrome Web Store yet, so it is installed by hand.",
+  "settings.extensionStep1": "{download} and unzip it.",
+  "settings.extensionDownload": "Download snowlit-extension.zip",
+  "settings.extensionStep2": "Open {url} in Chrome and turn on Developer mode at the top right.",
+  "settings.extensionStep3": "Press 'Load unpacked' and choose the unzipped folder.",
+  "settings.extensionNote": "It doesn't update by itself: when a new version is out, load it again the same way. If the server is protected by a token, enter the same token in the extension's settings."
 }

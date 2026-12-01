@@ -52,8 +52,9 @@ if it is already running, it just opens the browser. Update with `uv tool upgrad
 - Python 3.10 or later; the UI comes prebuilt, so Node.js is not needed.
 - `snowlit --library <folder>` uses another library folder (default `~/SnowlitLibrary`);
   `snowlit --no-browser` starts without opening the browser.
-- To import from the browser, load `extension/` from a [download of the repository](https://github.com/jaein4722/snowlit/archive/refs/heads/main.zip)
-  as an unpacked extension in Chrome (`chrome://extensions`, Developer mode).
+- To import from the browser, unzip [snowlit-extension.zip](https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-extension.zip)
+  and load it as an unpacked extension in Chrome (`chrome://extensions`, Developer mode, Load unpacked). Settings
+  in Snowlit shows the same steps. It doesn't update by itself yet.
 
 ## Desktop app (preview)
 

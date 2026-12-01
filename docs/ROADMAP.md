@@ -77,7 +77,7 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
 7. (0.2.0, done) Keep linked versions: published record + original arXiv id/record side by side.
 8. (0.2.0, done; venue names not compared) When DBLP and Crossref disagree on year/pages/venue, show the diff (code, not AI).
 
-9a. (0.2.0, styles done; default still dblp until the owner picks) BibTeX house style (owner to decide; today dblp-like): venue names (dblp full proceedings title vs
+9a. (0.2.0, done; the owner kept dblp as the default, 2026-12-01) BibTeX house style: venue names (dblp full proceedings title vs
     "Full Name (ABBR)" vs abbreviation, via a curated venue table) and author format ("First Last" vs
     "Last, First"); LaTeX-escape non-ASCII names for classic BibTeX or keep UTF-8 (biblatex).
 
@@ -156,6 +156,17 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     reports nothing is logged as unknown, never as 0. Per-machine, in the config folder as plain JSONL (never in
     the synced library), old entries folded into monthly totals so the file stays small. Totals per connection,
     feature and period in Settings, and readable through MCP.
+33. Distribution beyond GitHub releases (owner, 2026-12-01: after 0.2.0): Homebrew cask in the existing tap
+    and winget (`winget-pkgs` manifest, updated on release) first; Chocolatey and an apt repository only if
+    asked for. The app updates itself either way (`auto_updates` in the cask).
+34. Chrome Web Store listing for the extension (after 0.2.0): narrow `host_permissions` from `<all_urls>` to
+    the local server plus `activeTab`, asking for other sites only when a fetch needs the user's cookies; a
+    privacy page (the tab's address goes only to the user's own server); store screenshots (1280x800) and a
+    promo tile (440x280); then the in-app guide points at the store. Until then: the release zip, loaded
+    unpacked (Settings shows the steps).
+35. MCP from the desktop app without Python: serve MCP over HTTP from the running server (`/mcp`, added by URL
+    in Claude Code, Cursor, VS Code), keeping `snowlit mcp` (stdio) for clients that need it. The owner kept the
+    current setup for 0.2.0 (2026-12-01).
 
 ## Decisions pending
 

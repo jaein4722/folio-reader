@@ -450,5 +450,12 @@
   "settings.language.auto": "시스템 설정 따르기",
   "settings.language.ko": "한국어",
   "settings.language.en": "English",
-  "settings.sameAsUi": "(화면 언어와 같게)"
+  "settings.sameAsUi": "(화면 언어와 같게)",
+  "settings.extension": "브라우저 확장 프로그램",
+  "settings.extensionIntro": "Chrome에서 보고 있는 논문(arXiv, DOI, PDF)을 버튼 하나로 가져와요. 아직 Chrome 웹 스토어에 없어서 직접 설치해요.",
+  "settings.extensionStep1": "{download} 압축을 풀어요.",
+  "settings.extensionDownload": "snowlit-extension.zip을 내려받고",
+  "settings.extensionStep2": "Chrome 주소창에 {url}을 열고 오른쪽 위의 개발자 모드를 켜요.",
+  "settings.extensionStep3": "'압축해제된 확장 프로그램 로드'를 눌러 푼 폴더를 골라요.",
+  "settings.extensionNote": "자동으로 업데이트되지 않아요. 새 버전이 나오면 같은 방법으로 다시 로드하세요. 서버를 토큰으로 보호했다면 확장 프로그램의 설정에도 같은 토큰을 넣어요."
 }
