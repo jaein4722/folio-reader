@@ -97,7 +97,8 @@ def _split_links(spans: list[dict], links: list[dict]) -> list[dict]:
     out: list[dict] = []
     for s in spans:
         chars = s.get("chars") or []
-        if not chars:
+        sb = pymupdf.Rect(s["bbox"])
+        if not chars or not any(lk["from"].intersects(sb) for lk in links):   # most text has no link on it
             out.append(s)
             continue
         def owner(c):
@@ -395,8 +396,8 @@ def _line(ln: dict, links: list[dict]) -> dict | None:
 
 def _link_of(r: pymupdf.Rect, links: list[dict]) -> tuple[int, ...] | None:
     """The links over this piece of text (a span such as "Smith et al., 2020" can carry two: name and year)."""
-    hits = [i for i, lk in enumerate(links)
-            if (lk["from"] & r).get_area() > 0.4 * min(lk["from"].get_area(), r.get_area() or 1)]
+    hits = [i for i, lk in enumerate(links) if lk["from"].intersects(r)
+            and (lk["from"] & r).get_area() > 0.4 * min(lk["from"].get_area(), r.get_area() or 1)]
     return tuple(sorted(hits, key=lambda i: (links[i]["from"].y0, links[i]["from"].x0))) or None
 
 

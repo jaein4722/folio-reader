@@ -434,3 +434,49 @@ def test_spacing_accents_join_their_letters():
     assert _accents("(G¨ulc¸ehre & Bengio, 2013)") == "(Gülçehre & Bengio, 2013)"
     assert _accents("Sch¨olkopf and Erd˝os") == "Schölkopf and Erdős"
     assert _accents("don´t `quote'") == "don´t `quote'"                 # no accented letter: unchanged
+
+
+def test_the_formula_copy_holds_only_the_formula(tmp_path):
+    from snowlit import tr_pdf
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_text((72, 100), "a line above whose baseline runs through the formula box", fontsize=10)
+    p.insert_text((150, 108), "abc", fontsize=10, fontname="Symbol")       # the formula: Greek letters
+    p.draw_rect(pymupdf.Rect(150, 102, 170, 102.5), color=None, fill=0)     # and a bar over them
+    p.insert_text((72, 140), "text far below the formula", fontsize=10)
+    run = pymupdf.Rect(149, 98, 172, 110)              # tall: the line above's baseline (y=100) is inside it
+    vec = tr_pdf._vector_copy(doc, 0, [run])
+    shapes = vec[0].get_drawings()
+    assert shapes and all(run.intersects(d["rect"]) or run.contains(d["rect"]) for d in shapes)
+    # the line above is not in the copy, though its baseline crosses the box: only the formula's own glyphs
+    pix = vec[0].get_pixmap(dpi=144, clip=pymupdf.Rect(150, 92, 172, 99.5))
+    assert min(pix.samples) > 200
+
+
+def test_svg_cut_keeps_images_defined_where_they_were_cut_away():
+    from snowlit.tr_pdf import _svg_only
+    png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAACklEQVR4nGP4DwABAQEAsTj2"
+           "FAAAAABJRU5ErkJggg==")
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" '
+           'height="200" viewBox="0 0 200 200"><defs></defs>'
+           f'<g transform="matrix(1,0,0,1,10,10)"><image id="image_1" width="1" height="1" '
+           f'xlink:href="data:image/png;base64,{png}"/></g>'
+           '<g transform="matrix(20,0,0,2,100,100)"><use xlink:href="#image_1" x="0" y="0" width="1" height="1"/>'
+           '</g></svg>')
+    out = _svg_only(svg, [pymupdf.Rect(95, 95, 130, 110)], [])
+    assert 'id="image_1"' in out and out.count("<image") == 1 and "#image_1" in out
+    page = pymupdf.open("pdf", pymupdf.open("svg", out.encode()).convert_to_pdf())[0]
+    assert page.get_image_info()                       # the image is still drawn where it was used
+
+
+def test_an_up_to_date_translated_pdf_does_no_page_work(client, monkeypatch):
+    tc, pid, calls, server = client
+    stream(tc, f"/api/papers/{pid}/stream/translate-blocks", {"page": 1})
+    from snowlit.ai import features
+    path, meta = features.translated_pdf(server.lib(), server.cfg(), pid)
+    assert path.exists() and meta["pages"] == {"1": meta["pages"]["1"]}
+
+    def no(*a, **k):
+        raise AssertionError("paragraphs were read for an up-to-date file")
+    monkeypatch.setattr(features, "page_paragraphs", no)
+    assert features.translated_pdf(server.lib(), server.cfg(), pid)[0] == path

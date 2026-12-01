@@ -570,17 +570,13 @@ TR_PDF_VERSION = 2  # bump when tr_pdf.py sets pages differently: translation.pd
 
 def translated_pdf(lib, cfg, pid):
     """translation.pdf in the paper's folder, brought up to date with the translated pages: new pages are set
-    into the existing file; a changed translation or setting rebuilds it from the original."""
+    into the existing file; a changed translation or setting rebuilds it from the original. When the file is up
+    to date nothing is read but the two small JSON records (the reader asks for it after every translated page)."""
     import pymupdf
     from .. import tr_pdf
     style = translation_style(cfg)
-    pages_cached = [int(k) for k, c in (lib.read_blob(pid, "ai/translate_blocks", {}) or {}).items() if _current(c, cfg)]
-    store = {}
-    for n in pages_cached:
-        c = page_translation(lib, pid, n, cfg)
-        if c:
-            store[n] = c
-    want = {n: c["at"] for n, c in store.items() if c.get("raw")}
+    cache = lib.read_blob(pid, "ai/translate_blocks", {}) or {}
+    want = {int(k): c["at"] for k, c in cache.items() if _current(c, cfg) and c.get("raw")}
     meta = lib.read_blob(pid, "ai/translated_pdf", {}) or {}
     built = {int(k): v for k, v in (meta.get("pages") or {}).items()}
     path = lib.derived_path(pid, "translation.pdf")
@@ -593,14 +589,22 @@ def translated_pdf(lib, cfg, pid):
     else:
         kept = dict(meta.get("kept") or {})
     doc = pymupdf.open(path if fresh else lib.pdf_path(pid))
+    changed = not fresh
     for n in sorted(set(want) - set(built)):
-        paras, _w, _h = page_paragraphs(lib.pdf_path(pid), n)
-        c = store[n]
+        paras, _w, _h = page_paragraphs(lib.pdf_path(pid), n)        # once per page, for both steps
+        c = page_translation(lib, pid, n, cfg, paras)
+        if not c or not c.get("raw"):
+            continue                    # the page's paragraphs were found differently since: translated again later
         res = tr_pdf.set_page(doc, n - 1, paras, {k: v for k, v in c["raw"].items() if k not in (c.get("bad") or [])})
         built[n] = c["at"]
         kept[str(n)] = res["kept"] + [b for b in c.get("bad") or [] if b not in res["kept"]]
+        changed = True
+    if not changed:
+        return path, meta
     doc.subset_fonts()
-    lib.write_bytes(pid, "translation.pdf", doc.tobytes(garbage=3, deflate=True))
+    # garbage=1 drops what the pages no longer use; deduplicating objects (garbage=3) took seconds per paper and
+    # made the file no smaller
+    lib.write_bytes(pid, "translation.pdf", doc.tobytes(garbage=1, deflate=True))
     meta = {"v": TR_PDF_VERSION, "style": style, "pages": {str(k): v for k, v in built.items()}, "kept": kept}
     lib.write_blob(pid, "ai/translated_pdf", meta)
     return path, meta
