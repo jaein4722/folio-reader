@@ -238,10 +238,10 @@ def job_summary3(lib, cfg, pid) -> Job:
 
 def job_summary(lib, cfg, pid) -> Job:
     return Job(_provider_for(cfg, "summary"), _sys(cfg), [Msg("user",
-        "Write a structured summary of this paper in Markdown with these sections (use ### headings):\n"
-        "문제 설정 / 핵심 아이디어 / 방법 / 실험과 결과 / 한계 / 기여.\n"
-        "Explain what the paper claims and which analyses or experiments support each claim. Under '방법', "
-        "explain the pipeline step by step and define important symbols. Under '실험과 결과', name datasets, "
+        "Write a structured summary of this paper in Markdown with these sections, as ### headings written in "
+        f"{_lang(cfg)}: Problem / Key idea / Method / Experiments and results / Limitations / Contributions.\n"
+        "Explain what the paper claims and which analyses or experiments support each claim. Under Method, "
+        "explain the pipeline step by step and define important symbols. Under Experiments and results, name datasets, "
         "baselines and the main numbers, and point to where they are shown (e.g. 'Table 2', 'Fig. 4', "
         "'§4.2') together with the page [p.N]. Be concrete and concise; skip filler.\n\n" + paper_context(lib, pid))],
         max_tokens=6000, finish=_cache_finish(lib, pid, "summary"), lock=f"{pid}:summary")

@@ -14,7 +14,7 @@ re-lookups, identifier checks).
   "check now" button. The `.deb` and the portable zip only say that a new version is out.
 - **English interface.** Settings → Language: follow the system, 한국어 or English. Server messages, the extension
   and the desktop app's start page follow it; answers and translations default to the interface language when no
-  language is set. Failed lookups stored in the library are kept as message keys, so they read in either language
+  language is set, and the detailed summary names its sections in the answer language. Failed lookups stored in the library are kept as message keys, so they read in either language
   (ones stored by older versions stay as written).
 - Settings move to the system's place for app settings (macOS `~/Library/Application Support/Snowlit`, Windows
   `%APPDATA%\Snowlit`; Linux stays `~/.config/snowlit`), copied once from `~/.config/snowlit`, which is left as

@@ -15,7 +15,7 @@ HANGUL = re.compile(r"[가-힣]")
 # answer/translation language passed to prompts, the Korean "References" heading the PDF reader detects,
 # and the Layer 0 patterns that recognise a request to change bibliographic data.
 ALLOWED = {
-    "ai/features.py": re.compile(r'^\s*"[가-힣]+": "|문제 설정 / 핵심 아이디어|Under \'(방법|실험과 결과)\'|'
+    "ai/features.py": re.compile(r'^\s*"[가-힣]+": "|'
                                  r'양자화\(quantization\)'),
     "references.py": re.compile(r"참고\\s\*문헌"),
     "paragraphs.py": re.compile(r"참고\\s\*문헌|\[가-힣\]"),  # patterns: the Korean references heading, Hangul as prose

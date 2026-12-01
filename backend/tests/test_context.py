@@ -71,3 +71,14 @@ def test_highlights_anchor_across_ligatures():
     page = "We deﬁne Internal Covariate Shift as the change in the distribution of network activations."
     kept = _anchor([{"text": "We define Internal Covariate Shift as the change in the distribution", "category": "method"}], [page])
     assert len(kept) == 1 and kept[0]["page"] == 1
+
+
+def test_summary_sections_are_named_in_the_answer_language(tmp_path):
+    from snowlit import config, i18n
+    from snowlit.ai.features import job_summary
+    L, pid = paper(tmp_path, ["Intro text. " * 20])
+    i18n.set_language("en")
+    prompt = job_summary(L, config.DEFAULT, pid).messages[0].content
+    assert "### headings written in English" in prompt and not re.search(r"[가-힣]", prompt.split("\n\n")[0])
+    i18n.set_language("ko")
+    assert "written in 한국어" in job_summary(L, config.DEFAULT, pid).messages[0].content
