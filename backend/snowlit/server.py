@@ -613,7 +613,7 @@ async def provider_status(request: Request):
     return out
 
 
-# ---------------- ChatGPT sign-in (server-wide, tokens in ~/.config/snowlit/auth) ----------------
+# ---------------- ChatGPT sign-in (server-wide, tokens in the secret store) ----------------
 class RedirectIn(BaseModel):
     redirect_url: str
 

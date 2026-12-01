@@ -6,8 +6,8 @@ registration, OAuth authorization code + PKCE with a 127.0.0.1 loopback callback
 ID-token validation, rotating refresh tokens, and streaming inference through the
 public `POST https://api.openai.com/v1/responses` (never ChatGPT's backend-api).
 
-No CLI binary is involved. Credentials are per machine, stored with owner-only
-permissions in `config.auth_dir()/chatgpt.json`, never in the library folder.
+No CLI binary is involved. Credentials are per machine, kept
+in the OS secret store (secret_store.py, file fallback), never in the library folder.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import httpx
 import jwt
 
-from .. import config
+from .. import config, secret_store
 from .providers import Msg, Provider, ProviderError, _sse
 from ..i18n import t as tr
 
@@ -87,29 +87,32 @@ class ChatGPTAuth:
         self._models: tuple[float, str, list] | None = None
 
     # ------------------------------------------------------------ storage
-    def _path(self) -> Path:  # not cached: SNOWLIT_CONFIG may change (tests)
+    # The sign-in (tokens, client id, host id) is one JSON value in the secret store (secret_store.py).
+    # Versions up to 0.2 kept it in auth/chatgpt.json next to config.json: it moves on first use.
+    STORE_NAME = "chatgpt"
+
+    def _old_file(self) -> Path:  # not cached: SNOWLIT_CONFIG may change (tests)
         return config.auth_dir() / "chatgpt.json"
 
     def _load(self) -> dict:
+        raw = secret_store.get(self.STORE_NAME)
+        if raw:
+            try:
+                return json.loads(raw)
+            except json.JSONDecodeError:
+                return {}
+        old = self._old_file()
         try:
-            return json.loads(self._path().read_text(encoding="utf-8"))
+            d = json.loads(old.read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
             return {}
+        self._save(d)
+        if old.parent.parent != Path(config.LEGACY_DIR).expanduser() or config.config_dir() == old.parent.parent:
+            old.unlink(missing_ok=True)  # moved; an older version's own folder is left alone
+        return d
 
     def _save(self, d: dict) -> None:
-        p = self._path()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.chmod(p.parent, 0o700)
-        except OSError:
-            pass
-        tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(d, f, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, p)
+        secret_store.set(self.STORE_NAME, json.dumps(d))
 
     def _host_id(self, d: dict) -> str:
         if not d.get("host_id"):
