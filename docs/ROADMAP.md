@@ -150,6 +150,13 @@ verifier and router that already ship were checked live for 0.2.0), 5 (needs its
     equation-recognition models.
 29. Overleaf companion (docs/OVERLEAF_COMPANION.md), after the citation-check groundwork.
 
+32. Token usage log (owner's request, low priority): every model call records feature, connection, model,
+    input/output tokens and time. Tokens come from each provider's own report (ChatGPT Responses completion
+    event, Anthropic and OpenAI-compatible stream usage, the Claude CLI's stream-json result); a provider that
+    reports nothing is logged as unknown, never as 0. Per-machine, in the config folder as plain JSONL (never in
+    the synced library), old entries folded into monthly totals so the file stays small. Totals per connection,
+    feature and period in Settings, and readable through MCP.
+
 ## Decisions pending
 
 - License: **AGPL-3.0** when the project goes public (decided 2026-12-01: it matches PyMuPDF's license and
