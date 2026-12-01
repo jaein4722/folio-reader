@@ -48,14 +48,78 @@ These decide trade-offs. When a feature conflicts with one, change the feature.
 11. **Written as if public.** The repository may become public at any time: no secrets, personal data, local
     absolute paths or machine-specific config in commits; check licenses of anything vendored or ported.
 
-## Git rules (strict)
+## Development strategy
 
+This repository follows GitHub Flow. If `AGENTS.local.md` exists in the root of the main checkout (the first
+path in `git worktree list`), read it as well: it holds maintainer-only notes and is never committed.
+
+- `main` is the release-ready default branch. Never commit to it directly and never force-push it.
+- Each change gets a short-lived, descriptive branch from the latest `origin/main`: `feat/<topic>` for
+  user-facing features, `fix/<topic>` for bug fixes, `chore/<topic>` for tooling, build or cleanup work,
+  `docs/<topic>` for documentation only. Keep unrelated work on separate branches. No long-lived `develop`,
+  `release/*` or `hotfix/*` branches; urgent fixes use the same branch-and-pull-request flow.
+- Work that runs in parallel (several people or agent sessions) uses one worktree per branch:
+  `git worktree add .worktrees/<topic> -b feat/<topic> origin/main` (add `.worktrees/` to
+  `.git/info/exclude`). Never switch branches in a checkout someone else is working in, and keep the main
+  checkout clean on `main`.
+- Delete a branch (and its worktree) once its pull request is merged.
+
+### Commits
+
+- Commit often on your branch; local commits need no separate approval. One topic per commit; squash noisy
+  intermediate commits before merging when practical.
 - Commits must be authored by the repository owner. **Never add AI attribution** — no `Co-Authored-By` lines
   for an AI, no "Generated with …" footers, no agent session links — to commits, PR titles or PR bodies.
-- Do not commit or push unless asked. Never force-push `main`.
 - Commit messages: one short subject line in the imperative ("Add trash for deleted papers"). Add a body
   of a line or two only when the reason is not obvious from the change; never a bullet list of what changed
   (the diff shows that).
+
+### Push and pull request approval
+
+Never push a branch or tag, or open, update or merge a pull request, without explicit approval for that action
+from the person directing the work. Instructions to work on a change, commit it, follow this workflow or
+prepare a release are not approval. This also applies to draft pull requests.
+
+### Pull requests
+
+Write pull requests in English and target `main`. The title is imperative, sentence case, with no type prefix
+or trailing period, e.g. `Add BibTeX house styles and field corrections`.
+
+```markdown
+One or two sentences on what changes and why.
+
+- Main change and its user-visible effect.
+- Other notable change or behavior.
+
+Tested with:
+
+- `python -m pytest -q` - N passed.
+- `npm run build` - `backend/snowlit/web` rebuilt and committed.
+- Live: what was run against the real services or in the app (and a row in docs/LIVE_CHECKS.md).
+
+Closes #N.
+```
+
+- List only checks that were actually run, with their results.
+- Include `Closes #N` only when the pull request fully resolves that issue.
+- No `Title`, `Body` or changed-file sections: the pull request and its diff already show them.
+
+### Day-to-day workflow
+
+1. Check the current branch and working tree; preserve any uncommitted work, yours or anyone else's.
+2. `git fetch origin`, then create a branch (in its own worktree if another branch has work in progress)
+   from `origin/main`.
+3. Commit focused changes on that branch. After explicit approval, push it and open a pull request.
+4. Before merging: the tests pass (`cd backend && python -m pytest -q`); after a change in `frontend/src`,
+   `npm run build` and the rebuilt `backend/snowlit/web` are committed; `README.md` / `CHANGELOG.md` are
+   updated when user-facing behavior or setup changed; a new user-facing feature was run live once
+   (docs/LIVE_CHECKS.md); the pull request checks pass and review is done.
+
+### Repository safety
+
+Never commit `dist/`, `build/`, `.worktrees/`, `.env` or `.env.*`, `AGENTS.local.md` or other `*.local.md`
+notes, signing certificates or keys, API keys or tokens, or anything from a real library or config folder
+(papers, `~/.config/snowlit`). Use made-up names in docs and tests unless they are public examples.
 
 ## Layout
 
@@ -111,8 +175,8 @@ pushes to `main`: pytest on Ubuntu (Python 3.10 and 3.15) and macOS (3.15), Wind
 until it is supported; `npm ci && npm run build` must leave `backend/snowlit/web` unchanged (the build is
 deterministic with the lockfile); the versions in `backend/pyproject.toml`, `frontend/package.json` and
 `extension/manifest.json` must agree.
-A tag is a release: bump those three versions, add a `## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`,
-push a `v<version>` tag; `release.yml` runs the tests, builds the wheel/sdist and the extension zip, and
+A tag is a release, cut from `main` by the maintainer: bump those three versions, add a
+`## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`, push a `v<version>` tag; `release.yml` runs the tests, builds the wheel/sdist and the extension zip, and
 publishes a GitHub release (pre-release below 1.0). Running `release.yml` by hand is a dry run (files as an
 artifact, nothing published). Tag and push only when the owner asks.
 
