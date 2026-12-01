@@ -309,47 +309,159 @@ def _color(c: int) -> tuple[float, float, float]:
 
 
 def _vector_copy(doc: pymupdf.Document, pno: int, runs: list[pymupdf.Rect]) -> pymupdf.Document:
-    """The page drawn as paths only (no text objects, no pictures). Formula pieces are cut out of it with their
-    exact glyph boxes, so they look like the original and add no stray text to the page's text layer. A letter of
-    the text around a formula whose ink reaches into the formula's box (the "r" of "Var" before "[x]") is taken
-    out first, so no edge of it comes along."""
-    tmp = pymupdf.open()
-    tmp.insert_pdf(doc, from_page=pno, to_page=pno)
-    tp = tmp[0]
-    near = []
-    for b in tp.get_text("rawdict", flags=RAWDICT)["blocks"]:
+    """The page's formulas drawn as paths (no text objects): a one-page PDF to cut formula pieces from, so they
+    look like the original and add no stray text to the page's text layer. Only what lies in the formulas' boxes
+    is kept (_svg_only): it stays small, and a letter of the text around a formula whose ink reaches into the box
+    (the "r" of "Var" before "[x]") is left out, so no edge of it comes along."""
+    page = doc[pno]
+    zs = [(q.x0, q.y0, q.x1, q.y1) for q in runs]
+    own = []    # the formulas' own characters: those whose box centre is in a formula's box (as runs were made)
+    for b in page.get_text("rawdict", flags=RAWDICT)["blocks"]:
         for ln in b.get("lines", []):
             for sp in ln["spans"]:
                 for c in sp["chars"]:
-                    r = pymupdf.Rect(c["bbox"])
-                    mid = (r.tl + r.br) / 2
-                    if c["c"].strip() and any(q.intersects(r) for q in runs) and not any(q.contains(mid) for q in runs):
-                        near.append(mid)
-    for mid in near:  # a dot at the letter's centre removes that letter only, not a big symbol around it
-        tp.add_redact_annot(pymupdf.Rect(mid.x - 0.2, mid.y - 0.2, mid.x + 0.2, mid.y + 0.2))
-    if near:
-        tp.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
-    # pictures go (they would make the copy heavy); thin bars drawn as tiny images (a fraction bar in a
-    # Ghostscript-made PDF) stay, they are part of the formulas
-    pics = [pymupdf.Rect(i["bbox"]) for i in tp.get_image_info() if not _thin(pymupdf.Rect(i["bbox"]))]
-    for r in pics:
-        tp.add_redact_annot(r)
-    if pics:
-        tp.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_REMOVE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
-                            text=pymupdf.PDF_REDACT_TEXT_NONE)
-    svg = tp.get_svg_image(text_as_path=True)
+                    x0, y0, x1, y1 = c["bbox"]
+                    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+                    if c["c"].strip() and any(z[0] <= mx <= z[2] and z[1] <= my <= z[3] for z in zs):
+                        own.append(c["origin"])
+    svg = _svg_only(page.get_svg_image(text_as_path=True), runs, own)
     return pymupdf.open("pdf", pymupdf.open("svg", svg.encode()).convert_to_pdf())
+
+
+_SVG_NS, _XLINK_NS = "http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink"
+_NUM = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+_REF = re.compile(r"#([^)\s\"']+)")
+
+
+def _svg_only(svg: str, zones: list[pymupdf.Rect], origins: list[tuple[float, float]]) -> str:
+    """The page's SVG (as MuPDF writes it: glyphs as <use> at their origin, shapes as <path>/<rect>/<image>,
+    some in <g> groups) cut down to the formulas: the glyphs drawn at `origins` (a word of the line above whose
+    baseline runs through a tall formula's box is not one of them), the shapes whose box meets one of `zones`,
+    and the definitions they use."""
+    grid = {(round(x * 2), round(y * 2)) for x, y in origins}
+    import xml.etree.ElementTree as ET
+    ET.register_namespace("", _SVG_NS)
+    ET.register_namespace("xlink", _XLINK_NS)
+    root = ET.fromstring(svg)
+    zones = [(z.x0 - 0.8, z.y0 - 0.8, z.x1 + 0.8, z.y1 + 0.8) for z in zones]     # plain numbers: fast
+    tag = lambda el: el.tag.rsplit("}", 1)[-1]          # noqa: E731
+    href = "{%s}href" % _XLINK_NS
+
+    def matrix(el, m):
+        t = (el.get("transform") or "").strip()
+        if not t:
+            return m
+        if not t.startswith("matrix("):
+            return None                                    # another kind of transform: keep as it is
+        a, b, c, d, e, f = (float(v) for v in _NUM.findall(t)[:6])
+        A, B, C, D, E, F = m
+        return (A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F)
+
+    def box(m, pts):
+        xs = [m[0] * x + m[2] * y + m[4] for x, y in pts]
+        ys = [m[1] * x + m[3] * y + m[5] for x, y in pts]
+        return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+
+    def meets(r):
+        return any(r[0] <= z[2] and z[0] <= r[2] and r[1] <= z[3] and z[1] <= r[3] for z in zones)
+
+    def path_points(d):
+        pts, x, y, cmd, nums = [], 0.0, 0.0, "M", []
+        for tok in re.findall(r"[A-Za-z]|" + _NUM.pattern, d):
+            if tok.isalpha():
+                cmd = tok
+                continue
+            nums.append(float(tok))
+            if cmd == "H":
+                x = nums.pop()
+            elif cmd == "V":
+                y = nums.pop()
+            elif len(nums) == 2:
+                x, y = nums
+                nums = []
+            else:
+                continue
+            pts.append((x, y))
+        return pts
+
+    def wanted(el, m):
+        """Keep el (filtering a group's children in place)?"""
+        m2 = matrix(el, m)
+        if m2 is None:
+            return True
+        k = tag(el)
+        if k == "g":
+            for ch in list(el):
+                if not wanted(ch, m2):
+                    el.remove(ch)
+            return len(el) > 0
+        if k == "use":
+            if el.get("data-text") is None:
+                return True
+            x, y = float(el.get("x") or 0), float(el.get("y") or 0)
+            gx = round((m2[0] * x + m2[2] * y + m2[4]) * 2)
+            gy = round((m2[1] * x + m2[3] * y + m2[5]) * 2)
+            return any((gx + dx, gy + dy) in grid for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+        if k == "path":
+            r = box(m2, path_points(el.get("d") or ""))
+        elif k in ("rect", "image"):
+            x, y = float(el.get("x") or 0), float(el.get("y") or 0)
+            w, h = float(el.get("width") or 0), float(el.get("height") or 0)
+            r = box(m2, [(x, y), (x + w, y), (x, y + h), (x + w, y + h)])
+        else:
+            return True
+        return r is not None and meets(r)
+
+    defs = [ch for ch in root if tag(ch) == "defs"]
+    if not defs:
+        defs = [ET.SubElement(root, "{%s}defs" % _SVG_NS)]
+    # an image is defined where it is first drawn and used again further on: those may be needed as definitions
+    inline = {e.get("id"): e for ch in root if tag(ch) != "defs" for e in ch.iter() if e.get("id")}
+    for ch in list(root):
+        if tag(ch) != "defs" and not wanted(ch, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)):
+            root.remove(ch)
+    # only the definitions the kept elements use, and those they use in turn
+    by_id = {e.get("id"): d for df in defs for d in df for e in d.iter() if e.get("id")}   # id -> its top definition
+
+    def refs(el):
+        out = set()
+        for e in el.iter():
+            for k, v in e.attrib.items():
+                if k == href or v.startswith("url("):
+                    out.update(_REF.findall(v))
+        return out
+    need = set().union(*(refs(ch) for ch in root if tag(ch) != "defs")) if len(root) else set()
+    todo = list(need)
+    while todo:
+        i = todo.pop()
+        d = by_id.get(i, inline.get(i))
+        if d is not None:
+            for r in refs(d) - need:
+                need.add(r)
+                todo.append(r)
+    keep = {id(by_id[i]) for i in need if i in by_id}
+    for df in defs:
+        for d in list(df):
+            if id(d) not in keep:
+                df.remove(d)
+    present = {e.get("id") for e in root.iter() if e.get("id")}
+    for i in sorted(need - present):
+        if i in inline:                     # drawn in a part that was cut away, used in a part that was kept
+            el = inline[i]
+            el.attrib.pop("transform", None)
+            defs[0].append(el)
+    return ET.tostring(root, encoding="unicode")
 
 
 def _thin(r: pymupdf.Rect) -> bool:
     return r.height <= 2 and r.width >= 1 and r.width > 2 * r.height
 
 
-def _rules(page: pymupdf.Page) -> list[pymupdf.Rect]:
+def _rules(page: pymupdf.Page, drawn: list[pymupdf.Rect]) -> list[pymupdf.Rect]:
     """Thin horizontal strokes and bars, drawn as paths or as tiny images: fraction bars, the overline of a
     radical."""
     out = []
-    for r, img in [(d.get("rect"), False) for d in page.get_drawings()] + [
+    for r, img in [(d, False) for d in drawn] + [
             (pymupdf.Rect(i["bbox"]), True) for i in page.get_image_info()]:
         if r is not None and _thin(pymupdf.Rect(r)):
             q = pymupdf.Rect(r)
@@ -403,8 +515,10 @@ def set_page(doc: pymupdf.Document, pno: int, paras: list[dict], translations: d
     page = doc[pno]
     why: dict[str, str] = {}
     lines = _page_lines(page)
-    rules = _rules(page)
-    _floors(page, paras, lines)
+    drawn = [d["rect"] for d in page.get_cdrawings() if d.get("rect")]   # once: thousands on a drawn figure
+    drawn = [pymupdf.Rect(r) for r in drawn]
+    rules = _rules(page, drawn)
+    _floors(page, paras, lines, drawn)
     todo = []
     for p in paras:
         if not translations.get(p["id"]):
@@ -481,30 +595,40 @@ def set_page(doc: pymupdf.Document, pno: int, paras: list[dict], translations: d
     moved = {id(lk) for p, *_ in plans for grp in p["links"] for lk in grp}
     # The bars of the formulas that move (a pass of its own: removing drawings is slow on a page with a big
     # vector figure, so it runs only when there are bars, and only over them).
+    # One redaction pass (each pass rewrites the whole page, seconds on a page with a big vector figure): the
+    # formulas' bars, drawn as paths or tiny images, go with them; the original text goes.
     bars = [q for p, *_ in plans for r in p["runs"] for q in r.get("rules", [])]
-    if bars:
-        for q in bars:
-            page.add_redact_annot(q + (-0.3, -0.3, 0.3, 0.3))
-        page.apply_redactions(
-            images=pymupdf.PDF_REDACT_IMAGE_PIXELS if any(q.img for q in bars) else pymupdf.PDF_REDACT_IMAGE_NONE,
-            graphics=(pymupdf.PDF_REDACT_LINE_ART_NONE if all(q.img for q in bars)
-                      else pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED),
-            text=pymupdf.PDF_REDACT_TEXT_NONE)
+    for q in bars:
+        page.add_redact_annot(q + (-0.3, -0.3, 0.3, 0.3))
     # Remove the original text: a thin band through the letters of every piece of text inside a translated
     # paragraph, at its own baseline (so glyphs of a formula just above or below, whose boxes reach into the line,
     # are not touched, and a tall symbol on the line does not move the band off the words), plus each inline
     # formula's own box.
-    for r in runs:
-        page.add_redact_annot(r + (-0.3, -0.3, 0.3, 0.3))
+    marks = [r + (-0.3, -0.3, 0.3, 0.3) for r in runs]
     for b in page.get_text("dict", flags=DICT)["blocks"]:
         for ln in b.get("lines", []):
+            band = None   # the pieces of a line on one baseline and size make one band (each mark costs time)
             for sp in ln["spans"]:
                 x0, _y0, x1, _y1 = sp["bbox"]
                 base, size = sp["origin"][1], sp["size"]
                 mid = pymupdf.Point((x0 + x1) / 2, base - 0.35 * size)
-                if sp["text"].strip() and any(q.contains(mid) for q in boxes):
-                    page.add_redact_annot(pymupdf.Rect(x0, base - 0.5 * size, x1, base - 0.2 * size))
-    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
+                if not sp["text"].strip() or not any(q.contains(mid) for q in boxes):
+                    continue
+                r = pymupdf.Rect(x0, base - 0.5 * size, x1, base - 0.2 * size)
+                if band is not None and abs(band.y0 - r.y0) < 0.3 and abs(band.y1 - r.y1) < 0.3:
+                    band |= r
+                else:
+                    if band is not None:
+                        marks.append(band)
+                    band = r
+            if band is not None:
+                marks.append(band)
+    for r in marks:
+        page.add_redact_annot(r)
+    page.apply_redactions(
+        images=pymupdf.PDF_REDACT_IMAGE_PIXELS if any(q.img for q in bars) else pymupdf.PDF_REDACT_IMAGE_NONE,
+        graphics=(pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED if any(not q.img for q in bars)
+                  else pymupdf.PDF_REDACT_LINE_ART_NONE))
     # Redaction goes by a glyph's font box, which for a big math symbol (a hat, a sum) reaches far beyond its ink:
     # a glyph outside the translated paragraphs that went with a neighbouring line is drawn back as it was.
     left = {(c, round(r.x0, 1), round(r.y0, 1)) for c, r in _glyphs(page, boxes + runs)}
@@ -515,7 +639,7 @@ def set_page(doc: pymupdf.Document, pno: int, paras: list[dict], translations: d
     overlay = pymupdf.open()
     ov = overlay.new_page(width=page.rect.width, height=page.rect.height)
     if lost:
-        full = _vector_copy(snapshot, 0, [])
+        full = _vector_copy(snapshot, 0, [r for _c, r in lost])
         for _c, r in lost:
             ov.show_pdf_page(r + (-0.2, -0.2, 0.2, 0.2), full, 0, clip=r + (-0.2, -0.2, 0.2, 0.2))
     for lk in page.get_links():
@@ -549,7 +673,7 @@ def set_page(doc: pymupdf.Document, pno: int, paras: list[dict], translations: d
             tw.write_text(page, color=color)
 
     if lost or vec:
-        page.show_pdf_page(page.rect, overlay, 0)
+        page = _stamp(doc, page, overlay)
     for lk in links:  # links outside the translated paragraphs go back where they were
         if id(lk) not in moved and not any(_inside(lk["from"], p) for p, *_ in plans):
             page.insert_link(_clean(lk))
@@ -562,15 +686,46 @@ def set_page(doc: pymupdf.Document, pno: int, paras: list[dict], translations: d
 
 def _glyphs(page: pymupdf.Page, away: list[pymupdf.Rect]) -> list[tuple[str, pymupdf.Rect]]:
     """The page's glyphs (character, exact box) whose centre is in none of the rects `away`."""
+    zs = [(q.x0, q.y0, q.x1, q.y1) for q in away]
     out = []
     for b in page.get_text("rawdict", flags=RAWDICT)["blocks"]:
         for ln in b.get("lines", []):
             for sp in ln["spans"]:
                 for c in sp["chars"]:
-                    r = pymupdf.Rect(c["bbox"])
-                    if c["c"].strip() and not r.is_empty and not any(q.contains((r.tl + r.br) / 2) for q in away):
-                        out.append((c["c"], r))
+                    x0, y0, x1, y1 = c["bbox"]
+                    if not c["c"].strip() or x1 <= x0 or y1 <= y0:
+                        continue
+                    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+                    if not any(z[0] <= mx <= z[2] and z[1] <= my <= z[3] for z in zs):
+                        out.append((c["c"], pymupdf.Rect(x0, y0, x1, y1)))
     return out
+
+
+def _stamp(doc: pymupdf.Document, page: pymupdf.Page, overlay: pymupdf.Document) -> pymupdf.Page:
+    """Put the overlay page over the page. show_pdf_page scans all of the target page's resources to name the new
+    form (seconds on a page whose figure is thousands of nested forms); so the form is made on a blank page of
+    the same size and only referenced from the page, under a name of its own."""
+    plain = (page.rotation == 0 and page.cropbox == page.mediabox and page.mediabox.x0 == 0 == page.mediabox.y0)
+    if not plain:
+        page.show_pdf_page(page.rect, overlay, 0)
+        return page
+    pno = page.number
+    doc.new_page(-1, width=page.rect.width, height=page.rect.height)
+    helper = doc[-1]
+    helper.show_pdf_page(helper.rect, overlay, 0)
+    name, xref = next((x[1], x[0]) for x in helper.get_xobjects() if x[2] == 0)   # the form the page draws
+    content = b"".join(doc.xref_stream(c) for c in helper.get_contents())
+    doc.delete_page(-1)
+    page = doc[pno]                      # (adding and removing a page leaves the old page object behind)
+    tag = f"SnowlitTr{xref}"
+    doc.xref_set_key(page.xref, f"Resources/XObject/{tag}", f"{xref} 0 R")
+    head, tail = doc.get_new_xref(), doc.get_new_xref()
+    for x, data in ((head, b"q\n"), (tail, b"\nQ\n" + content.replace(f"/{name} ".encode(), f"/{tag} ".encode()))):
+        doc.update_object(x, "<<>>")
+        doc.update_stream(x, data)
+    old = [f"{c} 0 R" for c in page.get_contents()]
+    doc.xref_set_key(page.xref, "Contents", "[" + " ".join([f"{head} 0 R"] + old + [f"{tail} 0 R"]) + "]")
+    return doc[pno]
 
 
 def _orphan_formula_row(p: dict) -> bool:
@@ -579,15 +734,14 @@ def _orphan_formula_row(p: dict) -> bool:
                for l in p["lines"])
 
 
-def _floors(page: pymupdf.Page, paras: list[dict], lines: list[pymupdf.Rect]) -> None:
+def _floors(page: pymupdf.Page, paras: list[dict], lines: list[pymupdf.Rect], drawn: list[pymupdf.Rect]) -> None:
     """For each box of each paragraph, the lowest its translation's letters may reach (p["floors"]): above the
     next text line, picture or drawing below it in its column, with a little air. Within its own box a
     paragraph may come close to what follows; past its box (growing into empty space) it keeps a line's gap."""
     H = page.rect.height
     things = [(r, min(r.y0, r.base - 0.88 * r.size)) for r in lines]
     things += [(pymupdf.Rect(i["bbox"]), i["bbox"][1]) for i in page.get_image_info()]
-    things += [(pymupdf.Rect(d["rect"]), d["rect"].y0) for d in page.get_drawings()
-               if d.get("rect") and d["rect"].width < 0.8 * page.rect.width]
+    things += [(d, d.y0) for d in drawn if d.width < 0.8 * page.rect.width]
     for p in paras:
         own = [pymupdf.Rect(b) for b in p["boxes"]]
         s = p["size"]
