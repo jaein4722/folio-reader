@@ -21,6 +21,10 @@ def ev(o): print(json.dumps(o), flush=True)
 ev({"type": "system", "subtype": "init"})
 if os.environ.get("FAKE_MODE") == "error":
     ev({"type": "result", "is_error": True, "result": "Not logged in"}); sys.exit(1)
+if os.environ.get("FAKE_MODE") == "linger":  # an error, then the program keeps running
+    import time
+    open(os.environ["ARGS_LOG"] + ".pid", "w").write(str(os.getpid()))
+    ev({"type": "result", "is_error": True, "result": "Not logged in"}); time.sleep(60)
 ev({"type": "stream_event", "event": {"type": "content_block_start", "content_block": {"type": "thinking"}}})
 for t in ["안녕", "하세요", " [p.2]"]:
     ev({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": t}}})
@@ -34,8 +38,12 @@ def fakebin(tmp_path, monkeypatch):
     d = tmp_path / "bin"
     d.mkdir()
     for name, src in [("claude", FAKE_CLAUDE)]:
+        if os.name == "nt":  # no shebangs: a .cmd shim, like the one npm installs for `claude`
+            (d / f"{name}.py").write_text(src.replace("#!PYTHON", ""), encoding="utf-8")
+            (d / f"{name}.cmd").write_text(f'@"{sys.executable}" "%~dp0{name}.py" %*\r\n', encoding="utf-8")
+            continue
         p = d / name
-        p.write_text(src.replace("#!PYTHON", "#!" + sys.executable))
+        p.write_text(src.replace("#!PYTHON", "#!" + sys.executable), encoding="utf-8")
         p.chmod(p.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{d}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("ARGS_LOG", str(tmp_path / "args.json"))
@@ -57,23 +65,62 @@ def test_claude_stream_lean(fakebin, monkeypatch):
     p = make_provider({"type": "claude_cli", "lean": True, "model": "sonnet"})
     evs = asyncio.run(collect(p))
     assert deltas(evs) == "안녕하세요 [p.2]"
-    args = json.loads((fakebin / "args.json").read_text())
+    args = json.loads((fakebin / "args.json").read_text(encoding="utf-8"))
     assert "--include-partial-messages" in args and "stream-json" in args
     assert "--strict-mcp-config" in args and "--no-session-persistence" in args
     assert args[args.index("--tools") + 1] == ""  # no tools without images
     asyncio.run(collect(p, images=[b"x"]))
-    args = json.loads((fakebin / "args.json").read_text())
+    args = json.loads((fakebin / "args.json").read_text(encoding="utf-8"))
     assert args[args.index("--tools") + 1] == "Read"
     monkeypatch.setenv("FAKE_MODE", "error")
     with pytest.raises(ProviderError, match="Not logged in"):
         asyncio.run(collect(p))
 
 
+def test_a_command_still_running_is_ended_when_reading_stops(fakebin, monkeypatch):
+    import tempfile
+    import time
+    tmp = fakebin / "tmp"
+    tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp))
+    monkeypatch.setenv("FAKE_MODE", "linger")
+    pidfile, running_at_cleanup = fakebin / "args.json.pid", []
+    rmtree = tempfile.TemporaryDirectory._rmtree
+
+    def check_then_rmtree(cls, *a, **kw):  # Windows can't remove the folder of a running program
+        running_at_cleanup.append(pidfile.exists() and _alive(int(pidfile.read_text(encoding="utf-8"))))
+        return rmtree.__func__(cls, *a, **kw)
+    monkeypatch.setattr(tempfile.TemporaryDirectory, "_rmtree", classmethod(check_then_rmtree))
+    t0 = time.time()
+    with pytest.raises(ProviderError, match="Not logged in"):  # the error, not a failed folder cleanup
+        asyncio.run(collect(make_provider({"type": "claude_cli"})))
+    assert time.time() - t0 < 20  # ended, not waited for
+    assert running_at_cleanup == [False]  # the program itself had ended (not just a .cmd shim)
+    assert list(tmp.iterdir()) == []  # its working folder is gone (on Windows only once it has ended)
+
+
+def _alive(pid: int) -> bool:
+    if os.name == "nt":
+        import subprocess
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True,
+                             encoding="oem", errors="replace").stdout  # the console's code page
+        return str(pid) in out
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:  # a child that ended but was not reaped yet is not running
+        return os.waitpid(pid, os.WNOHANG) == (0, 0)
+    except ChildProcessError:
+        return True
+
+
 def test_custom_cli_streams_stdout(tmp_path):
     p = make_provider({"type": "custom_cli", "command": f"{sys.executable} -c \"import sys; d=sys.stdin.read(); print('A'); print('B {{model}}'.format())\"",
                        "model": "m1"})
     assert deltas(asyncio.run(collect(p))) == "A\nB m1\n"  # {model} substituted
-    p2 = make_provider({"type": "custom_cli", "command": "cat"})  # echoes the prompt back
+    echo = f"{sys.executable} -c \"import sys; print(sys.stdin.read())\""  # echoes the prompt back
+    p2 = make_provider({"type": "custom_cli", "command": echo})
     assert "hi" in deltas(asyncio.run(collect(p2)))
 
 
@@ -89,7 +136,17 @@ def test_preview():
     assert s.startswith("claude -p --output-format stream-json") and "--effort low" in s and "<짧은 시스템 프롬프트>" in s
     assert preview({"type": "openai"}) is None
     with pytest.raises(ProviderError):
-        preview({"type": "claude_cli", "extra_args": "'unclosed"})
+        preview({"type": "claude_cli", "extra_args": '"unclosed'})
+
+
+def test_split_follows_the_users_shell():
+    assert P._split("a 'b c' d\\ e", windows=False) == ["a", "b c", "d e"]
+    # Windows: paths keep their backslashes; quotes group, \" is a literal quote
+    assert P._split(r'C:\Tools\x.exe --a "C:\Program Files\y" \"q\" ""', windows=True) == [
+        r"C:\Tools\x.exe", "--a", r"C:\Program Files\y", '"q"', ""]
+    assert P._split(r'"ends in slash\\" x', windows=True) == ["ends in slash\\", "x"]
+    with pytest.raises(ProviderError):
+        P._split('"open', windows=True)
 
 
 def _mock_async_client(monkeypatch, handler):

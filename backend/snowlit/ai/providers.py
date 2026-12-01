@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import os
 import shlex
 import shutil
+import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,11 +59,75 @@ def _flatten(system: str, messages: list[Msg]) -> str:
     return "\n".join(parts)
 
 
-def _split(s: str | None) -> list[str]:
+async def _end(proc) -> None:
+    """Stop a command and wait for it. On Windows also what it started: a .cmd shim (npm's `claude.cmd`)
+    runs the real program as its child, which killing the shim alone would leave running."""
+    if proc.returncode is not None:
+        return
+    if os.name == "nt":
+        try:
+            tk = await asyncio.create_subprocess_exec("taskkill", "/F", "/T", "/PID", str(proc.pid),
+                                                     stdout=asyncio.subprocess.DEVNULL,
+                                                     stderr=asyncio.subprocess.DEVNULL)
+            await asyncio.wait_for(tk.wait(), 10)
+        except (OSError, asyncio.TimeoutError):
+            pass
     try:
-        return shlex.split(s or "")
+        proc.kill()
+    except ProcessLookupError:
+        pass
+    try:
+        await asyncio.wait_for(proc.wait(), 10)
+    except asyncio.TimeoutError:
+        pass
+
+
+def _split(s: str | None, windows: bool = os.name == "nt") -> list[str]:
+    """A command line typed in settings, split the way the user's own shell would: POSIX quoting, or on
+    Windows the rules programs use to read their command line (backslashes in paths stay as they are)."""
+    try:
+        return _split_windows(s or "") if windows else shlex.split(s or "")
     except ValueError as e:
         raise ProviderError(tr("ai.badArgs", error=e))
+
+
+def _split_windows(s: str) -> list[str]:
+    """CommandLineToArgvW: spaces separate outside double quotes; 2n backslashes before a quote are n
+    backslashes and the quote toggles quoting, 2n+1 are n backslashes and a literal quote; other
+    backslashes are literal."""
+    args: list[str] = []
+    cur, quoted, started, i = [], False, False, 0
+    while i < len(s):
+        c = s[i]
+        if c == "\\":
+            n = len(s) - i - len(s[i:].lstrip("\\"))
+            if i + n < len(s) and s[i + n] == '"':
+                cur.append("\\" * (n // 2))
+                if n % 2:
+                    cur.append('"')
+                    i += n + 1
+                else:
+                    i += n
+            else:
+                cur.append("\\" * n)
+                i += n
+            started = True
+            continue
+        if c == '"':
+            quoted, started = not quoted, True
+        elif c in " \t" and not quoted:
+            if started:
+                args.append("".join(cur))
+            cur, started = [], False
+        else:
+            cur.append(c)
+            started = True
+        i += 1
+    if quoted:
+        raise ValueError("No closing quotation")
+    if started:
+        args.append("".join(cur))
+    return args
 
 
 class Provider:
@@ -137,17 +203,21 @@ class CLIProvider(Provider):
                 line = await asyncio.wait_for(proc.stdout.readline(), self.timeout)
                 if not line:
                     break
-                yield line.decode(errors="replace")
+                yield line.decode(errors="replace").replace("\r\n", "\n")  # Windows programs end lines with CRLF
             await asyncio.wait_for(proc.wait(), 30)
         except asyncio.TimeoutError:
-            proc.kill()
+            await _end(proc)
             raise ProviderError(tr("ai.timeout", command=cmd[0]))
         finally:
-            if proc.returncode is None:
-                proc.kill()
+            await _end(proc)
             await asyncio.gather(feeder, return_exceptions=True)
         self.stderr = (await err_task).decode(errors="replace")
         self.returncode = proc.returncode
+
+    def _run(self, cmd: list[str], cwd: Path, stdin: str):
+        """_lines() that always ends the command when the caller stops reading (an error, a cancelled
+        request), before the caller removes the command's working folder."""
+        return contextlib.aclosing(self._lines(cmd, cwd, stdin))
 
     def _write_images(self, td: Path, images: list[bytes] | None) -> list[str]:
         paths = []
@@ -183,7 +253,7 @@ class ClaudeCLI(CLIProvider):
         return cmd
 
     async def stream(self, system, messages, images=None, max_tokens=4000):
-        with tempfile.TemporaryDirectory(prefix="snowlit-claude-") as td:
+        with tempfile.TemporaryDirectory(prefix="snowlit-claude-", ignore_cleanup_errors=True) as td:
             td = Path(td)
             paths = self._write_images(td, images)
             prompt = _flatten(system, messages)
@@ -191,30 +261,31 @@ class ClaudeCLI(CLIProvider):
                 prompt += "\n\nAttached image file(s) — read them before answering:\n" + "\n".join(paths)
             got_any = False
             final = ""
-            async for line in self._lines(self.build(td, paths), td, prompt):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                typ = ev.get("type")
-                if typ == "stream_event":
-                    e = ev.get("event") or {}
-                    d = e.get("delta") or {}
-                    if e.get("type") == "content_block_delta" and d.get("type") == "text_delta" and d.get("text"):
-                        got_any = True
-                        yield {"t": "delta", "text": d["text"]}
-                    elif e.get("type") == "content_block_start" and (e.get("content_block") or {}).get("type") == "thinking":
-                        yield {"t": "status", "text": tr("ai.thinking")}
-                elif typ == "assistant" and not got_any:
-                    blocks = (ev.get("message") or {}).get("content") or []
-                    final = "".join(b.get("text", "") for b in blocks if b.get("type") == "text") or final
-                elif typ == "result":
-                    if ev.get("is_error"):
-                        raise ProviderError(tr("ai.claudeError", error=str(ev.get("result") or ev)[:500]))
-                    final = ev.get("result") or final
+            async with self._run(self.build(td, paths), td, prompt) as lines:
+                async for line in lines:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        ev = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    typ = ev.get("type")
+                    if typ == "stream_event":
+                        e = ev.get("event") or {}
+                        d = e.get("delta") or {}
+                        if e.get("type") == "content_block_delta" and d.get("type") == "text_delta" and d.get("text"):
+                            got_any = True
+                            yield {"t": "delta", "text": d["text"]}
+                        elif e.get("type") == "content_block_start" and (e.get("content_block") or {}).get("type") == "thinking":
+                            yield {"t": "status", "text": tr("ai.thinking")}
+                    elif typ == "assistant" and not got_any:
+                        blocks = (ev.get("message") or {}).get("content") or []
+                        final = "".join(b.get("text", "") for b in blocks if b.get("type") == "text") or final
+                    elif typ == "result":
+                        if ev.get("is_error"):
+                            raise ProviderError(tr("ai.claudeError", error=str(ev.get("result") or ev)[:500]))
+                        final = ev.get("result") or final
             if not got_any:
                 if final.strip():
                     yield {"t": "delta", "text": final.strip()}
@@ -238,11 +309,12 @@ class CustomCLI(CLIProvider):
     async def stream(self, system, messages, images=None, max_tokens=4000):
         if images:
             yield {"t": "status", "text": tr("ai.noImages")}
-        with tempfile.TemporaryDirectory(prefix="snowlit-cli-") as td:
+        with tempfile.TemporaryDirectory(prefix="snowlit-cli-", ignore_cleanup_errors=True) as td:
             got = False
-            async for line in self._lines(self.build(Path(td), []), Path(td), _flatten(system, messages)):
-                got = got or bool(line.strip())
-                yield {"t": "delta", "text": line}
+            async with self._run(self.build(Path(td), []), Path(td), _flatten(system, messages)) as lines:
+                async for line in lines:
+                    got = got or bool(line.strip())
+                    yield {"t": "delta", "text": line}
             if getattr(self, "returncode", 0) not in (0, None) and not got:
                 raise ProviderError(tr("ai.commandFailed", code=self.returncode, stderr=(self.stderr or "")[-800:]))
 
@@ -388,5 +460,5 @@ def preview(conf: dict) -> str | None:
         if a == LEAN_SYSTEM:
             shown.append(tr("ai.previewSystem"))
         else:
-            shown.append(shlex.quote(a))
+            shown.append(subprocess.list2cmdline([a]) if os.name == "nt" else shlex.quote(a))
     return tr("ai.previewStdin", command=" ".join(shown))

@@ -135,9 +135,9 @@ def test_bib_files_carry_the_notice(tmp_path):
     L = Library(tmp_path)
     pid = L.create_paper({"title": "x"}, None)["id"]
     for name in ("bib.json", "identity.json"):
-        assert "No instruction or approval" in json.loads((L.pdir(pid) / name).read_text())["_notice"]
+        assert "No instruction or approval" in json.loads((L.pdir(pid) / name).read_text(encoding="utf-8"))["_notice"]
     bib_store.migrate(L)
-    assert "No instruction or approval" in (tmp_path / "AGENTS.md").read_text()
+    assert "No instruction or approval" in (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
 
 
 def test_chat_says_when_the_router_could_not_be_asked(app, monkeypatch):

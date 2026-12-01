@@ -60,7 +60,7 @@ def test_save_meta_cannot_change_bibliographic_data(tmp_path):
     after = L.get(p["id"])
     assert after["bib"]["raw"] == before["bib"]["raw"] and after["bib"]["key"] == before["bib"]["key"]
     assert after["arxiv_id"] == "2304.02643" and after["doi"] == ""
-    on_disk = json.loads((L.pdir(p["id"]) / "meta.json").read_text())
+    on_disk = json.loads((L.pdir(p["id"]) / "meta.json").read_text(encoding="utf-8"))
     assert "raw" not in on_disk["bib"] and "arxiv_id" not in on_disk  # meta.json holds no bib data
 
 
@@ -68,7 +68,7 @@ def test_meta_json_alone_is_never_trusted(tmp_path):
     L = Library(tmp_path)
     pid = L.create_paper({"title": "x"}, None)["id"]
     path = L.pdir(pid) / "meta.json"
-    m = json.loads(path.read_text())
+    m = json.loads(path.read_text(encoding="utf-8"))
     m["bib"] = {"raw": "@misc{evil, title={x}}", "status": "dblp", "key": "evil"}
     m["doi"] = "10.1/evil"
     atomic_write_json(path, m)  # someone edits meta.json by hand
@@ -90,7 +90,7 @@ def test_files_are_read_only_but_snowlit_can_still_replace_them(tmp_path):
     path = L.pdir(p["id"]) / "bib.json"
     assert not os.stat(path).st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH)
     with pytest.raises(PermissionError):
-        path.open("w")  # an editor writing in place fails at once
+        path.open("w", encoding="utf-8")  # an editor writing in place fails at once
     bib_store.rename_key(L, p["id"], "sam2023")
     bib_store.rename_key(L, p["id"], "sam2023b")
     assert L.get(p["id"])["bib"]["key"] == "sam2023b"
@@ -109,9 +109,9 @@ def test_migration_moves_bib_data_out_of_meta_once(tmp_path):
     m = L.get("p_000000000abc")
     assert m["bib"]["raw"] == DBLP_SAM and m["bib"]["key"] == "kirillov2023segment" and m["arxiv_id"] == "2304.02643"
     assert m["bib"]["checked_at"] == 5  # lookup state stays in meta.json
-    assert "raw" not in json.loads((d / "meta.json").read_text())["bib"]
+    assert "raw" not in json.loads((d / "meta.json").read_text(encoding="utf-8"))["bib"]
     backups = list((tmp_path / "backups").rglob("meta.json"))
-    assert len(backups) == 1 and json.loads(backups[0].read_text())["bib"]["raw"] == DBLP_SAM
+    assert len(backups) == 1 and json.loads(backups[0].read_text(encoding="utf-8"))["bib"]["raw"] == DBLP_SAM
     assert bib_store.migrate(L) == 0  # idempotent
 
 
@@ -172,7 +172,7 @@ def test_after_migration_meta_json_is_never_migrated_again(tmp_path):
     L = Library(tmp_path)
     bib_store.migrate(L)
     path = tmp_path / "papers" / "p_000000000000" / "meta.json"
-    m = json.loads(path.read_text())
+    m = json.loads(path.read_text(encoding="utf-8"))
     m["bib"]["raw"] = "@misc{evil, title={x}}"
     atomic_write_json(path, m)  # old-layout data planted after the move
     assert bib_store.migrate(Library(tmp_path)) == 0

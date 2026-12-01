@@ -366,10 +366,10 @@ def test_old_custom_field_list_migrates_to_custom_preset(tmp_path, monkeypatch):
     import json as _json
     from snowlit import config
     monkeypatch.setenv("SNOWLIT_CONFIG", str(tmp_path / "c.json"))
-    (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume"]}))
+    (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume"]}), encoding="utf-8")
     c = config.load()
     assert c["bib_preset"] == "custom" and c["bib_fields"] == ["pages", "volume"]
-    (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume", "doi", "url"]}))
+    (tmp_path / "c.json").write_text(_json.dumps({"bib_fields": ["pages", "volume", "doi", "url"]}), encoding="utf-8")
     assert config.load()["bib_preset"] == "standard"
 
 
