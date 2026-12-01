@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowlit</title>
+<!-- Shown by the desktop app while the server starts, and when it can't. The app calls snowlitShow() through
+     webview eval; this page has no access to the app (no IPC). Strings live in locales/<lang>.json. -->
+<style>
+  :root { --bg: #f5f7fa; --ink: #1d2b38; --ink2: #566676; --line: #d9e1e8; --accent: #456882; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121c26; --ink: #e6ecf2; --ink2: #a5b4c2; --line: #26384a; --accent: #9db7cc; }
+  }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); display: grid; place-items: center; cursor: default;
+         font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI",
+               "Noto Sans CJK KR", sans-serif; -webkit-user-select: none; user-select: none; }
+  main { max-width: 480px; padding: 24px; text-align: center; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 14px; letter-spacing: .01em; }
+  .spin { width: 22px; height: 22px; margin: 0 auto 14px; border-radius: 50%; border: 2px solid var(--line);
+          border-top-color: var(--accent); animation: r .9s linear infinite; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  #msg { color: var(--ink2); margin: 0; white-space: pre-line; }
+  #detail { color: var(--ink2); font-size: 12px; margin-top: 12px; -webkit-user-select: text; user-select: text;
+            overflow-wrap: anywhere; }
+  .err .spin { display: none; }
+  .err #msg { color: var(--ink); }
+</style>
+</head>
+<body>
+<main id="box">
+  <h1>Snowlit</h1>
+  <div class="spin" aria-hidden="true"></div>
+  <p id="msg" role="status"></p>
+  <p id="detail"></p>
+</main>
+<script>
+  const pending = [];
+  let dict = null;
+  const t = (key, vars) => (dict[key] || key).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : m));
+  function render(key, vars, detail, isError) {
+    document.getElementById("box").className = isError ? "err" : "";
+    document.getElementById("msg").textContent = t(key, vars || {});
+    document.getElementById("detail").textContent = detail || "";
+  }
+  // Called by the app: snowlitShow("desktop.busy", {port: 8765}, "detail", true)
+  window.snowlitShow = (...args) => (dict ? render(...args) : pending.push(args));
+  (async () => {
+    const load = async (lang) => { const r = await fetch(`locales/${lang}.json`); if (!r.ok) throw 0; return r.json(); };
+    const base = await load("ko");  // Korean is the reference and the fallback
+    const lang = (navigator.language || "ko").slice(0, 2);
+    dict = base;
+    if (lang !== "ko") { try { dict = { ...base, ...(await load(lang)) }; } catch { /* no such locale */ } }
+    if (!pending.length) render("desktop.starting");
+    pending.splice(0).forEach((a) => render(...a));
+  })();
+</script>
+</body>
+</html>

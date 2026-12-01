@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "snowlit-page",
+  "description": "The Snowlit page from the local server may ask the app about updates. Nothing else.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*"
+    ]
+  },
+  "permissions": [
+    "allow-update-check",
+    "allow-update-download",
+    "allow-update-install"
+  ]
+}

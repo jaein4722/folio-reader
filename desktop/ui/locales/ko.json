@@ -1,0 +1,8 @@
+{
+  "desktop.starting": "서재를 여는 중이에요…",
+  "desktop.busy": "포트 {port}을(를) 다른 프로그램이 쓰고 있어요.\n그 프로그램을 끄거나, 설정 파일의 server.port를 다른 번호로 바꾼 뒤 Snowlit을 다시 여세요.",
+  "desktop.hostNeedsToken": "설정의 server.host가 {host}이면 토큰이 있어야 해요.\n설정 파일에 server.token을 넣거나 host를 127.0.0.1로 바꾼 뒤 Snowlit을 다시 여세요.",
+  "desktop.failed": "Snowlit 서버를 시작하지 못했어요.\n아래 기록 파일에 이유가 남아 있어요.",
+  "desktop.timeout": "Snowlit 서버가 {seconds}초 동안 응답하지 않았어요.\n아래 기록 파일에 이유가 남아 있을 수 있어요.",
+  "desktop.missing": "앱 안의 Snowlit 서버를 찾지 못했어요. 앱을 다시 설치해 주세요."
+}

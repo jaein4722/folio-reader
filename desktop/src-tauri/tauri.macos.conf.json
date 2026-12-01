@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": null,
+    "macOS": {
+      "files": {
+        "Resources/snowlit-server": "../out/sidecar/snowlit-server"
+      }
+    }
+  }
+}
