@@ -1,0 +1,8 @@
+{
+  "desktop.starting": "Opening your library…",
+  "desktop.busy": "Port {port} is used by another program.\nClose that program, or change server.port in the settings file to another number, then open Snowlit again.",
+  "desktop.hostNeedsToken": "With server.host set to {host}, a token is required.\nAdd server.token to the settings file or set host to 127.0.0.1, then open Snowlit again.",
+  "desktop.failed": "The Snowlit server couldn't start.\nThe log file below says why.",
+  "desktop.timeout": "The Snowlit server didn't answer for {seconds} seconds.\nThe log file below may say why.",
+  "desktop.missing": "The Snowlit server inside the app is missing. Reinstall the app."
+}

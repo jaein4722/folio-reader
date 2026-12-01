@@ -1,6 +1,6 @@
 // Thin API client. Server URL and token are per-browser settings (localStorage),
 // so the same UI works for a local backend or a self-hosted one.
-import { t } from "./i18n";
+import { language, t } from "./i18n";
 
 // The app was called Folio until 0.1.0: carry this browser's saved server, token, layout and reading
 // positions over to the new key names once.
@@ -74,7 +74,7 @@ async function reach(input: string, init: RequestInit): Promise<Response> {
 }
 
 async function req<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { "x-snowlit-lang": language() };  // server messages in the UI's language
   if (conn.token) headers["x-snowlit-token"] = conn.token;
   let b: BodyInit | undefined;
   if (body instanceof FormData) b = body;
@@ -107,7 +107,7 @@ export type StreamHandlers ={ onDelta?: (text: string, full: string) => void; on
 
 /** POST and read an NDJSON event stream: {"t":"delta"|"status"|"done"|"error"}. Resolves with the done result. */
 async function stream<T>(path: string, body: unknown, h: StreamHandlers = {}): Promise<T> {
-  const headers: Record<string, string> = { "content-type": "application/json" };
+  const headers: Record<string, string> = { "content-type": "application/json", "x-snowlit-lang": language() };
   if (conn.token) headers["x-snowlit-token"] = conn.token;
   const r = await reach(url(path), { method: "POST", headers, body: JSON.stringify(body ?? {}) });
   if (!r.ok || !r.body) {

@@ -445,5 +445,10 @@
   "settings.updateLatest": "최신 버전이에요.",
   "settings.updateFound": "새 버전({version})이 있어요. 받아 두고 알려 드릴게요.",
   "settings.updateFoundManual": "새 버전({version})이 있어요. 알림의 링크에서 내려받으세요.",
-  "settings.updateError": "확인하지 못했어요: {message}"
+  "settings.updateError": "확인하지 못했어요: {message}",
+  "settings.language": "화면 언어",
+  "settings.language.auto": "시스템 설정 따르기",
+  "settings.language.ko": "한국어",
+  "settings.language.en": "English",
+  "settings.sameAsUi": "(화면 언어와 같게)"
 }
