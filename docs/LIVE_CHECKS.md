@@ -88,6 +88,15 @@ the bundle), read page 1, export BibTeX, capture the screen, force-quit the app 
 | Signed release build | `release.yml` by hand on the branch, with the Developer ID, notarization and updater secrets | verified: every server file and the app signed (hardened runtime), notarized (`Accepted`), stapled, `spctl`: `Notarized Developer ID`; Windows and Linux update files signed; latest.json and SHA256SUMS made. A Linux AppImage build once failed downloading a Tauri asset (hash mismatch) and passed on a re-run |
 | The release files on this Mac | The dry run's files downloaded; the disk image marked as downloaded (quarantine) | verified: SHA256SUMS matches every file; the disk image and the app inside are `accepted`, `Notarized Developer ID` (team 2XNAQ89K9N), stapled; identifier `com.leejaein.Snowlit`, macOS 14.0 minimum; the three update files' signatures verify against the public key in `tauri.conf.json` |
 
+## 2026-12-01, settings and secrets in the OS's places (24)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| macOS Keychain | This Mac, a scratch config, `SNOWLIT_SECRET_STORE=keyring`: a 2600-character value, a connection's API key saved through `config.save()`, then the connection removed | fixed: the Keychain drops a NUL character, so the marker of a value stored in parts lost its NUL (now plain text); then verified: round trip, no key in config.json (`store:` reference), the key gone with its connection |
+| macOS packaged server | The PyInstaller server, `PUT /api/settings` with an API key | verified: masked in the reply, `store:` in config.json, the item in the Keychain (`security find-generic-password`), removed with its connection |
+| Windows Credential Manager | The owner's Windows PC, desktop session | verified: keyring's Windows backend, a 3000-character value split and joined, a connection's key stored and removed; config folder `%APPDATA%\Snowlit`; tests 227 passed, 4 skipped |
+| Linux | CI only: no Secret Service on the runner | the file fallback (`secrets.json`, 0600) is what CI exercises; a desktop session with GNOME Keyring or KWallet was not tried |
+
 ## Not verified yet
 
 - Anthropic API and OpenAI API connections: no API key on the test machine.

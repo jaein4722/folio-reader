@@ -119,7 +119,7 @@ Closes #N.
 
 Never commit `dist/`, `build/`, `.worktrees/`, `.env` or `.env.*`, `AGENTS.local.md` or other `*.local.md`
 notes, signing certificates or keys, API keys or tokens, or anything from a real library or config folder
-(papers, `~/.config/snowlit`). Use made-up names in docs and tests unless they are public examples.
+(papers, the config folder or the secret store). Use made-up names in docs and tests unless they are public examples.
 
 ## Layout
 
@@ -137,7 +137,9 @@ backend/snowlit/
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
   bib/bib_store.py   the only writer of bib.json / identity.json (typed inputs, read-only files, migration)
   ai/guard.py        Layer 0: refuse requests to change bibliographic data before any model call
-  config.py          per-machine settings outside the library (currently ~/.config/snowlit/config.json on every OS)
+  config.py          per-machine settings outside the library, in the OS's place (config_dir(); copied once from
+                     ~/.config/snowlit); secret fields saved as "store:<name>"
+  secret_store.py    API keys, server token, ChatGPT sign-in in the OS secret store (keyring), secrets.json fallback
   i18n.py            t(key, **values) over locales/<lang>.json (imported as `tr`); locales/ko.json
   pdftext.py         PyMuPDF text extraction, paragraph boxes per page, first-page title/arXiv/DOI sniffing
   bib/bibtex.py      lossless BibTeX parse, set_key, protect_title, make_key
@@ -221,15 +223,16 @@ installed apps can't be updated. Tag and push only when the owner asks.
   fields and `meta.json` alone is never trusted for them; `tests/test_bib_store.py` scans for other writers.
 - **Per-machine settings and secrets stay out of the library folder** (they would sync and mix between
   machines) and are masked in `GET /api/settings`. Their home is the per-machine config location and, for
-  secrets, the OS secret store where one exists (principle 10). Today everything is under `~/.config/snowlit`
-  on every OS; moving to OS conventions is on the ROADMAP and must keep reading the old location.
+  secrets, the OS secret store where one exists (principle 10): `config.config_dir()` (macOS Application Support,
+  Windows %APPDATA%, Linux XDG) and `secret_store.py`. An older `~/.config/snowlit` is copied once and never
+  changed; secrets never go into config.json (it holds `store:<name>`). Tests use the file fallback (conftest).
 - Without a token the server answers only for localhost Host headers; with `--host` other than
   localhost a token is mandatory.
 - AI highlights are kept only if the sentence is found in the extracted text (`_anchor`).
 - **ChatGPT plan usage only through the documented flow.** Sign in with ChatGPT (dynamic client
   registration, `auth.openai.com/api/accounts/*`) and the public `api.openai.com/v1/responses`. Never reuse
   the Codex CLI's OAuth client ID, never call `chatgpt.com/backend-api`, and don't shell out to `codex`.
-  Tokens are kept apart from `config.json` and never in the library (today `~/.config/snowlit/auth/`, 0600).
+  Tokens are kept apart from `config.json` and never in the library (the secret store, under `chatgpt`).
 
 ## Conventions
 

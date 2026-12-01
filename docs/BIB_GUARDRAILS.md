@@ -199,9 +199,9 @@ Permission deny rules cover the built-in file tools, file commands Claude Code r
       "Write(//Users/me/Snowlit/papers/**/bib.json)",
       "Edit(//Users/me/Snowlit/index/**)",
       "Write(//Users/me/Snowlit/index/**)",
-      "Edit(//Users/me/.config/snowlit/**)",
-      "Write(//Users/me/.config/snowlit/**)",
-      "Read(//Users/me/.config/snowlit/**)"
+      "Edit(//Users/me/Library/Application Support/Snowlit/**)",
+      "Write(//Users/me/Library/Application Support/Snowlit/**)",
+      "Read(//Users/me/Library/Application Support/Snowlit/**)"
     ]
   },
   "sandbox": {
@@ -211,9 +211,9 @@ Permission deny rules cover the built-in file tools, file commands Claude Code r
       "denyWrite": [
         "~/Snowlit/papers/**/bib.json",
         "~/Snowlit/index",
-        "~/.config/snowlit"
+        "~/Library/Application Support/Snowlit"
       ],
-      "denyRead": ["~/.config/snowlit"]
+      "denyRead": ["~/Library/Application Support/Snowlit"]
     }
   }
 }
@@ -223,7 +223,8 @@ Notes:
 - `//` = absolute path from the filesystem root in permission rules.
 - `allowUnsandboxedCommands: false` makes Claude Code ignore `dangerouslyDisableSandbox` retries.
 - The sandbox runs on macOS, Linux and WSL2; native Windows runs commands unsandboxed.
-- Denying reads of `~/.config/snowlit` protects the HMAC key and secrets (see 7.1).
+- Denying reads of the config folder (macOS paths shown; `config.config_dir()` elsewhere) protects the HMAC key
+  (see 7.1). API keys and sign-ins are in the OS secret store, which agents can't read through file rules.
 - Re-verify key names against the current Claude Code docs when generating the template.
 
 ### 6.2 Codex and others
@@ -240,7 +241,7 @@ This is advisory only and not counted as a guard.
 
 ### 7.1 Integrity tag
 - `tag = HMAC-SHA256(key, canonical(raw, source, edits, pinned_key))`.
-- The key lives in `~/.config/snowlit/` (never in the library folder).
+- The key lives in the OS secret store (`secret_store.py`), never in the library folder.
 - Only `bib_store` recomputes tags, and only inside allowed operations.
 - **Multi-device**: the key must be shared once between devices ("Link another device" step in
   setup: export/import the key). Without a shared key, legitimate edits from another device would

@@ -18,7 +18,7 @@ Overleaf's editor and PDF preview stay as they are; Snowlit only sits on top of 
 | **Import the compiled PDF** (default) | All users (including free plans) | The extension fetches the PDF that Overleaf compiled, using the existing login, and sends it to Snowlit. No local TeX needed |
 | **Git integration** (optional) | Users of Overleaf Git | Fetches the project source, compiles it with local TeX, and reads the `.tex`/`.bib` directly for per-key checks. Without TeX it falls back to PDF import |
 
-The Git token is stored only in the config folder (`~/.config/snowlit/auth/`), like the ChatGPT sign-in.
+The Git token is stored only in the OS secret store (`secret_store.py`), like the ChatGPT sign-in.
 
 ## Layout (Overleaf editor screen)
 

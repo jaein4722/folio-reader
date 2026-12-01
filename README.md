@@ -122,7 +122,11 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
   can live in a Google Drive, Dropbox or iCloud folder and sync between computers.
 - Only your chosen AI and the bibliographic sources (dblp, Crossref, arXiv) receive data. There is no
   account, server or analytics.
-- Settings and sign-ins are stored outside the library, in `~/.config/snowlit`, and are never synced.
+- Settings are stored outside the library, in the system's place for app settings (macOS
+  `~/Library/Application Support/Snowlit`, Windows `%APPDATA%\Snowlit`, Linux `~/.config/snowlit`); API keys and
+  sign-ins go to the system's secret store (Keychain, Credential Manager, Secret Service; a `secrets.json` readable
+  only by you where there is none). None of it is synced. An older `~/.config/snowlit` is copied once and left as
+  it was.
 - **AI never writes bibliographic data.** Requests to change it are refused before any model is called,
   bibliographic files have a single writer in the code, and agents connected over MCP get no tool to edit
   them. See [docs/BIB_GUARDRAILS.md](docs/BIB_GUARDRAILS.md).
