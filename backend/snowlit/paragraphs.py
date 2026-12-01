@@ -32,6 +32,7 @@ _BOLD = 16  # PyMuPDF span flag
 # boxes, so a hat or a big operator does not get the font's full height and swallow the lines around it.
 DICT = pymupdf.TEXTFLAGS_DICT | pymupdf.TEXT_IGNORE_ACTUALTEXT
 RAWDICT = pymupdf.TEXTFLAGS_RAWDICT | pymupdf.TEXT_ACCURATE_BBOXES | pymupdf.TEXT_IGNORE_ACTUALTEXT
+_MATH_EXT = re.compile(r"(?i)^(cmex|txex|pxex|ntxex|euex|lmex|esint)")   # TeX math extension fonts
 _SECTION = re.compile(r"^(?:\d+(?:\.\d+)*\.?|[A-Z]\.(?:\d+\.?)*)\s+[A-Za-z]")   # "3.1 Method", not "0 10 20 …"
 _SUBCAPTION = re.compile(r"^\s*\([a-z]\)\s+\S")     # "(a) Success plot." under a part of a figure
 _CAPTION = re.compile(r"^\s*(?:Figure|Fig\.|Table|Algorithm|Listing)\s*[A-Z]?\d", re.I)
@@ -263,7 +264,8 @@ def _rows(lines: list[dict]) -> list[dict]:
         for k, r in enumerate(rows):
             rx0 = min(o["bbox"][0] for o in r) - r[0]["size"]
             rx1 = max(o["bbox"][2] for o in r) + r[0]["size"]
-            level = abs(l["base"] - r[0]["base"]) < 0.25 * r[0]["size"] and abs(l["size"] - r[0]["size"]) < 0.1 * l["size"]
+            level = (abs(l["base"] - r[0]["base"]) < 0.25 * r[0]["size"]
+                     and abs(l["size"] - r[0]["size"]) < 0.1 * l["size"])
             if not level and (l["bbox"][2] < rx0 or l["bbox"][0] > rx1):   # (a table cell on the row may be far)
                 continue
             host = {**r[0], "bbox": (rx0, min(o["bbox"][1] for o in r), rx1, max(o["bbox"][3] for o in r)),
@@ -334,7 +336,7 @@ def _join(parts: list[str]) -> str:
             out = out[:-1] + t                            # a word broken over two lines
         else:
             out = (out + " " + t) if out else t
-    return re.sub(r"[ \t]+", " ", out).strip()
+    return _accents(re.sub(r"[ \t]+", " ", out).strip())
 
 
 def _line(ln: dict, links: list[dict]) -> dict | None:
@@ -366,6 +368,12 @@ def _line(ln: dict, links: list[dict]) -> dict | None:
             # back and catch the edge of the word before
             boxes = [pymupdf.Rect(c["bbox"]) for k in range(i, j + 1) for c in spans[k].get("chars") or []
                      if c["c"].strip()] or [pymupdf.Rect(spans[k]["bbox"]) for k in range(i, j + 1)]
+            # a wide hat or tilde from the math extension font is drawn above its origin, where its reported box
+            # (the font's, hanging below) does not reach
+            boxes += [pymupdf.Rect(c["bbox"][0], c["origin"][1] - 0.8 * spans[k]["size"], c["bbox"][2],
+                                   c["origin"][1])
+                      for k in range(i, j + 1) if _MATH_EXT.match(_font(spans[k]["font"]))
+                      for c in spans[k].get("chars") or [] if c["c"] in "bcdefg"]
             r = boxes[0]
             for q in boxes[1:]:
                 r |= q
@@ -424,7 +432,7 @@ def _marked(lines: list[dict], runs: list[dict], tags: list, bold_tags: bool = T
         out += f"</a{tags.index(open_link) + 1}>"
     if bold:
         out += "</b>"
-    return re.sub(r"\s+", " ", out).strip()
+    return _accents(re.sub(r"\s+", " ", out).strip())     # (an accent may sit in a piece of its own)
 
 
 @lru_cache(maxsize=4)
