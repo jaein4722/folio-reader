@@ -11,7 +11,7 @@ const VENUES: [string, Key, Key][] = [
 ];
 const AUTHORS: [string, Key][] = [["first_last", "settings.bibAuthorsFirstLast"], ["last_first", "settings.bibAuthorsLastFirst"]];
 const ARXIV: [string, Key][] = [["none", "settings.bibArxivNone"], ["eprint", "settings.bibArxivEprint"], ["note", "settings.bibArxivNoteField"]];
-import { applyLanguageSetting, t, type Key } from "./i18n";
+import { applyLanguageSetting, t, tn, type Key } from "./i18n";
 import { getTheme, setTheme, type Theme } from "./theme";
 import { CHECK_NOW, inDesktopApp, updates } from "./desktop";
 
@@ -20,6 +20,8 @@ const BIB_FIELDS: [string, Key][] = [["pages", "settings.field.pages"], ["volume
 
 const TERMS: [string, Key][] = [["natural", "settings.terms.natural"], ["english", "settings.terms.english"]];
 const THEMES: [Theme, Key][] = [["system", "settings.theme.system"], ["light", "settings.theme.light"], ["dark", "settings.theme.dark"]];
+// Fixed release file names (release.yml), so this link always gives the newest extension.
+const EXTENSION_ZIP = "https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-extension.zip";
 const LANGS: [string, Key][] = [["auto", "settings.language.auto"], ["ko", "settings.language.ko"], ["en", "settings.language.en"]];
 
 export default function Settings({ onClose }: { onClose: () => void }) {
@@ -105,6 +107,15 @@ export default function Settings({ onClose }: { onClose: () => void }) {
               {upd && <small className="muted">{upd}</small>}
             </div>
           </>}
+
+          <h3>{t("settings.extension")}</h3>
+          <p className="hint">{t("settings.extensionIntro")}</p>
+          <ol className="hint steps">
+            <li>{tn("settings.extensionStep1", { download: <a href={EXTENSION_ZIP} target="_blank" rel="noreferrer">{t("settings.extensionDownload")}</a> })}</li>
+            <li>{tn("settings.extensionStep2", { url: <code>chrome://extensions</code> })}</li>
+            <li>{t("settings.extensionStep3")}</li>
+          </ol>
+          <p className="hint">{t("settings.extensionNote")}</p>
 
           <h3>{t("settings.library")}</h3>
           <label>{t("settings.libraryDir")} <small>{t("settings.libraryDirHint")}</small>

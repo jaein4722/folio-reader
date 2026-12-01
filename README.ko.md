@@ -202,8 +202,9 @@ snowlit --host 0.0.0.0 --token 긴-임의-문자열
 
 ## Chrome 확장 프로그램
 
-1. [저장소를 내려받아](https://github.com/jaein4722/snowlit/archive/refs/heads/main.zip) 압축을 풀고, `chrome://extensions` →
-   **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → `extension` 폴더 선택
+1. [snowlit-extension.zip](https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-extension.zip)을
+   내려받아 압축을 풀고, `chrome://extensions` → **개발자 모드** 켜기 → **압축해제된 확장 프로그램 로드** → 푼 폴더
+   선택. Snowlit 설정 화면에도 같은 안내가 있어요. 아직 자동으로 업데이트되지 않아요.
 2. 확장 아이콘에서 폴더를 고르고 **가져와서 열기**. 단축키는 `Alt+Shift+F`, 링크 우클릭 메뉴는 **Snowlit으로
    가져오기**예요.
 3. 학교 인증이 필요한 PDF(IEEE 등)는 브라우저에서 내 로그인 상태로 받아서 서버로 올려요.
