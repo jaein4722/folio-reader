@@ -12,6 +12,9 @@
                                    ~/.config/snowlit/auth/chatgpt.json (ChatGPT sign-in, 0600)
 ```
 
+The desktop app (`desktop/`) shows the same browser UI in the OS webview and starts the server for it
+(see "Desktop app" below).
+
 ## Library on disk
 
 ```
@@ -206,3 +209,56 @@ extra `snowlit[mcp]`.
 MV3. arXiv/DOI URLs are sent to `/api/import`; any other PDF is downloaded in the browser
 (`credentials: include`, so institutional logins work) and uploaded. Opens `#/paper/<id>?token=…`;
 the web app stores the token and strips it from the URL.
+
+## Desktop app (`desktop/`)
+
+Tauri 2: a small Rust program that opens the OS webview (WKWebView, WebView2, WebKitGTK), so no browser is
+bundled. The app is the server. Other clients (browser tabs, the extension) keep talking to the same server.
+
+```
+Snowlit.app ── spawns, holds stdin ──▶ snowlit-server (PyInstaller one-folder build of backend/snowlit)
+   │  window: http://127.0.0.1:<port>/       └─ first stdout line: {"event": "starting"|"running"|"busy"|"error", ...}
+   └─ polls GET /api/health until it answers, then navigates the window there
+```
+
+- `backend/snowlit/desktop.py` (`python -m snowlit.desktop`) is the server's desktop mode. It reads the normal
+  config, so the app never parses config files or localized text. It reports the outcome as one JSON line:
+  - `running`: a Snowlit server already answers on the port. The app uses it and leaves it running on quit.
+  - `busy`: another program holds the port. The splash page explains, with the config path.
+  - `starting`: this process serves (uvicorn).
+- A server the app started stops when its stdin reaches end of file. The app holds the pipe, so a quit, a
+  crash or a force-quit all end the server. On a normal quit the app closes the pipe, waits up to 5 s, then
+  kills. Waiting on the pipe is a blocking read, so it costs no CPU. uvicorn's own loop also polls, ten
+  times a second, to see whether it should stop. Desktop mode replaces that loop with an asyncio event set by
+  the pipe or a signal, so an idle server sleeps (measured 0.00 % CPU; numbers in LIVE_CHECKS.md).
+- `--login-path` (macOS/Linux): apps opened from Finder get a bare PATH. The server takes PATH from the
+  user's login shell so CLI providers (`claude`, custom commands) are found.
+- When a token is configured, it is passed to the window as `?token=`. The UI stores it like the extension's.
+- `desktop/ui/` is the splash and error page, with strings in `desktop/ui/locales/<lang>.json`. The app calls
+  `snowlitShow(key, vars, detail)` through webview eval. No page gets IPC: the remote UI has no Tauri
+  capabilities.
+- `src-tauri/src/main.rs` handles what a browser would otherwise do:
+  - `target="_blank"`, `window.open` and links leaving the server origin open in the default browser.
+    The ChatGPT sign-in (a blank popup, then `window.open(url)`) works this way on macOS.
+  - Downloads (the `.bib` export) go to the Downloads folder and are shown in Finder/Explorer.
+  - The window's own file-drop handler is off, so the page's PDF drop zone works.
+- Building: `scripts/build_sidecar.py` makes a clean venv (`desktop/.venv`, runtime dependencies only) and
+  runs PyInstaller (`sidecar/snowlit-server.spec`) into `desktop/out/sidecar/`. `tauri build` copies that
+  folder into the bundle. On macOS this goes through `bundle.macOS.files` (`tauri.macos.conf.json`), which
+  keeps PyInstaller's symlinks; `bundle.resources` would copy each linked library twice (98 MB instead of
+  142 MB). It lands in `Contents/Resources/snowlit-server/`.
+- macOS target: Apple silicon, macOS 14 and later.
+  - `LSMinimumSystemVersion`, plus `MACOSX_DEPLOYMENT_TARGET` in `src-tauri/.cargo/config.toml`.
+  - The server must be built with a Python made for older macOS (python.org, or python-build-standalone via
+    uv); Homebrew's targets the Mac it was built on.
+  - `scripts/macho.py` checks the arm64 minimum macOS of every native file. The release script and CI fail on
+    any file above 14.0.
+- Signing (`scripts/build_macos.py`): Tauri signs only the app's executable and the bundle seal, without
+  `--deep`, so the server's native files are signed before bundling (`scripts/sign_macos.py`).
+  - Order: libraries first, the executable last.
+  - Developer ID, hardened runtime, secure timestamp.
+  - `src-tauri/entitlements/sidecar.plist` is empty: the server ran under the hardened runtime without
+    exceptions (start-up, PDF parsing, TLS). A local ad-hoc test adds `disable-library-validation`, because
+    ad-hoc signatures have no Team ID.
+  - Notarization (`--notarize`) uses a `notarytool` keychain profile saved by the owner; no credentials live in
+    the repository.

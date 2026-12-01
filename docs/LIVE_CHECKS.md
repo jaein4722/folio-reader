@@ -45,11 +45,58 @@ Results: **verified** (worked as is), **fixed** (failed, fixed with a test, then
 | Field corrections | Corrected the venue of a paper in the bibliography panel, saw the source value under it, took it back | verified |
 | dblp vs Crossref | Re-lookups: no differences on these papers; an arXiv DOI (VGG) is not compared | verified (a difference itself only in tests) |
 
+## 2026-12-01, desktop app dev build (macOS on Apple silicon, unsigned, launched with `open`)
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Start | Opened `Snowlit.app` with the owner's normal config: it started its server on 8765 and showed the library (15 papers), PDF reading and the bibliography panel | verified; healthy 1.8–4.5 s after `open` (the very first launch of a new build takes longer while macOS scans it) |
+| Stop | Quit from the menu, closed the window, and `kill -9` on the app | verified: the server it started was gone after 0.9 s, after the window closed, and 0.35 s after the kill |
+| Reuse | `snowlit` already running on the port, then the app opened | verified: no second server, the app showed it, and quitting the app left it running |
+| Port in use | Another program on the port | verified: the splash page says so, with the config file's path |
+| PATH | Launched with `env -i open` (the app gets Finder's `PATH=/usr/bin:/bin:/usr/sbin:/sbin`) | verified: the server still finds `claude` in `~/.local/bin` (login-shell PATH) |
+| Error pages | Server missing from the bundle; a server that exits at once | verified: each page says why, the second names the log file |
+| Development run | `npm run dev` with the packaged server and with `SNOWLIT_DESKTOP_PYTHON` | verified |
+| PDF dropped on the window | A one-page throwaway PDF dragged from Finder onto the library | verified: imported as a new unresolved paper (then trashed). Dropping a PDF already in the library shows no notice: the upload path doesn't report `duplicate` as the import path does (small gap, left for later) |
+| ChatGPT sign-in from the app | "다른 계정으로 로그인" | verified: the sign-in page opened in the default browser (Chromium-based), the app showed the paste-the-redirect step, 취소 went back to the signed-in state; no popup blocked, the account unchanged |
+| HTTPS from the packaged server | 테스트 on the ChatGPT (codex) connection | verified: "OK" in 2.4 s (certificates bundled) |
+| Extension against the app's server | Replayed with curl on port 8765: CORS preflight from a `chrome-extension://` origin, `GET /api/folders`, `POST /api/import` of an arXiv URL already in the library; an unrelated origin; the page the extension opens (`http://localhost:8765/#/paper/<id>`) in a browser tab | verified: preflight allows POST with `content-type` and `x-snowlit-token`; 200 with the allow-origin header; `duplicate: true` with no library change; no allow-origin header for other origins; the same UI in the tab |
+| Extension popup against the app's server | The real `extension/` in Playwright's Chromium (headless, throwaway profile, same extension ID as the owner's install); popup opened over an arXiv tab, its button clicked via CDP; the running app's server on 8765 | verified: the popup shows the tab's URL and the folders; "가져와서 열기" on arXiv 2112.10752 imported it (dblp CVPR 2022, `rombach2022highresolution`), opened `http://localhost:8765/#/paper/<id>` in a new tab, library 15 → 16; an arXiv URL already in the library (1706.03762) opened the existing paper |
+| Browser features in the webview | `.bib` export (saved to Downloads, shown in Finder), "BibTeX 복사" (direct copy, no fallback dialog), PDF upload (native Open panel), a `target="_blank"` link (handed to the default browser, the app stays on the page) | verified |
+| Idle cost | 120 s of accumulated CPU time, after 45 s of rest: app + server + WebKit helpers | 0.4–0.7 % CPU with the window visible, 0.3 % hidden; the server 0.00 % (it no longer wakes every 0.1 s); memory footprint about 250 MB in all |
+
+## 2026-12-01, Windows and Linux (a real Windows PC and CI)
+
+The packaged app on all three systems runs `desktop/scripts/smoke_app.py`: install like a user, start the app with a
+scratch config and library, import arXiv 1706.03762 through the app's server (network, TLS, PyMuPDF and dblp inside
+the bundle), read page 1, export BibTeX, capture the screen, force-quit the app and check that the server ends too.
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Backend tests on a real Windows PC | Windows 11, Korean (code page 949), Python 3.12 in a venv, over SSH | fixed: files opened without an encoding read as cp949 (the ChatGPT token file, tests' fixtures); a custom CLI path lost its backslashes; a `.cmd` CLI (npm's `claude.cmd`) kept running after an error and its folder could not be removed; CRLF in CLI output; a 0.0 s first token reported as none. Now 221 passed, 4 skipped (macOS/Linux-only). CI fails on any text file opened without an encoding |
+| Desktop app on a real Windows PC | The CI installer (NSIS, 35 MB, per user, no admin) installed silently, run in the signed-in desktop session (not elevated) | verified: installed in 4 s, Start menu entry, server up in 2.6 s, paper imported (dblp NeurIPS 2017, `vaswani2017attention`), window drawn, server ended with the app; uninstall removed the app and the shortcut (the WebView2 data folder in `%LOCALAPPDATA%` stays, as with other apps) |
+| Windows server bundle | CI build with Python 3.15 | fixed: cryptography's stable-ABI module needs `python3t.dll`, which PyInstaller missed; the spec now loads it and bundles the files Windows actually used |
+| Desktop app on Linux | CI, Ubuntu 22.04 under Xvfb: the `.deb` installed with apt, and the AppImage | verified: both run, import, draw (screenshots with CJK fonts installed) and end with the server. Without CJK fonts the Korean UI shows boxes: the app uses the system's fonts |
+| Desktop app on macOS | CI, macOS on Apple silicon: the unsigned `.app` | verified: same checks (no screenshot: the runner has no screen-capture permission) |
+
+## 2026-12-01, desktop app updates and signed release builds
+
+| Area | How it was checked | Result |
+| --- | --- | --- |
+| Update on macOS | This Mac: a 0.1.0 build and a 0.1.1 build signed with a throwaway updater key, latest.json on a local server (`SNOWLIT_UPDATE_URL`) | verified: the notice came after the background download, "다시 시작" replaced the app and restarted it with a new server, Settings showed "지금 버전 0.1.1 · 최신 버전이에요"; an update signed with another key was not downloaded and the app stayed as it was (a "check now" then said nothing: fixed, it now shows why) |
+| Update on Windows | The owner's Windows PC, the CI installers from `update-test.yml`, the app run in the desktop session and the notice clicked through UI Automation | verified: notice after 4 s, the NSIS installer ran (passive), the new version started with its server; uninstalled afterwards |
+| Update on Linux | CI (`update-test.yml`), the AppImage under Xvfb | verified: the AppImage on disk became the new one and the new app answered |
+| Signed release build | `release.yml` by hand on the branch, with the Developer ID, notarization and updater secrets | verified: every server file and the app signed (hardened runtime), notarized (`Accepted`), stapled, `spctl`: `Notarized Developer ID`; Windows and Linux update files signed; latest.json and SHA256SUMS made. A Linux AppImage build once failed downloading a Tauri asset (hash mismatch) and passed on a re-run |
+| The release files on this Mac | The dry run's files downloaded; the disk image marked as downloaded (quarantine) | verified: SHA256SUMS matches every file; the disk image and the app inside are `accepted`, `Notarized Developer ID` (team 2XNAQ89K9N), stapled; identifier `com.leejaein.Snowlit`, macOS 14.0 minimum; the three update files' signatures verify against the public key in `tauri.conf.json` |
+
 ## Not verified yet
 
 - Anthropic API and OpenAI API connections: no API key on the test machine.
 - Jev's accept branch at the default threshold (0.9): no live pair scored that high in a grey-zone case.
 - ChatGPT sign-out revocation and a fresh sign-in: they sign the owner out, so the owner runs them.
-- The Chrome extension (popup, import of the open page and of a link): needs the owner's Chrome.
-- Direct copy to the clipboard in Chrome and in a packaged app (the built-in browser always falls back).
-- Windows and Linux, and the packaged app (not built yet).
+- The extension's right-click menu (import a link) and its `Alt+Shift+F` shortcut: a real toolbar or
+  context-menu click can't be automated here.
+- Direct copy to the clipboard in Chrome (the built-in browser always falls back; the desktop app copies directly).
+- Windows and Linux by hand beyond the smoke test: PDF upload dialog, downloads, links and the ChatGPT sign-in in
+  WebView2 and WebKitGTK; a Linux desktop session (Wayland, GNOME/KDE) rather than Xvfb.
+- The signed disk image opened on another Mac (Gatekeeper on a first download).
+- A real update from one published release to the next (the first is 0.2.0 to 0.2.1).

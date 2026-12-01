@@ -46,6 +46,14 @@
   library: an older one would drop them when it rewrites the file.
 - The library list no longer shows the wrong papers after deleting one and switching views quickly; a
   `/?token=` link logs the browser in and leaves the address bar.
+- **Desktop app** for macOS (Apple silicon, macOS 14+, a signed and notarized disk image), Windows (a per-user
+  installer, or a portable zip) and Linux (`.deb` and AppImage). It shows the same UI in the system's own
+  webview and runs the server itself; browser tabs and the extension still connect to it.
+- The desktop app updates itself from GitHub releases: it looks at start and once a day, downloads a new
+  version in the background (signature checked) and offers to restart into it. Settings has a switch and a
+  "check now" button. The `.deb` and the portable zip only say that a new version is out.
+- Windows: custom CLI commands keep the backslashes of their paths; a CLI started through a `.cmd` file (as
+  npm installs `claude`) is ended with everything it started; text files are read as UTF-8 on Korean Windows.
 
 ## 0.1.0 - 2026-12-01
 

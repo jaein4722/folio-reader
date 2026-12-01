@@ -22,8 +22,8 @@
 </div>
 
 > [!NOTE]
-> **Snowlit은 초기 프로토타입(0.1)이에요.** 지금은 로컬 서버를 띄우고 브라우저로 열어서 써요. macOS에서만
-> 확인했어요. macOS·Windows·Linux용 데스크톱 앱은 [로드맵](docs/ROADMAP.md)에 있어요.
+> **Snowlit은 초기 프로토타입(0.1)이에요.** 지금은 로컬 서버를 띄우고 브라우저로 열어서 써요. 주로 macOS에서
+> 써 봤고, Windows·Linux는 자동 점검과 Windows PC 한 대에서 확인했어요. 세 OS용 데스크톱 앱을 만들고 있어요.
 
 Snowlit은 내 컴퓨터에서 돌고, 논문을 내가 고른 폴더에 평범한 파일로 보관하고, 내가 이미 쓰는 AI(ChatGPT
 요금제, Claude, API 키, 로컬 모델)로 논문을 비춰요. 두 가지를 위해 만들었어요.
@@ -50,6 +50,46 @@ snowlit                     # Snowlit을 켜고 브라우저로 열어요
   켜려면 `snowlit --no-browser`로 실행하세요.
 - 설정(API 키 포함)은 `~/.config/snowlit/config.json`에 저장돼요. 라이브러리 폴더와 따로 있어서 동기화되지
   않아요.
+
+## 데스크톱 앱 (미리보기)
+
+`desktop/`에서 macOS·Windows·Linux용 데스크톱 앱을 만들고 있어요. 아직 내려받을 수 있는 빌드는 없고, 첫 릴리스에
+함께 나와요. macOS는 Apple 실리콘 Mac과 macOS 14 이상, Windows는 관리자 권한 없이 설치하는 사용자별 설치 파일
+(WebView2 사용), Linux는 `.deb`와 AppImage(WebKitGTK 4.1)예요. 브라우저를 따로 넣지 않고 OS에 들어 있는 웹뷰로 같은 화면을 보여줘요.
+
+앱이 곧 서버예요:
+- 설정의 포트에서 Snowlit 서버를 켜고, 이미 켜져 있으면 그 서버를 그대로 써요.
+- 앱을 끄면 앱이 직접 켠 서버만 꺼요.
+- 브라우저 탭과 확장 프로그램은 지금처럼 같은 서버에 붙어요.
+- GitHub 릴리스에서 스스로 업데이트해요. 새 버전을 받아 두고, 다시 시작할지 물어봐요(설정에서 끌 수 있어요).
+
+macOS 앱은 Apple 실리콘 Mac, macOS 14 이상에서 돌아요. 직접 빌드하려면 Python 3.10 이상, Node.js,
+Rust([rustup](https://rustup.rs))가 필요해요:
+
+```bash
+cd desktop
+npm install
+npm run sidecar     # 서버를 PyInstaller로 묶어 desktop/out/sidecar에 만들어요
+npm run build       # desktop/src-tauri/target/release/bundle/macos에 Snowlit.app이 생겨요
+```
+
+`npm run dev`는 번들 없이 앱을 바로 띄워요(서버는 `npm run sidecar`로 만든 것을 써요). 패키징한 서버 대신
+백엔드 소스를 쓰려면 소스가 설치된 Python(`backend/`에서 `pip install -e`)을 지정하세요:
+`SNOWLIT_DESKTOP_PYTHON="$PWD/../backend/.venv/bin/python" npm run dev`.
+
+서버 기록은 앱의 로그 폴더에 남아요(macOS: `~/Library/Logs/com.leejaein.Snowlit/server.log`, Windows:
+`%LOCALAPPDATA%\com.leejaein.Snowlit\logs`, Linux: `~/.local/share/com.leejaein.Snowlit/logs`).
+
+다른 Mac에서도 돌아가는 빌드를 만들려면 예전 macOS용으로 빌드된 Python을 써야 해요. python.org 설치판이나
+`uv python install 3.15`로 받은 Python이면 돼요. Homebrew Python은 빌드한 그 macOS 버전에서만 돌아요.
+`scripts/build_macos.py`가 묶인 바이너리가 모두 macOS 14에서 도는지 확인하고, Developer ID와 hardened
+runtime으로 서명해요. `--notarize`를 주면 공증까지 해요. 공증 자격 증명은 한 번만
+`xcrun notarytool store-credentials snowlit`로 저장해 두면 돼요(릴리스는 `release.yml`이 대신 서명·공증해요):
+
+```bash
+APPLE_SIGNING_IDENTITY="Developer ID Application: <이름> (<팀>)" \
+  python3 desktop/scripts/build_macos.py --python ~/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/bin/python3.15
+```
 
 ## 기능
 
@@ -198,8 +238,8 @@ Snowlit 자체는 무료예요. AI 사용료는 연결한 서비스에서 나가
 <summary>알려진 한계는요?</summary>
 
 - 하이라이트 위치가 일부 PDF 글꼴에서 몇 글자 밀려 보일 수 있어요.
-- 데스크톱 앱은 아직 없어요. 브라우저에서 `localhost`로 열어 써요.
-- Windows·Linux는 아직 확인하지 않았어요.
+- 데스크톱 앱은 아직 내려받을 수 없어요. 지금은 브라우저에서 `localhost`로 열어 써요.
+- Windows·Linux는 자동 점검(설치·실행·논문 가져오기·종료)과 Windows PC 한 대에서만 확인했어요.
 - Word용 인용(CSL)은 지원하지 않아요. BibTeX와 LaTeX 중심이에요.
 </details>
 
