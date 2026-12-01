@@ -99,6 +99,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
+      - name: Tauri's downloaded build tools (NSIS, AppImage plugins), kept between runs
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/tauri
+            ~/Library/Caches/tauri
+            ~/AppData/Local/tauri
+          key: tauri-tools-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
       - name: Linux build and run dependencies
         if: runner.os == 'Linux'
         run: |
