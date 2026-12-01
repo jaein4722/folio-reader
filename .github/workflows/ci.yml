@@ -19,16 +19,15 @@ jobs:
     name: backend · ${{ matrix.os }} · py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    # Windows has not been run yet (ROADMAP 26): reported, but not blocking.
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: "3.10", experimental: false }  # oldest supported
-          - { os: ubuntu-latest, python: "3.15", experimental: false }
-          - { os: macos-latest, python: "3.15", experimental: false }   # the platform in use
-          - { os: windows-latest, python: "3.15", experimental: true }
+          - { os: ubuntu-latest, python: "3.10" }  # oldest supported
+          - { os: ubuntu-latest, python: "3.15" }
+          - { os: macos-latest, python: "3.15" }
+          - { os: windows-latest, python: "3.15" }
+          - { os: windows-latest, python: "3.10" }  # no UTF-8 default: file encodings, as on a Korean PC
     defaults:
       run:
         working-directory: backend
@@ -43,6 +42,9 @@ jobs:
       - name: Install
         run: python -m pip install -e ".[dev]"
       - name: Test (offline, every network call is mocked)
+        env:
+          PYTHONWARNDEFAULTENCODING: "1"  # fail on text files opened without an encoding (pyproject.toml)
+          PYTHONUTF8: "0"
         run: python -m pytest -q
 
   frontend:
@@ -70,16 +72,122 @@ jobs:
             exit 1
           fi
 
+  desktop:
+    # Package the app on each system, install it like a user would, run it and check that it works
+    # (desktop/scripts/smoke_app.py): the server starts, imports and reads a paper, the window draws,
+    # and the server ends with the app.
+    name: desktop app · ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: macOS }
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-22.04, name: Linux }  # oldest supported glibc for the AppImage and .deb
+    env:
+      BUNDLE: desktop/src-tauri/target/release/bundle
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Linux build and run dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            xvfb libfuse2 fonts-noto-cjk  # the UI is Korean by default; a desktop has CJK fonts, the runner doesn't
+      - name: Package the server (PyInstaller)
+        shell: bash
+        run: python desktop/scripts/build_sidecar.py $([ "$RUNNER_OS" = macOS ] && echo --check-macos)
+      - name: The packaged server starts, serves the UI and stops when its stdin closes
+        run: python desktop/scripts/smoke_sidecar.py
+      - name: Build the app (unsigned)
+        working-directory: desktop
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          npm ci
+          npm run build
+      - name: Every native file runs on macOS 14 (Apple silicon)
+        if: runner.os == 'macOS'
+        run: python desktop/scripts/macho.py $BUNDLE/macos/Snowlit.app
+      - name: Install
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   echo "APP=$BUNDLE/macos/Snowlit.app/Contents/MacOS/snowlit-desktop" >> "$GITHUB_ENV" ;;
+            Windows) installer=$(ls $BUNDLE/nsis/*-setup.exe)
+                     "$installer" //S
+                     sleep 5
+                     app=$(find "$LOCALAPPDATA/Snowlit" -maxdepth 1 -iname '*.exe' ! -iname 'uninstall*' | head -1)
+                     echo "APP=$app" >> "$GITHUB_ENV" ;;
+            Linux)   sudo apt-get install -y ./$BUNDLE/deb/*.deb
+                     echo "APP=$(dpkg -L snowlit | grep '^/usr/bin/' | head -1)" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Bundle size
+        shell: bash
+        run: du -sh $BUNDLE/*/* | grep -v '\.sig$'
+      - name: The installed app works
+        shell: bash
+        run: |
+          python -m pip install --quiet mss psutil
+          echo "running $APP"
+          if [ "$RUNNER_OS" = Linux ]; then
+            export NO_AT_BRIDGE=1  # no accessibility bus on the runner: GTK would wait for it
+            WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a -s "-screen 0 1440x900x24" \
+              python desktop/scripts/smoke_app.py "$APP" --screenshot shot-linux-deb.png
+            APPIMAGE_EXTRACT_AND_RUN=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a -s "-screen 0 1440x900x24" \
+              python desktop/scripts/smoke_app.py "$(ls $BUNDLE/appimage/*.AppImage)" --offline --screenshot shot-linux-appimage.png
+          elif [ "$RUNNER_OS" = Windows ]; then
+            python desktop/scripts/smoke_app.py "$APP" --screenshot shot-windows.png
+            python desktop/scripts/release_files.py portable  # the portable zip, unpacked elsewhere, runs too
+            mkdir -p "$RUNNER_TEMP/portable" && unzip -q $BUNDLE/portable/*.zip -d "$RUNNER_TEMP/portable"
+            python desktop/scripts/smoke_app.py "$RUNNER_TEMP/portable/Snowlit/snowlit-desktop.exe" --offline --screenshot shot-windows-portable.png
+          else
+            python desktop/scripts/smoke_app.py "$APP"  # no screen capture permission on the macOS runner
+          fi
+      - name: Installers (unsigned, for trying on other machines)
+        uses: actions/upload-artifact@v7
+        with:
+          name: snowlit-desktop-${{ matrix.name }}
+          path: |
+            ${{ env.BUNDLE }}/nsis/*-setup.exe
+            ${{ env.BUNDLE }}/deb/*.deb
+            ${{ env.BUNDLE }}/appimage/*.AppImage
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.name }}
+          path: shot-*.png
+          if-no-files-found: ignore
+
   versions:
     name: versions agree
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - name: pyproject, package.json and the extension manifest carry one version
+      - name: pyproject, package.json, the extension manifest and the desktop app carry one version
         run: |
           py=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/pyproject.toml)
           web=$(node -p "require('./frontend/package.json').version")
           ext=$(node -p "require('./extension/manifest.json').version")
-          echo "pyproject=$py package.json=$web manifest=$ext"
-          [ "$py" = "$web" ] && [ "$py" = "$ext" ] || { echo "::error::versions differ"; exit 1; }
+          app=$(node -p "require('./desktop/package.json').version")
+          tauri=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1)
+          echo "pyproject=$py package.json=$web manifest=$ext desktop=$app tauri.conf=$tauri Cargo.toml=$cargo"
+          for v in "$web" "$ext" "$app" "$tauri" "$cargo"; do
+            [ "$py" = "$v" ] || { echo "::error::versions differ"; exit 1; }
+          done
