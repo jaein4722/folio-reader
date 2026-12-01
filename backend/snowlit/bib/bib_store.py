@@ -28,6 +28,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import i18n
 from ..i18n import t as tr
 from ..storage import FORMAT, Library, atomic_write_json, read_json
 from .bibtex import make_key, parse_entry, protect_title, set_key, strip_latex
@@ -290,7 +291,7 @@ def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: li
     b = {"record": res.record, "overrides": overrides, "versions": versions, "is_preprint": res.is_preprint}
     raw, warn = render_full(effective_record(b, meta.get("arxiv_id", "")), "snowlit", **bib_style(cfg))
     meta = _apply(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record)
-    meta["bib"].update({"alternates": res.alternates or [], "lookup_error": "; ".join(notes) if notes else None,
+    meta["bib"].update({"alternates": res.alternates or [], "lookup_error": i18n.stored(notes) if notes else None,
                         "render_warnings": warn, "overrides": overrides, "versions": versions})
     _show_edits(meta)
     return _store(lib, meta)

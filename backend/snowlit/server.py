@@ -22,11 +22,19 @@ from .ai import chatgpt
 from .ai.providers import Msg, ProviderError, make_provider, preview
 from .bib.bibtex import parse_entry
 from .storage import Library
+from . import i18n
 from .i18n import t as tr
 
 WEB_DIR = Path(config.env("WEB") or Path(__file__).resolve().parent / "web")
 
-app = FastAPI(title="Snowlit", version="0.1.0")
+class Shown(JSONResponse):
+    """JSON with stored messages (a failed lookup in bib.json, i18n.stored()) turned into text in the reader's
+    language."""
+    def render(self, content) -> bytes:
+        return super().render(i18n.present(content))
+
+
+app = FastAPI(title="Snowlit", version="0.1.0", default_response_class=Shown)
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[0-9a-f\-]+|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
@@ -66,6 +74,9 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    # Messages in the reader's language: the UI says which (X-Snowlit-Lang), a browser by Accept-Language.
+    i18n.set_language(i18n.pick(request.headers.get("x-snowlit-lang"))
+                      or i18n.pick(request.headers.get("accept-language")) or "ko")
     path = request.url.path
     if path.startswith("/api") and request.method != "OPTIONS":
         token = cfg()["server"].get("token") or ""
