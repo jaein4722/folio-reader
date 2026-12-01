@@ -29,13 +29,13 @@ def _lock(key: str) -> asyncio.Lock:
 
 def pages(lib: Library, pid: str) -> list[str]:
     cached = lib.read_blob(pid, "text")
-    if cached and cached.get("pages"):
+    if cached and cached.get("pages") and cached.get("v") == TEXT_VERSION:
         return cached["pages"]
     p = lib.pdf_path(pid)
     if not p.exists():
-        return []
+        return cached["pages"] if cached and cached.get("pages") else []
     pg = extract_pages(p)
-    lib.write_blob(pid, "text", {"pages": pg, "at": time.time()})
+    lib.write_blob(pid, "text", {"pages": pg, "v": TEXT_VERSION, "at": time.time()})
     return pg
 
 
@@ -664,7 +664,8 @@ def _parse_highlights(text: str) -> list[dict]:
 
 
 def _squash(s: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", s.lower())
+    # NFKC: ligatures in the PDF text (U+FB01 for "fi") match the letters a model writes
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKC", s).lower())
 
 
 def _anchor(items: list[dict], pg: list[str]) -> list[dict]:
@@ -711,14 +712,14 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         raise KeyError(cid)
     meta = lib.get(pid)
     provider = _provider_for(cfg, "chat")
-    routed = None
+    routed, route_error = None, None
     j = cfg.get("jev", {})
     if j.get("enabled") and j.get("route_chat") and not images and not is_bib_change_request(message):
         try:
             routed = await jev.route(cfg, message, meta.get("title", ""))
             provider = j.get(routed) or provider
-        except Exception:
-            routed = None
+        except Exception as e:  # couldn't ask: answer with the chat connection and say so
+            routed, route_error = None, e
     user_text = message
     if quote:
         user_text = f"(Selected text on p.{page or '?'}: \"{quote}\")\n\n{message}"
@@ -743,6 +744,8 @@ async def job_chat(lib, cfg, pid, cid: str, message: str, images: list[bytes] | 
         refused("chat")
         job.provider, job.canned, job.status = "snowlit", tr("guard.bibReadOnly"), []
         return job
+    if route_error is not None:
+        job.status.append(tr("jev.routeFailed", provider=provider, error=route_error))
     if routed:
         job.status.append(tr("jev.routed", weight=tr("jev.light" if routed == "light" else "jev.strong"), provider=provider))
     return job

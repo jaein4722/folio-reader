@@ -153,4 +153,17 @@ def test_stream_endpoints(tmp_path, monkeypatch):
     assert st["k"] == {"ready": False, "note": "환경 변수 SNOWLIT_TEST_UNSET_KEY 없음"}
     t = tc.post("/api/providers/test", json={"type": "echo"}).json()
     assert t["ok"] and t["first_token_seconds"] is not None
+    # seen live: a routed model can stream nothing at all; that is a failed test, not "OK"
+    from snowlit.ai import providers as P
+
+    class Silent(P.Provider):
+        async def stream(self, system, messages, images=None, max_tokens=4000):
+            if False:
+                yield {}
+    P.TYPES["silent"] = Silent
+    try:
+        t = tc.post("/api/providers/test", json={"type": "silent"}).json()
+        assert not t["ok"] and "빈 응답" in t["error"]
+    finally:
+        P.TYPES.pop("silent")
     server._state.clear()

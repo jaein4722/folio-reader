@@ -189,8 +189,13 @@ class Resolver:
                 if self.verify is not None:
                     try:
                         p = await self.verify(self.ours or {"title": title}, h)
-                    except Exception:
-                        p = 0.0
+                    except Exception as e:  # couldn't ask: say so and leave the match to the user
+                        note = tr("jev.verifyFailed", error=e)
+                        if note not in self.notes:
+                            self.notes.append(note)
+                        if self.candidate is None:
+                            self.candidate = {**h, "score": round(s, 3)}
+                        continue
                     h = {**h, "jev_p": round(p, 3)}
                     if p >= self.verify_threshold and (allow_preprint or not self._informal(h)):
                         return h, self._informal(h), []
@@ -328,11 +333,13 @@ class Resolver:
                 d = await self.crossref_title_doi(title)
                 if d:
                     return Resolved(await self.crossref_record(d), "doi", f"https://doi.org/{d}")
-            except (httpx.HTTPError, SourceUnavailable, LookupError, ValueError):
-                pass
+            except (SourceUnavailable, LookupError) as e:  # couldn't ask is not "not found": say why
+                self.notes.append(str(e))
         if pick:
             try:
-                return await self._dblp_resolved(pick[0]["key"], True)
+                res = await self._dblp_resolved(pick[0]["key"], True)
+                if self._agrees(res, pub_doi, arxiv_id):
+                    return res
             except (SourceUnavailable, LookupError) as e:
                 self.notes.append(str(e))
         if arxiv_id:

@@ -8,12 +8,15 @@ import { applyTheme } from "./theme";
 
 applyTheme();
 
-// The extension may open "#/paper/<id>?token=..." — store the token and drop it from the URL.
+// The extension opens "#/paper/<id>?token=..."; a link to a home server may carry "/?token=...". Store the
+// token and drop it from the URL either way, so it doesn't stay in the address bar or the history.
 (() => {
   const [p, q] = location.hash.split("?");
-  const sp = new URLSearchParams(q || "");
-  const tok = sp.get("token");
-  if (tok) { conn.token = tok; sp.delete("token"); history.replaceState(null, "", location.pathname + p + (sp.toString() ? "?" + sp : "")); }
+  const sp = new URLSearchParams(q || ""), top = new URLSearchParams(location.search);
+  const tok = sp.get("token") || top.get("token");
+  if (!tok) return;
+  conn.token = tok; sp.delete("token"); top.delete("token");
+  history.replaceState(null, "", location.pathname + (top.toString() ? "?" + top : "") + p + (sp.toString() ? "?" + sp : ""));
 })();
 
 function TokenGate() {

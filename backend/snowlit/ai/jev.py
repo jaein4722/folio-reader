@@ -20,9 +20,19 @@ class JevError(RuntimeError):
     pass
 
 
+def _openrouter_key(cfg: dict) -> str:
+    """Jev runs on OpenRouter: with no key of its own, use the key of the user's OpenRouter connection."""
+    for conf in (cfg.get("providers") or {}).values():
+        if isinstance(conf, dict) and "openrouter.ai" in (conf.get("base_url") or ""):
+            key = secret(conf.get("api_key"))
+            if key:
+                return key
+    return ""
+
+
 async def decide(cfg: dict, state, questions: dict, client: httpx.AsyncClient | None = None) -> dict:
     j = cfg.get("jev", {})
-    key = secret(j.get("api_key"))
+    key = secret(j.get("api_key")) or _openrouter_key(cfg)
     if not key:
         raise JevError(tr("jev.noKey"))
     body = {"model": j.get("model") or "~typesafe/jev-latest", "state": state, "questions": questions}

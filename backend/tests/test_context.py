@@ -45,3 +45,29 @@ def test_long_paper_summary_samples_every_page_and_keeps_the_conclusion(tmp_path
     assert "Conclusion. We showed that X works." in ctx and len(ctx) <= 180_000
     tight = shown(paper_context(L, pid, limit=12_000))       # very small budget: opening + conclusion first
     assert tight[:3] == [1, 2, 3] and 31 in tight
+
+
+def test_two_column_page_text_keeps_each_column_whole(tmp_path):
+    """Seen live: sorting by position ran the columns together ("Normaliza-this, we jointly ...")."""
+    import pymupdf
+    from snowlit.pdftext import extract_pages
+    doc = pymupdf.open()
+    p = doc.new_page()  # 595 x 842; LaTeX writes the left column, then the right one
+    left = ["The precise effect of Batch Normaliza-", "tion on gradient propagation remains", "an area of further study."]
+    right = ["this, we jointly normalize all the", "activations in a mini-batch, by", "computing the statistics."]
+    for i, line in enumerate(left):
+        p.insert_text((60, 100 + 12 * i), line, fontsize=9)
+    for i, line in enumerate(right):
+        p.insert_text((320, 100 + 12 * i), line, fontsize=9)
+    f = tmp_path / "two.pdf"
+    f.write_bytes(doc.tobytes())
+    text = " ".join(extract_pages(f)[0].split())
+    assert "The precise effect of Batch Normalization on gradient propagation remains an area of further study." in text
+    assert "this, we jointly normalize all the activations in a mini-batch" in text
+
+
+def test_highlights_anchor_across_ligatures():
+    from snowlit.ai.features import _anchor
+    page = "We deﬁne Internal Covariate Shift as the change in the distribution of network activations."
+    kept = _anchor([{"text": "We define Internal Covariate Shift as the change in the distribution", "category": "method"}], [page])
+    assert len(kept) == 1 and kept[0]["page"] == 1

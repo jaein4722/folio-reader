@@ -84,10 +84,17 @@ export default function Library({ onSettings }: { onSettings: () => void }) {
   const curFolder = sel.kind === "folder" ? sel.id : null;
 
   const loadFolders = () => api.folders().then(setFolders);
+  // A reload always lists the view on screen now (a delete's reload can run after the user switched to the
+  // trash), and only the latest request may fill the list (an earlier one can answer last).
+  const view = useRef({ sel, q, curFolder });
+  view.current = { sel, q, curFolder };
+  const loadSeq = useRef(0);
   const loadPapers = () => {
+    const n = ++loadSeq.current;
+    const v = view.current;
     api.trash().then((ts) => setTrashCount(ts.length)).catch(() => {});
-    if (sel.kind === "trash") return api.trash().then(setPapers);
-    return api.papers({ folder: curFolder, q, unfiled: sel.kind === "unfiled" }).then(setPapers);
+    const req = v.sel.kind === "trash" ? api.trash() : api.papers({ folder: v.curFolder, q: v.q, unfiled: v.sel.kind === "unfiled" });
+    return req.then((ps) => { if (n === loadSeq.current) setPapers(ps); });
   };
   const reload = () => { loadFolders(); loadPapers(); };
 

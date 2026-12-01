@@ -89,7 +89,7 @@ frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfVie
                      BibPanel.tsx, Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
                      AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
 extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
-docs/                ARCHITECTURE.md, ROADMAP.md, DESIGN.md (look and layout), CITATION_ENGINE.md (BibTeX spec), STORAGE_SYNC.md (sync decision),
+docs/                ARCHITECTURE.md, ROADMAP.md, LIVE_CHECKS.md (what was run live), DESIGN.md (look and layout), CITATION_ENGINE.md (BibTeX spec), STORAGE_SYNC.md (sync decision),
                      OVERLEAF_COMPANION.md (idea), MOONLIGHT_PARITY.md (feature gap table)
 ```
 
@@ -187,9 +187,8 @@ artifact, nothing published). Tag and push only when the owner asks.
 
 ## Things that were never verified against the live services
 
-The original sandbox had no access to the live services. Since then the ChatGPT sign-in and the
-bibliography path (dblp SPARQL, Crossref, arXiv; recorded in `tests/fixtures/bib_live.json`) were
-checked live on 2026-11-30 (sign-in, ID token, `/v1/models`, Responses SSE; dblp SPARQL/Crossref/arXiv records).
-Not yet seen live: ChatGPT refresh-token rotation (first refresh after an hour) and sign-out revocation,
-`claude -p --output-format stream-json` deltas, dblp SPARQL rate limiting under many imports, and
-Crossref records for book chapters and theses. Only macOS has been run so far.
+Tests mock the network, so every feature also needs a live run before a release. `docs/LIVE_CHECKS.md`
+records what was run against the real services and in a real browser (latest: 2026-12-01, macOS), and
+what was not: the Anthropic and OpenAI API connections (no key), ChatGPT sign-out revocation, the Chrome
+extension, direct clipboard copy outside the built-in browser, Windows, Linux and the packaged app.
+Add a row there when you run a check; a live response worth keeping becomes a fixture under `tests/fixtures/`.

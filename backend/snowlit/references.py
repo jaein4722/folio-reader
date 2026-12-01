@@ -27,8 +27,13 @@ _COMPOUND = {"self", "multi", "cross", "semi", "pre", "post", "non", "co", "sub"
 # "Surname, I. J., Other, K., and Last, M." — the author block of ICML/APA-like styles
 # (surnames of up to three words: "Van Der Maaten", "de la Torre")
 _SURNAME_INITIALS = re.compile(
-    r"^(?:(?:and\s+)?(?:[a-z]{1,3}\s)?[A-Z][\w'´`¨˜\-]*(?:\s(?:[a-z]{1,3}|[A-Z][\w'´\-]+)){0,2},\s"
+    r"^(?:(?:and\s+)?(?:[a-z]{1,3}\s)?[A-Z][\w'´`¨˜\u0300-\u036f\-]*(?:\s(?:[a-z]{1,3}|[A-Z][\w'´\-]+)){0,2},\s"
     r"(?:[A-Z][a-z]?\.(?:\s?-?[A-Z]\.)*)(?:,\s|\s(?=and\s))?)+")
+# ICML style with given names: "Sutskever, Ilya, Martens, James, ... and Hinton, Geoffrey E. Title."
+_SUR = r"(?:[a-z]{1,3}\s)?[A-Z][\w'´`¨˜\u0300-\u036f\-]*"  # one word: "Yacine Jernite, Samuel R." is First Last
+_GIVEN = r"(?:[A-Z][\w'’\u0300-\u036f\-]+|[A-Z]\.?)(?:\s(?:[A-Z]\.?|[A-Z][a-z]+))*"
+_PAIR = rf"(?:and\s+)?{_SUR},\s{_GIVEN}"
+_SURNAME_GIVEN = re.compile(rf"^{_PAIR}(?:(?:,\s(?:and\s+)?|\s(?=and\s)){_PAIR})*\.\s")
 
 
 def _lines(doc: pymupdf.Document):
@@ -231,7 +236,7 @@ def _initials(text: str) -> str:
 def title_guess(text: str) -> str | None:
     """The cited work's title: a quoted title if there is one, else the first sentence after the
     author list that does not start like a venue, a year or a link. None when unsure."""
-    body = _initials(_LEAD.sub("", " ".join(text.split())))
+    body = _joined(_initials(_LEAD.sub("", " ".join(text.split()))))
     q = re.search(r"[“\"]([^”\"]{12,300}?)[,.]?[”\"]", body)
     if q:
         return q.group(1).strip(" ,.")
@@ -242,19 +247,33 @@ def title_guess(text: str) -> str | None:
         one_word = len(cand.split()) == 1 and len(cand) >= 5 and cand[:1].isupper()  # "Hypernetworks."
         if (len(cand.split()) >= 2 or one_word) and not _VENUE_START.match(cand):
             return cand[:300]
+    given = _SURNAME_GIVEN.match(body)
+    if given:  # the author list ends at the first ". " after a given name or initial
+        rest = re.sub(r"^\(?(?:19|20)\d{2}[a-z]?\)?\.?\s*", "", body[given.end():])
+        cand = _sentences(rest)[0].rstrip(" .") if rest else ""
+        if len(cand.split()) >= 2 and not _VENUE_START.match(cand):
+            return re.sub(r",\s*(?:19|20)\d{2}[a-z]?$", "", cand)[:300]
     parts = _sentences(body)
     for part in parts[1:]:
         cand = part.rstrip(" .")
         numbers_only = re.fullmatch(r"(?:pp?\.?\s*|vol\.?\s*)?[\d\s,.:;()–\-]+", cand, re.I)
-        if len(cand.split()) < 2 or _VENUE_START.match(cand) or numbers_only:
+        # "JMLR.org, 2013", "Omnipress, 2010", "doi: 10.1109/..." are a publisher or an identifier, not a title
+        publisher = re.fullmatch(r"[\w.&'-]{2,40},\s*(?:[A-Z][a-z]{2}\s)?(?:19|20)\d{2}", cand)  # one word
+        if len(cand.split()) < 2 or _VENUE_START.match(cand) or numbers_only or publisher or \
+                re.match(r"(?i)doi:", cand):
             continue
         return re.sub(r",\s*(?:19|20)\d{2}[a-z]?$", "", cand)[:300]
     return None
 
 
+def _joined(text: str) -> str:
+    """PDF text can put a space before a combining accent ("Hyv \u0308arinen"): join it to its letter."""
+    return re.sub(r"\s+([\u0300-\u036f])", r"\1", text)
+
+
 def authors_guess(text: str) -> list[str]:
     """Names in the author part of an entry (the first sentence), best effort."""
-    body = _initials(_LEAD.sub("", " ".join(text.split())))
+    body = _joined(_initials(_LEAD.sub("", " ".join(text.split()))))
     block = _SURNAME_INITIALS.match(body)
     if block and block.end() >= 6:  # "Surname, I., Other, K." -> "I. Surname", "K. Other"
         pairs = re.findall(r"(?:and\s+)?([A-Z][^,]*?),\s((?:[A-Z][a-z]?\.\s?-?)+)", body[:block.end()])

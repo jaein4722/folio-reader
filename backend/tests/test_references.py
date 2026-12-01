@@ -138,3 +138,28 @@ def test_hyphens_ligatures_surnames_and_split_lines(tmp_path):
     fake = FakeDblp({})
     asyncio.run(Dblp(client(fake)).search("Tensorﬂow: A system for large-scale machine learning"))
     assert 'contains-word "tensorflow system for large scale machine learning"' in fake.queries[-1]
+
+
+def test_titles_after_given_name_author_lists():
+    """Reference lists of BatchNorm (ICML 2015) as extracted live; each guess used to be a publisher, a doi,
+    a journal or nothing. The other cases are First Last lists that must keep working."""
+    cases = {
+        "Sutskever, Ilya, Martens, James, Dahl, George E., and Hinton, Geoffrey E. On the importance of initialization "
+        "and momentum in deep learning. In ICML (3), volume 28 of JMLR Proceedings, pp. 1139–1147. JMLR.org, 2013.":
+            "On the importance of initialization and momentum in deep learning",
+        "Nair, Vinod and Hinton, Geoffrey E. Rectified linear units improve restricted boltzmann machines. "
+        "In ICML, pp. 807–814. Omnipress, 2010.": "Rectified linear units improve restricted boltzmann machines",
+        "Dean, Jeffrey, Corrado, Greg S., Ranzato, Marc'Aurelio, and Ng, Andrew Y. Large scale distributed deep "
+        "networks. In NIPS, 2012.": "Large scale distributed deep networks",
+        "Hyv ̈arinen, A. and Oja, E. Independent component analysis: Algorithms and applications. Neural Netw., "
+        "13 (4-5):411–430, May 2000.": "Independent component analysis: Algorithms and applications",
+        "Lyu, S and Simoncelli, E P. Nonlinear image representation using divisive normalization. In Proc. Computer "
+        "Vision and Pattern Recognition, pp. 1–8. IEEE Computer Society, Jun 23-28 2008. doi: 10.1109/CVPR.2008.4587821.":
+            "Nonlinear image representation using divisive normalization",
+        "Yacine Jernite, Samuel R. Bowman, and David Sontag. Discourse-based objectives for fast unsupervised sentence "
+        "representation learning. arXiv preprint arXiv:1705.00557, 2017.":
+            "Discourse-based objectives for fast unsupervised sentence representation learning",
+        "[2] Martin Arjovsky, Soumith Chintala, and L ́eon Bottou. Wasserstein gan, 2017. 3": "Wasserstein gan",
+    }
+    for text, title in cases.items():
+        assert R.title_guess(text) == title, text

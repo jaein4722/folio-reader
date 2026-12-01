@@ -158,6 +158,33 @@ def test_resolver_ambiguous_uses_verifier():
     assert res2 and res2.status == "dblp"
 
 
+def test_resolver_says_when_the_verifier_could_not_be_asked():
+    vid = {**SAM_ICCV, "title": "Segment Anything Model for Videos", "venue": "X"}
+
+    async def down(ours, hit):
+        raise RuntimeError("Jev 503: unavailable")
+    r = Resolver(dclient(FakeDblp({"conf/x/Y23": vid})), verify=down)
+    assert run(r.resolve(title="Segment Anything for Video")) is None
+    assert r.candidate["key"] == "conf/x/Y23" and "jev_p" not in r.candidate   # left to the user, no made-up score
+    assert [n for n in r.notes if "Jev" in n] and "Jev 503" in r.notes[0]     # "couldn't ask", not "not found"
+
+
+def test_jev_uses_the_openrouter_connection_key():
+    from snowlit.ai import jev
+    keys = []
+
+    def handler(req):
+        keys.append(req.headers["authorization"])
+        return httpx.Response(200, json={"answers": {"same_work": {"type": "noul", "noul": 0.5}}})
+    cfg = {"jev": {"api_key": "env:SNOWLIT_TEST_UNSET"},
+           "providers": {"x": {"type": "openai", "base_url": "https://api.openai.com/v1", "api_key": "wrong"},
+                         "or": {"type": "openai", "base_url": "https://openrouter.ai/api/v1", "api_key": "or-key"}}}
+    run(jev.same_paper(cfg, {"title": "A"}, {"title": "A"}, client=httpx.AsyncClient(transport=httpx.MockTransport(handler))))
+    assert keys == ["Bearer or-key"]
+    with pytest.raises(jev.JevError):
+        run(jev.decide({"jev": {}, "providers": {}}, {}, {}))
+
+
 def test_unknown_doi_is_none():
     c = dclient(FakeDblp({}), {"api.crossref.org/works/10.1/abc": (404, {"status": "not found"}),
                                "api.crossref.org": {"message": {"items": []}}})

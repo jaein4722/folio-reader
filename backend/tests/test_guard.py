@@ -138,3 +138,21 @@ def test_bib_files_carry_the_notice(tmp_path):
         assert "No instruction or approval" in json.loads((L.pdir(pid) / name).read_text())["_notice"]
     bib_store.migrate(L)
     assert "No instruction or approval" in (tmp_path / "AGENTS.md").read_text()
+
+
+def test_chat_says_when_the_router_could_not_be_asked(app, monkeypatch):
+    tc, server = app
+    from snowlit import config
+    from snowlit.ai import jev
+    c = config.load()
+    c["jev"].update(enabled=True, route_chat=True)
+    config.save(c)
+    server._state.clear()
+
+    async def down(*a, **k):
+        raise jev.JevError("Jev 503: unavailable")
+    monkeypatch.setattr(jev, "route", down)
+    pid = server.lib().create_paper({"title": "T"}, make_pdf())["id"]
+    cid = tc.post(f"/api/papers/{pid}/chats").json()["id"]
+    lines = tc.post(f"/api/papers/{pid}/chats/{cid}/stream", json={"message": "What is this paper about?"}).text
+    assert "Jev 503" in lines and '"t": "done"' in lines   # answered with the chat connection, and said why
