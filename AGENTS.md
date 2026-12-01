@@ -131,6 +131,8 @@ backend/snowlit/
   equations.py       display-equation regions from the PDF's math fonts (no AI): rows, figures/tables skipped
   mcp_server.py      `snowlit mcp`: MCP server (stdio) for agents, a thin client of the running server's HTTP API;
                      no bib-editing/delete/settings tools; card template in templates/paper_card.md
+  desktop.py         `python -m snowlit.desktop`: the desktop app's server mode (one JSON status line on stdout,
+                     reuse/busy detection, stops on stdin EOF, login-shell PATH, no idle polling)
   netfetch.py        PDF download from a user-typed URL: public addresses only (every redirect), size cap
   storage.py         file-based library (one directory per paper; syncs via Drive/Dropbox)
   bib/bib_store.py   the only writer of bib.json / identity.json (typed inputs, read-only files, migration)
@@ -153,6 +155,8 @@ frontend/src/        React + react-pdf (PDF.js). Library.tsx, Reader.tsx, PdfVie
                      BibPanel.tsx, Citation.tsx (citation card), Equation.tsx (LaTeX dialog), Settings.tsx,
                      AISettings.tsx, Markdown.tsx, clipboard.ts, api.ts
 extension/           Chrome MV3 extension (optional): import current page/link into Snowlit
+desktop/             desktop app (Tauri 2, OS webview): src-tauri/ (Rust shell: starts/stops the server, links,
+                     downloads), ui/ (splash and error page + locales), sidecar/ + scripts/ (PyInstaller server)
 docs/                ARCHITECTURE.md, ROADMAP.md, LIVE_CHECKS.md (what was run live), DESIGN.md (look and layout), CITATION_ENGINE.md (BibTeX spec), STORAGE_SYNC.md (sync decision),
                      OVERLEAF_COMPANION.md (idea), MOONLIGHT_PARITY.md (feature gap table)
 ```
@@ -165,20 +169,28 @@ cd backend && python -m pytest -q          # must stay green
 cd frontend && npm install && npm run build  # type-checks, then writes backend/snowlit/web
 cd frontend && npm run dev                 # UI on :5173, proxies /api to :8765
 snowlit --port 8765                          # run (see README for --library, --token, --host)
+cd desktop && npm install && npm run sidecar && npm run build  # desktop app (needs Rust); `npm run dev` to try
 ```
 
 After changing anything in `frontend/src`, run `npm run build` so `backend/snowlit/web` is up to date
 before committing (the built assets are part of the repo).
 
 Tests (`.github/workflows/ci.yml`) run on pull requests, by hand, and before every release, not on
-pushes to `main`: pytest on Ubuntu (Python 3.10 and 3.15) and macOS (3.15), Windows as a non-blocking job
-until it is supported; `npm ci && npm run build` must leave `backend/snowlit/web` unchanged (the build is
-deterministic with the lockfile); the versions in `backend/pyproject.toml`, `frontend/package.json` and
-`extension/manifest.json` must agree.
-A tag is a release, cut from `main` by the maintainer: bump those three versions, add a
-`## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`, push a `v<version>` tag; `release.yml` runs the tests, builds the wheel/sdist and the extension zip, and
-publishes a GitHub release (pre-release below 1.0). Running `release.yml` by hand is a dry run (files as an
-artifact, nothing published). Tag and push only when the owner asks.
+pushes to `main`: pytest on Ubuntu (Python 3.10 and 3.15), macOS and Windows (3.15); `npm ci && npm run build`
+must leave `backend/snowlit/web` unchanged (the build is deterministic with the lockfile); the desktop app is
+packaged on macOS, Windows and Linux, installed, and run (`desktop/scripts/smoke_app.py`: the server starts,
+imports and reads a paper, and ends with the app; screenshots are kept as artifacts); the versions in `backend/pyproject.toml`, `frontend/package.json`,
+`extension/manifest.json`, `desktop/package.json`, `desktop/src-tauri/tauri.conf.json` and
+`desktop/src-tauri/Cargo.toml` must agree.
+A tag is a release, cut from `main` by the maintainer: bump those six versions, add a
+`## <version> - <YYYY-MM-DD>` section to `CHANGELOG.md`, push a `v<version>` tag; `release.yml` runs the tests,
+builds the wheel/sdist, the extension zip and the desktop apps (macOS signed and notarized; update files signed
+with the updater key; `latest.json` for the app's updater; `SHA256SUMS`), and publishes a GitHub release
+(pre-release below 1.0). App and extension files have fixed names, so `releases/latest/download/<file>` links
+stay valid. Running `release.yml` by hand is a dry run (files as an artifact, nothing published). Before a
+release, run `update-test.yml` by hand (an old build updating to a new one; Linux in CI, Windows installers
+for a real PC). The signing secrets are listed at the top of `release.yml`; losing the updater key means
+installed apps can't be updated. Tag and push only when the owner asks.
 
 ## Invariants — do not break these
 
@@ -241,6 +253,8 @@ artifact, nothing published). Tag and push only when the owner asks.
     `frontend/src/i18n.ts`; an unknown key fails the build.
   - backend (errors, status lines, the ChatGPT sign-in page): `backend/snowlit/locales/<lang>.json`, read with
     `from .i18n import t as tr` (`t` is a common local name, so the alias avoids shadowing).
+  - desktop app (splash and error page only): `desktop/ui/locales/<lang>.json`; the app passes keys, the page
+    renders them.
   - extension: Chrome's own `extension/_locales/<lang>/messages.json` (`__MSG_x__`, `chrome.i18n.getMessage`,
     `data-i18n` in HTML); manifest strings can only be localised this way.
   - Keys are `area.name`; whole sentences with named placeholders, never fragments glued in code.
@@ -253,6 +267,6 @@ artifact, nothing published). Tag and push only when the owner asks.
 
 Tests mock the network, so every feature also needs a live run before a release. `docs/LIVE_CHECKS.md`
 records what was run against the real services and in a real browser (latest: 2026-12-01, macOS), and
-what was not: the Anthropic and OpenAI API connections (no key), ChatGPT sign-out revocation, the Chrome
-extension, direct clipboard copy outside the built-in browser, Windows, Linux and the packaged app.
+what was not: the Anthropic and OpenAI API connections (no key), ChatGPT sign-out revocation, the extension's
+right-click menu and shortcut, direct clipboard copy in Chrome, Windows, Linux, and the desktop app on another Mac (unsigned).
 Add a row there when you run a check; a live response worth keeping becomes a fixture under `tests/fixtures/`.

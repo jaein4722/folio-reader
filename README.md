@@ -23,8 +23,9 @@
 
 > [!NOTE]
 > **Snowlit is an early prototype (0.1).** The interface is in Korean for now (English is on the
-> [roadmap](docs/ROADMAP.md)), it runs in your browser from a local server, and only macOS has been
-> tested. A desktop app for macOS, Windows and Linux is planned.
+> [roadmap](docs/ROADMAP.md)), it runs in your browser from a local server, and it has been used on
+> macOS; Windows and Linux have passed automated checks and one Windows PC. A desktop app for all three is in
+> progress.
 
 Snowlit runs on your own computer, keeps your papers as plain files in a folder you choose, and lights
 them with the AI you already use: your ChatGPT plan, Claude, an API key or a local model. It is built
@@ -53,6 +54,42 @@ if it is already running, it just opens the browser. Update with `uv tool upgrad
   `snowlit --no-browser` starts without opening the browser.
 - To import from the browser, load `extension/` from a [download of the repository](https://github.com/jaein4722/snowlit/archive/refs/heads/main.zip)
   as an unpacked extension in Chrome (`chrome://extensions`, Developer mode).
+
+## Desktop app (preview)
+
+A desktop app is in progress in `desktop/` for macOS, Windows and Linux; no download yet (the first release will
+carry it). It shows
+the same UI in the system's own webview (no bundled browser) and it is the server. It starts Snowlit on the
+configured port, or uses the one already running there. Quitting it stops only a server it started itself.
+Browser tabs and the extension keep connecting to it as before. It updates itself from GitHub releases (it
+asks before restarting; Settings can turn the check off). The macOS app needs an Apple silicon Mac with
+macOS 14 or later; Windows gets a per-user installer (no admin rights) and uses the system's WebView2; Linux gets a
+`.deb` and an AppImage (WebKitGTK 4.1). To build it you need Python 3.10+, Node.js and Rust
+([rustup](https://rustup.rs)), and on Linux the WebKitGTK development packages (see `.github/workflows/ci.yml`):
+
+```bash
+cd desktop
+npm install
+npm run sidecar     # packages the server with PyInstaller into desktop/out/sidecar
+npm run build       # in desktop/src-tauri/target/release/bundle: macos/Snowlit.app, nsis/*-setup.exe, deb/, appimage/
+```
+
+`npm run dev` starts the app without bundling it (with the server from `npm run sidecar`). To run the backend
+sources instead, point it at a Python that has them installed (`pip install -e` in `backend/`):
+`SNOWLIT_DESKTOP_PYTHON="$PWD/../backend/.venv/bin/python" npm run dev`. The server's log is in the app's log folder
+(macOS: `~/Library/Logs/com.leejaein.Snowlit/server.log`, Windows: `%LOCALAPPDATA%\com.leejaein.Snowlit\logs`,
+Linux: `~/.local/share/com.leejaein.Snowlit/logs`).
+
+A build for other Macs needs a Python built for older macOS, such as python.org's installer or
+`uv python install 3.15`. Homebrew's Python runs only on the macOS it was built on. `scripts/build_macos.py`
+checks every bundled binary for macOS 14, signs it with your Developer ID and the hardened runtime, and
+notarizes it with `--notarize`. For that, save your notary credentials once with
+`xcrun notarytool store-credentials snowlit` (releases are signed and notarized by `release.yml` instead):
+
+```bash
+APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)" \
+  python3 desktop/scripts/build_macos.py --python ~/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/bin/python3.15
+```
 
 ## Features
 
