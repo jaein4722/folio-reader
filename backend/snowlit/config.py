@@ -28,6 +28,9 @@ DEFAULT: dict[str, Any] = {
     "bib_arxiv": "none",            # a published paper's arXiv id: "none" | "eprint" | "note"
     # bib.json / identity.json written read-only (a bonus guard; turn off if a sync client cannot update them)
     "bib_readonly_files": True,
+    # desktop app: look for a new version at start and once a day (GitHub's latest release), download it,
+    # and offer to restart into it. The browser UI ignores it.
+    "update_check": True,
     "translate_to": "한국어",
     "translate_terms": "natural",   # "natural": translate, English in parentheses once; "english": keep terms in English
     "translate_glossary": [],       # lines: "term" (keep as is) or "term = rendering"
