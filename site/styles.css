@@ -47,6 +47,7 @@ code { font-family: var(--mono); font-size: .88em; background: var(--sunk); padd
 .hero h1 { font: 500 clamp(40px, 6.4vw, 78px)/1.04 var(--serif); letter-spacing: -.02em; margin: 0; }
 .hero h1 span { display: block; }
 .hero h1 .second { display: block; color: var(--acc); }
+:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; }
 :lang(ko) .hero h1 { font-family: var(--sans); font-weight: 700; letter-spacing: -.035em; }
 .hero .lede { font-size: clamp(18px, 2vw, 21px); color: var(--ink2); max-width: 46em; margin: 26px 0 30px; }
 .hero .lede strong { color: var(--ink); font-weight: 600; }
@@ -57,8 +58,9 @@ code { font-family: var(--mono); font-size: .88em; background: var(--sunk); padd
 .btn svg { width: 18px; height: 18px; }
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
 .btn.ghost:hover { color: var(--ink); border-color: var(--acc); }
-.meta { font-size: 14px; color: var(--ink2); }
-.meta a { color: inherit; }
+.trust { list-style: none; padding: 0; margin: 24px 0 0; display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 15px; color: var(--ink2); }
+.trust li { display: flex; align-items: center; gap: 9px; }
+.trust li::before { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid var(--acc); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .stage { position: relative; margin-top: 56px; }
 /* the one lit moment: lamplight under the page, as on a desk at night */
 .stage::before { content: ""; position: absolute; left: 50%; bottom: -12%; width: 78%; height: 70%; transform: translateX(-50%);
@@ -72,7 +74,6 @@ code { font-family: var(--mono); font-size: .88em; background: var(--sunk); padd
 
 /* sections */
 section { padding: 104px 0 0; }
-.kicker { font-size: 15px; color: #b8c5d2; font-weight: 600; margin: 0 0 10px; }
 h2 { font: 500 clamp(30px, 4vw, 46px)/1.1 var(--serif); letter-spacing: -.015em; margin: 0 0 18px; max-width: 20ch; }
 :lang(ko) h2 { font-family: var(--sans); font-weight: 700; letter-spacing: -.03em; }
 h3 { font-size: 20px; margin: 0 0 8px; line-height: 1.3; }
@@ -86,6 +87,27 @@ h3 { font-size: 20px; margin: 0 0 8px; line-height: 1.3; }
 .promise .mark { display: inline-block; width: 26px; height: 3px; background: var(--slate); border-radius: 2px; margin-bottom: 18px; }
 .promise.ai .mark { background: var(--lamp-line); }
 @media (max-width: 860px) { .promises { grid-template-columns: 1fr; } .promise, .promise + .promise { padding: 24px 0; border-left: 0; border-top: 1px solid var(--line); } }
+
+/* where data goes: one picture of the privacy promise */
+.flow { margin: 56px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(60px, 160px) minmax(0, 1fr); align-items: center; }
+.flow figcaption { grid-column: 1 / -1; font-size: 15px; font-weight: 600; color: var(--ink2); margin-bottom: 18px; }
+.flow .node { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.flow .node strong { display: block; font-size: 16px; }
+.flow .node span { font-size: 14.5px; color: var(--ink2); }
+.flow .you { border: 2px solid var(--slate); padding: 22px; }
+.flow .you strong { font: 500 22px/1.25 var(--serif); margin-bottom: 4px; }
+:lang(ko) .flow .you strong { font-family: var(--sans); font-weight: 700; }
+.flow .ends { display: grid; gap: 14px; }
+.flow .ai { border-left: 3px solid var(--lamp-line); }
+.flow .src { border-left: 3px solid var(--acc); }
+.flow .wires { width: 100%; height: 100%; min-height: 150px; overflow: visible; }
+.flow .wires path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 5 5; }
+.flow .wires .w-ai { stroke: var(--lamp-line); } .flow .wires .w-src { stroke: var(--acc); }
+@media (max-width: 720px) {
+  .flow { grid-template-columns: minmax(0, 1fr); }
+  .flow .wires { display: none; }
+  .flow .ends { margin-top: 14px; padding-left: 18px; border-left: 2px dashed var(--line); }
+}
 
 /* BibTeX demo */
 .bibdemo { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 36px; align-items: start; }
@@ -105,6 +127,7 @@ h3 { font-size: 20px; margin: 0 0 8px; line-height: 1.3; }
 @media (max-width: 860px) { .bibdemo { grid-template-columns: minmax(0, 1fr); } }
 
 /* reading features: alternating rows */
+#features h2 { margin-bottom: 46px; }
 .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; margin: 0 0 88px; }
 .row.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .row.flip .copytext { order: 2; }

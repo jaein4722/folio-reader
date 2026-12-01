@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Snowlit — a local AI paper reader with exact BibTeX</title>
-  <meta name="description" content="Snowlit reads hard papers with the AI you already use and builds every BibTeX entry from dblp, Crossref and arXiv, never from an AI. A free, open-source desktop app for macOS, Windows and Linux.">
+  <title>Snowlit: a paper reader that gets the BibTeX right</title>
+  <meta name="description" content="Snowlit is a free PDF reader for research papers. It summarizes, explains and translates with the AI you already use, and builds BibTeX from dblp, Crossref and arXiv. For macOS, Windows and Linux.">
   <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1923" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://jaein4722.github.io/snowlit/">
@@ -16,8 +16,8 @@
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Snowlit">
-  <meta property="og:title" content="Snowlit — a local AI paper reader with exact BibTeX">
-  <meta property="og:description" content="Snowlit reads hard papers with the AI you already use and builds every BibTeX entry from dblp, Crossref and arXiv, never from an AI. A free, open-source desktop app for macOS, Windows and Linux.">
+  <meta property="og:title" content="Snowlit: a paper reader that gets the BibTeX right">
+  <meta property="og:description" content="Snowlit is a free PDF reader for research papers. It summarizes, explains and translates with the AI you already use, and builds BibTeX from dblp, Crossref and arXiv. For macOS, Windows and Linux.">
   <meta property="og:url" content="https://jaein4722.github.io/snowlit/">
   <meta property="og:image" content="https://jaein4722.github.io/snowlit/assets/social-preview.png">
   <meta property="og:locale" content="en_US">
@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script type="application/ld+json">
   {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Snowlit",
-    "description": "Snowlit reads hard papers with the AI you already use and builds every BibTeX entry from dblp, Crossref and arXiv, never from an AI. A free, open-source desktop app for macOS, Windows and Linux.", "applicationCategory": "EducationalApplication",
+    "description": "Snowlit is a free PDF reader for research papers. It summarizes, explains and translates with the AI you already use, and builds BibTeX from dblp, Crossref and arXiv. For macOS, Windows and Linux.", "applicationCategory": "EducationalApplication",
     "operatingSystem": "macOS 14 or later (Apple silicon), Windows 10 or 11, Linux", "url": "https://jaein4722.github.io/snowlit/",
     "downloadUrl": "https://github.com/jaein4722/snowlit/releases/latest", "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
@@ -51,13 +51,13 @@
   <main id="content">
     <section class="hero">
       <div class="shell">
-        <h1><span>Read hard papers.</span> <span class="second">Cite them exactly.</span></h1>
-        <p class="lede">Snowlit is a paper reader for researchers who write in LaTeX. It summarizes, explains and translates with <strong>the AI you already use</strong>, and builds every BibTeX entry from <strong>dblp, Crossref and arXiv — never from an AI</strong>. Your papers stay on your computer.</p>
+        <h1><span>A paper reader</span> <span class="second">that gets the BibTeX right.</span></h1>
+        <p class="lede">Snowlit opens your PDFs next to an AI you already use (your ChatGPT plan, Claude Code, or a model on your own machine) to summarize, explain and translate them. When it's time to cite, the BibTeX comes from <strong>dblp, Crossref or arXiv</strong>, written the same way for every paper. Your files stay on your computer.</p>
         <div class="cta">
           <a class="btn" data-download-main href="#download" data-label-mac="Download for macOS" data-label-win="Download for Windows" data-label-linux="Download for Linux"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span data-label>Download</span></a>
           <a class="btn ghost" href="#download">Other systems</a>
-          <span class="meta">Free and open source · <a href="https://github.com/jaein4722/snowlit/blob/main/LICENSE">AGPL-3.0</a> · macOS 14+ (Apple silicon), Windows 10/11, Linux</span>
         </div>
+        <ul class="trust"><li>Free and open source</li><li>No account</li><li>Keys stay in your system keychain</li><li>macOS, Windows and Linux</li></ul>
         <div class="stage">
           <div class="window"><div class="bar"><i></i><i></i><i></i></div><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/reader-ai-dark-en.webp"><img src="./assets/shots/reader-ai-light-en.webp" width="1920" height="1200" alt="Snowlit reading SAM 2: the paper on the left, a three-line summary with page citations on the right" fetchpriority="high"></picture></div>
         </div>
@@ -66,25 +66,34 @@
 
     <section id="promises">
       <div class="shell">
-        <h2>Exact citations. Real help. Your computer.</h2>
+        <h2>What Snowlit won't do</h2>
         <div class="promises">
-          <div class="promise"><span class="mark"></span><h3>BibTeX you can paste into a paper</h3><p>Records come from dblp, Crossref and arXiv and are written by code in one house style. A citation key never changes behind your back, and the published version replaces the preprint when it appears.</p></div>
-          <div class="promise ai"><span class="mark"></span><h3>Your AI, named on every answer</h3><p>Sign in with your ChatGPT plan, or use Claude Code, an API key (Anthropic, OpenAI, OpenRouter) or a local model. Each feature can use a different one, and every answer says which model wrote it, with page citations.</p></div>
-          <div class="promise"><span class="mark"></span><h3>Nothing leaves that you didn't send</h3><p>Papers are plain PDF and JSON in a folder you choose — put it in Google Drive or Dropbox to sync. Keys live in your system's keychain. No account, no analytics.</p></div>
+          <div class="promise"><span class="mark"></span><h3>It won't let an AI write your BibTeX.</h3><p>Entries come from dblp, Crossref or arXiv and are written by plain code in one style. Ask the AI to change one and Snowlit refuses before the request goes out. You can still fix a field by hand.</p></div>
+          <div class="promise ai"><span class="mark"></span><h3>It won't hide which model answered.</h3><p>Use your ChatGPT plan, Claude Code, an API key or a model running on your machine, and a different one for each feature if you like. Every answer shows the model that wrote it and the pages it used.</p></div>
+          <div class="promise"><span class="mark"></span><h3>It won't upload your library.</h3><p>Papers sit in a folder you pick, as ordinary PDF and JSON files. Put that folder in Dropbox or Google Drive if you want it synced. There is no Snowlit account or server.</p></div>
         </div>
+        <figure class="flow">
+          <figcaption>What leaves your computer, and where it goes</figcaption>
+          <div class="node you"><strong>Your computer</strong><span>PDFs, notes, BibTeX, Snowlit itself</span></div>
+          <svg class="wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="w-ai" d="M0 50 C45 50 55 25 100 25"/><path class="w-src" d="M0 50 C45 50 55 75 100 75"/></svg>
+          <div class="ends">
+            <div class="node ai"><strong>The AI you picked</strong><span>only the text you ask about</span></div>
+            <div class="node src"><strong>dblp · Crossref · arXiv</strong><span>titles and identifiers to look up</span></div>
+          </div>
+        </figure>
       </div>
     </section>
 
     <section id="bibtex">
       <div class="shell">
-        <h2>One paper, the style your venue wants.</h2>
-        <p class="intro">Pick how venues are written, which fields go in, and where the arXiv id goes. Snowlit renders every entry in your library the same way. This is its own output for one paper:</p>
+        <h2>Pick a style once.</h2>
+        <p class="intro">Some venues want the full proceedings title, some just CVPR. A few want the arXiv id too. Change it in Settings and every entry in your library is rewritten to match, while the citation keys stay put. Try it on ResNet:</p>
         <div class="bibdemo" data-bibdemo data-src="./assets/bibtex.json">
           <div class="controls">
             <fieldset><legend>Venue</legend><div class="seg" data-group="venue" role="group"><button type="button" data-value="dblp" aria-pressed="true">As dblp gives it</button><button type="button" data-value="full" aria-pressed="false">Full name (acronym)</button><button type="button" data-value="short" aria-pressed="false">Acronym</button></div></fieldset>
             <fieldset><legend>Fields</legend><div class="seg" data-group="preset" role="group"><button type="button" data-value="compact" aria-pressed="false">Compact</button><button type="button" data-value="standard" aria-pressed="true">Standard</button><button type="button" data-value="extended" aria-pressed="false">Extended</button></div></fieldset>
             <fieldset><legend>arXiv id on published papers</legend><div class="seg" data-group="arxiv" role="group"><button type="button" data-value="none" aria-pressed="true">None</button><button type="button" data-value="eprint" aria-pressed="false">eprint</button><button type="button" data-value="note" aria-pressed="false">note</button></div></fieldset>
-            <p class="note">Set it once in Settings; every entry follows, and citation keys stay as they are.</p>
+            <p class="note">These are real entries from Snowlit, not mock-ups.</p>
           </div>
           <div class="code">
             <button class="copy" type="button" data-done="Copied">Copy</button>
@@ -104,21 +113,20 @@
 
     <section id="features">
       <div class="shell">
-        <h2>Help with the hard parts, pointing back to the page.</h2>
-        <div style="height:28px"></div>
-        <div class="row"><div class="copytext"><h3>Summaries and questions that cite the page</h3><p>A three-line summary, a detailed one, and a chat that has read the whole paper. Every claim carries its page, one click from the text.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/reader-ai-dark-en.webp"><img src="./assets/shots/reader-ai-light-en.webp" width="1920" height="1200" alt="Three-line and detailed summaries of SAM 2 with page citations" loading="lazy"></picture></div></div><div class="row flip"><div class="copytext"><h3>Highlights the AI can't make up</h3><p><span class="ai-word">AI highlights</span> mark the contributions, methods, results and limitations. A sentence is kept only if it is really in the paper.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/reader-highlights-dark-en.webp"><img src="./assets/shots/reader-highlights-light-en.webp" width="1920" height="1200" alt="AI highlights in the text, grouped by kind in the side panel" loading="lazy"></picture></div></div><div class="row"><div class="copytext"><h3>The bibliography, next to the paper</h3><p>Copy BibTeX or <code>\cite</code> in one click, correct a field without losing the source record, see when a published version appears, and file the paper into folders.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/reader-bib-dark-en.webp"><img src="./assets/shots/reader-bib-light-en.webp" width="1920" height="1200" alt="The bibliography panel with the BibTeX entry, copy buttons and folders" loading="lazy"></picture></div></div><div class="row flip"><div class="copytext"><h3>A library that is just files</h3><p>Paste an arXiv link or a DOI, drop a PDF, or use the browser extension. Search by title, author, venue or key and export a <code>.bib</code> for a folder.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/library-dark-en.webp"><img src="./assets/shots/library-light-en.webp" width="1920" height="1200" alt="The library with five papers, their venues and citation keys" loading="lazy"></picture></div></div>
-        <div class="more"><div><strong>Translation in place</strong>A translated PDF with figures, equations and links where they were; or one paragraph at a time.</div><div><strong>Citation cards</strong>Click a reference in the text to see it, with its BibTeX, and add it to your library.</div><div><strong>Equations to LaTeX</strong>Select a displayed equation and get LaTeX to check and copy.</div><div><strong>Ask about a figure</strong>Capture any region — a figure, a table — and ask about it.</div><div><strong>Light and dark</strong>Follows your system, or pin one.</div><div><strong>Korean and English</strong>The interface, messages and answers in either language.</div><div><strong>Agents over MCP</strong>Claude Code and other agents can search and read your library (never edit its BibTeX).</div><div><strong>Updates itself</strong>The app fetches new versions from GitHub and asks before restarting.</div></div>
+        <h2>Reading, with some help</h2>
+        <div class="row"><div class="copytext"><h3>What is this paper actually claiming?</h3><p>Ask for a three-line summary or a detailed one, or just ask a question. Answers cite the page, so checking them takes one click.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/reader-ai-dark-en.webp"><img src="./assets/shots/reader-ai-light-en.webp" width="1920" height="1200" alt="Three-line and detailed summaries of SAM 2 with page citations" loading="lazy"></picture></div></div><div class="row flip"><div class="copytext"><h3>Which sentences should I read twice?</h3><p><span class="ai-word">AI highlights</span> pick out the contributions, methods, results and limitations. A highlight is kept only if the sentence really is in the paper.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/reader-highlights-dark-en.webp"><img src="./assets/shots/reader-highlights-light-en.webp" width="1920" height="1200" alt="AI highlights in the text, grouped by kind in the side panel" loading="lazy"></picture></div></div><div class="row"><div class="copytext"><h3>Is there a published version yet?</h3><p>The panel next to the paper shows the BibTeX, copies it or a <code>\cite</code> in one click, and tells you when a conference or journal version turns up. Fix a field by hand and the original record is kept.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/reader-bib-dark-en.webp"><img src="./assets/shots/reader-bib-light-en.webp" width="1920" height="1200" alt="The bibliography panel with the BibTeX entry, copy buttons and folders" loading="lazy"></picture></div></div><div class="row flip"><div class="copytext"><h3>Where did I put that paper?</h3><p>Paste an arXiv link or a DOI, drop in a PDF, or send the page from your browser. Sort papers into folders, search by title, author, venue or key, and export a <code>.bib</code> for any folder.</p></div><div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/shots/library-dark-en.webp"><img src="./assets/shots/library-light-en.webp" width="1920" height="1200" alt="The library with five papers, their venues and citation keys" loading="lazy"></picture></div></div>
+        <div class="more"><div><strong>Translate the PDF</strong>A translated PDF that keeps figures, equations and links in place, or one paragraph at a time.</div><div><strong>Citation cards</strong>Click a reference in the text to see it with its BibTeX and add it to your library.</div><div><strong>Equations as LaTeX</strong>Select a displayed equation and get LaTeX you can check and copy.</div><div><strong>Ask about a figure</strong>Capture a figure or a table and ask about it.</div><div><strong>Light and dark</strong>Follows your system, or pin one.</div><div><strong>Korean and English</strong>The interface, messages and answers in either language.</div><div><strong>Works with agents</strong>Claude Code and other agents can search and read your library. They can't edit its BibTeX.</div><div><strong>Stays up to date</strong>New versions download in the background, and the app asks before it restarts.</div></div>
       </div>
     </section>
 
     <section id="download">
       <div class="shell">
-        <h2>Get Snowlit.</h2>
-        <p class="intro">Free. The app updates itself (Settings → Updates).</p>
+        <h2>Download</h2>
+        <p class="intro">It's free, and it keeps itself up to date.</p>
         <div class="dl">
           <div class="os" data-os="mac"><h3>macOS <small class="rec">Your system</small></h3><p>Apple silicon, macOS 14 or later. Signed and notarized by Apple.</p>
             <a class="btn" href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-macos-arm64.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>Download .dmg</a></div>
-          <div class="os" data-os="win"><h3>Windows <small class="rec">Your system</small></h3><p>Windows 10 or 11, x64. Installs for you only — no admin rights.</p>
+          <div class="os" data-os="win"><h3>Windows <small class="rec">Your system</small></h3><p>Windows 10 or 11, x64. Installs for your account only, so no admin rights are needed.</p>
             <a class="btn" href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>Download installer</a><p class="alt">or the <a href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-windows-x64-portable.zip">portable zip</a>. Not signed with a Windows certificate yet: if Windows warns, choose <em>More info → Run anyway</em>.</p></div>
           <div class="os" data-os="linux"><h3>Linux <small class="rec">Your system</small></h3><p>x86_64. Ubuntu 22.04 or later for the .deb; the AppImage needs libfuse2.</p>
             <a class="btn" href="https://github.com/jaein4722/snowlit/releases/latest/download/Snowlit-linux-x86_64.AppImage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>Download AppImage</a><p class="alt">or the <a href="https://github.com/jaein4722/snowlit/releases/latest/download/snowlit-linux-amd64.deb">.deb</a>.</p></div>
@@ -137,16 +145,16 @@ snowlit</pre></div>
       <div class="shell">
         <p class="hanja" lang="zh-Hant">螢雪之功</p>
         <p class="kicker">The name</p>
-        <h2>Lit by snow.</h2>
-        <p>Snowlit comes from the Korean idiom 형설지공, “the merit of firefly and snow”: Che Yin read by the light of fireflies, and Sun Kang by snowlight on winter nights.</p>
-        <p>Snow does not shine on its own; it brightens with light it borrows. Snowlit has no AI of its own either. It lights your papers with the AI you choose — quietly, on your own computer.</p>
+        <h2>Why “Snowlit”</h2>
+        <p>The name comes from the Korean idiom 형설지공, the merit of firefly and snow. Che Yin read by the light of fireflies, and Sun Kang read by snowlight on winter nights.</p>
+        <p>Snow doesn't shine by itself. It brightens with light it borrows. Snowlit has no AI of its own either; it reads with the one you bring, on your own computer.</p>
       </div>
     </div>
 
     <section id="faq">
       <div class="shell">
         <h2>Questions</h2>
-        <div class="faq"><details><summary>Is it free?</summary><p>Yes. Snowlit is open source under the AGPL-3.0. The AI you connect may cost something: your ChatGPT plan's usage, or an API's.</p></details><details><summary>Which AI does it need?</summary><p>Any one of: a ChatGPT Plus or Pro plan (sign in with ChatGPT), Claude Code, an Anthropic, OpenAI or OpenRouter API key, or a local model through Ollama or LM Studio. Importing papers and BibTeX need no AI at all.</p></details><details><summary>Does Snowlit see my papers?</summary><p>There is no Snowlit server. Your papers stay in your folder; only the AI you chose receives the text you ask about, and dblp, Crossref and arXiv receive titles and identifiers to look up. See the <a href="./privacy.html">privacy page</a>.</p></details><details><summary>Is the BibTeX really never written by AI?</summary><p>Never. Lookups, parsing and rendering are deterministic code, and an AI request to change bibliographic data is refused before any model is called. You can still correct a field by hand; the source record is kept next to it.</p></details><details><summary>Windows warns about the installer.</summary><p>The Windows build isn't signed with a Windows certificate yet, so SmartScreen may show “Windows protected your PC”. Choose More info → Run anyway. The macOS app is signed and notarized by Apple.</p></details><details><summary>Can I run it in a browser or on a server?</summary><p>Yes: install the Python package and run <code>snowlit</code>; it serves the same interface at <code>localhost:8765</code>, or on your network with a token.</p></details></div>
+        <div class="faq"><details><summary>Is it free?</summary><p>Yes. Snowlit is open source under the AGPL-3.0. The AI you connect may cost something, either your ChatGPT plan's usage or an API bill.</p></details><details><summary>Which AI does it need?</summary><p>Any one of: a ChatGPT Plus or Pro plan (sign in with ChatGPT), Claude Code, an Anthropic, OpenAI or OpenRouter API key, or a local model through Ollama or LM Studio. Importing papers and BibTeX need no AI at all.</p></details><details><summary>Does Snowlit see my papers?</summary><p>There is no Snowlit server. Your papers stay in your folder; only the AI you chose receives the text you ask about, and dblp, Crossref and arXiv receive titles and identifiers to look up. See the <a href="./privacy.html">privacy page</a>.</p></details><details><summary>So the AI never touches BibTeX?</summary><p>Right. Looking papers up, reading the records and writing the entries is ordinary code. If you ask the AI to change an entry, Snowlit refuses before sending anything. You can still edit a field yourself, and the original record is kept alongside.</p></details><details><summary>Windows warns about the installer.</summary><p>The Windows build isn't signed with a Windows certificate yet, so SmartScreen may show “Windows protected your PC”. Choose More info → Run anyway. The macOS app is signed and notarized by Apple.</p></details><details><summary>Can I run it in a browser or on a server?</summary><p>Yes: install the Python package and run <code>snowlit</code>; it serves the same interface at <code>localhost:8765</code>, or on your network with a token.</p></details></div>
       </div>
     </section>
   </main>
