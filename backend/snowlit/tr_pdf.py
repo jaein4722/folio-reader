@@ -308,14 +308,11 @@ def _color(c: int) -> tuple[float, float, float]:
     return ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255
 
 
-def _vector_copy(doc: pymupdf.Document, pno: int, runs: list[pymupdf.Rect],
-                 around: list[pymupdf.Rect] | None = None) -> pymupdf.Document:
+def _vector_copy(doc: pymupdf.Document, pno: int, runs: list[pymupdf.Rect]) -> pymupdf.Document:
     """The page drawn as paths only (no text objects, no pictures). Formula pieces are cut out of it with their
     exact glyph boxes, so they look like the original and add no stray text to the page's text layer. A letter of
-    the text around a formula whose ink reaches into the formula's box, or into the strip just above or below it
-    (`around`), is taken out first: no edge of it comes along ("r" of "Var" before "[x]"), and the formula's own
-    ink can be measured there (_grow_to_ink)."""
-    zones = runs + (around or [])
+    the text around a formula whose ink reaches into the formula's box (the "r" of "Var" before "[x]") is taken
+    out first, so no edge of it comes along."""
     tmp = pymupdf.open()
     tmp.insert_pdf(doc, from_page=pno, to_page=pno)
     tp = tmp[0]
@@ -326,8 +323,7 @@ def _vector_copy(doc: pymupdf.Document, pno: int, runs: list[pymupdf.Rect],
                 for c in sp["chars"]:
                     r = pymupdf.Rect(c["bbox"])
                     mid = (r.tl + r.br) / 2
-                    if (c["c"].strip() and any(q.intersects(r) for q in zones)
-                            and not any(q.contains(mid) for q in runs)):
+                    if c["c"].strip() and any(q.intersects(r) for q in runs) and not any(q.contains(mid) for q in runs):
                         near.append(mid)
     for mid in near:  # a dot at the letter's centre removes that letter only, not a big symbol around it
         tp.add_redact_annot(pymupdf.Rect(mid.x - 0.2, mid.y - 0.2, mid.x + 0.2, mid.y + 0.2))
@@ -343,47 +339,6 @@ def _vector_copy(doc: pymupdf.Document, pno: int, runs: list[pymupdf.Rect],
                             text=pymupdf.PDF_REDACT_TEXT_NONE)
     svg = tp.get_svg_image(text_as_path=True)
     return pymupdf.open("pdf", pymupdf.open("svg", svg.encode()).convert_to_pdf())
-
-
-def _strip(run: dict, size: float) -> pymupdf.Rect:
-    """Where a formula's ink may reach beyond its glyph boxes: an accent over it, a limit under it."""
-    r = pymupdf.Rect(run["rect"])
-    return pymupdf.Rect(r.x0, r.y0 - 0.5 * size, r.x1, r.y1 + 0.35 * size)
-
-
-def _grow_to_ink(vec: pymupdf.Document, items: list[tuple[dict, dict]]) -> None:
-    """Grow each formula's box over the ink that touches it. The glyph boxes PDF text gives are not always where
-    the glyph is drawn: a wide hat from a math extension font is reported a line lower than its ink, and would be
-    left behind. The ink is measured in the vector copy, where the letters of the lines around were taken out."""
-    page = vec[0]
-    for p, run in items:
-        s = p["size"]
-        r = pymupdf.Rect(run["rect"])
-        win = _strip(run, s) & page.rect
-        if win.is_empty or r.height <= 0:
-            continue
-        pix = page.get_pixmap(clip=win, dpi=216, colorspace=pymupdf.csGRAY)
-        k = pix.height / win.height
-        rows = [min(pix.samples[y * pix.stride:y * pix.stride + pix.width] or b"\xff") < 160
-                for y in range(pix.height)]
-        tol = max(1, int(0.15 * s * k))     # an accent sits a little apart from its letter
-        lo = max(0, min(pix.height - 1, int((r.y0 - win.y0) * k)))
-        hi = max(0, min(pix.height - 1, int((r.y1 - win.y0) * k)))
-        top, gap = lo, 0
-        for y in range(lo - 1, -1, -1):
-            gap = 0 if rows[y] else gap + 1
-            if gap > tol:
-                break
-            if rows[y]:
-                top = y
-        bottom, gap = hi, 0
-        for y in range(hi + 1, pix.height):
-            gap = 0 if rows[y] else gap + 1
-            if gap > tol:
-                break
-            if rows[y]:
-                bottom = y
-        run["rect"] = (r.x0, min(r.y0, win.y0 + top / k), r.x1, max(r.y1, win.y0 + (bottom + 1) / k))
 
 
 def _thin(r: pymupdf.Rect) -> bool:
@@ -461,12 +416,6 @@ def set_page(doc: pymupdf.Document, pno: int, paras: list[dict], translations: d
             why[p["id"]] = "formula"
             continue
         todo.append(p)
-    items = [(p, r) for p in todo for r in p["runs"]]
-    vec = None
-    if items:   # the formulas' ink, cut from the page as it is now, before its text is removed
-        vec = _vector_copy(doc, pno, [pymupdf.Rect(r["rect"]) for _p, r in items],
-                           [_strip(r, p["size"]) for p, r in items])
-        _grow_to_ink(vec, items)
     cands = []
     for p in todo:
         tx = translations[p["id"]]
@@ -522,6 +471,8 @@ def set_page(doc: pymupdf.Document, pno: int, paras: list[dict], translations: d
         return {"set": [], "kept": kept, "why": why, "ink": {}, "redrawn": ""}
 
     runs = [pymupdf.Rect(r["rect"]) for p, *_ in plans for r in p["runs"]]
+    # cut the formula pieces from the page as it is now, before its text is removed
+    vec = _vector_copy(doc, pno, runs) if runs else None
     boxes = [pymupdf.Rect(b) for p, *_ in plans for b in p["boxes"]]
     keep = _glyphs(page, boxes + runs)     # the text that must stay as it is
     snapshot = pymupdf.open()
