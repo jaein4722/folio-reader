@@ -27,6 +27,15 @@ from .i18n import t as tr
 
 WEB_DIR = Path(config.env("WEB") or Path(__file__).resolve().parent / "web")
 
+def _version() -> str:
+    """The installed package's version (pyproject.toml), also inside the desktop app's bundle."""
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version("snowlit")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 class Shown(JSONResponse):
     """JSON with stored messages (a failed lookup in bib.json, i18n.stored()) turned into text in the reader's
     language."""
@@ -34,7 +43,7 @@ class Shown(JSONResponse):
         return super().render(i18n.present(content))
 
 
-app = FastAPI(title="Snowlit", version="0.1.0", default_response_class=Shown)
+app = FastAPI(title="Snowlit", version=_version(), default_response_class=Shown)
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(chrome-extension://[a-p]{32}|moz-extension://[0-9a-f\-]+|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",

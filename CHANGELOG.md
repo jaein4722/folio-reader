@@ -1,10 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-01
 
+The first release with a desktop app for macOS, Windows and Linux that updates itself, an English interface,
+settings and keys in each system's own places, and a firmer bibliography (house styles, corrections that survive
+re-lookups, identifier checks).
+
+- **Desktop app** for macOS (Apple silicon, macOS 14+, a signed and notarized disk image), Windows (a per-user
+  installer, or a portable zip) and Linux (`.deb` and AppImage). It shows the same UI in the system's own
+  webview and runs the server itself; browser tabs and the extension still connect to it.
+- The desktop app updates itself from GitHub releases: it looks at start and once a day, downloads a new
+  version in the background (signature checked) and offers to restart into it. Settings has a switch and a
+  "check now" button. The `.deb` and the portable zip only say that a new version is out.
+- **English interface.** Settings → Language: follow the system, 한국어 or English. Server messages, the extension
+  and the desktop app's start page follow it; answers and translations default to the interface language when no
+  language is set. Failed lookups stored in the library are kept as message keys, so they read in either language
+  (ones stored by older versions stay as written).
+- Settings move to the system's place for app settings (macOS `~/Library/Application Support/Snowlit`, Windows
+  `%APPDATA%\Snowlit`; Linux stays `~/.config/snowlit`), copied once from `~/.config/snowlit`, which is left as
+  it was. API keys, the server token and the ChatGPT sign-in go to the system's secret store (Keychain, Credential
+  Manager, Secret Service), or to a `secrets.json` readable only by you where there is none; `config.json` keeps
+  only a reference. An older Snowlit on the same machine no longer sees the keys.
 - Renamed from Folio to **Snowlit**: the package, the `snowlit` command (`snowlit mcp` for agents) and
   the `SNOWLIT_*` environment variables. On first start, settings and sign-ins are copied from
-  `~/.config/folio` to `~/.config/snowlit`; the old `FOLIO_*` variables and the old extension still work,
+  `~/.config/folio` (to the place above); the old `FOLIO_*` variables and the old extension still work,
   and an existing library stays where it is.
 - New look (docs/DESIGN.md): snow, mountain-slate and night colours from the banner, with lamplight amber only for what the AI does,
   light and dark themes (follow the system or pin one in Settings), a reader with side rails, a summary and
@@ -46,21 +65,6 @@
   library: an older one would drop them when it rewrites the file.
 - The library list no longer shows the wrong papers after deleting one and switching views quickly; a
   `/?token=` link logs the browser in and leaves the address bar.
-- **Desktop app** for macOS (Apple silicon, macOS 14+, a signed and notarized disk image), Windows (a per-user
-  installer, or a portable zip) and Linux (`.deb` and AppImage). It shows the same UI in the system's own
-  webview and runs the server itself; browser tabs and the extension still connect to it.
-- The desktop app updates itself from GitHub releases: it looks at start and once a day, downloads a new
-  version in the background (signature checked) and offers to restart into it. Settings has a switch and a
-  "check now" button. The `.deb` and the portable zip only say that a new version is out.
-- **English interface.** Settings → Language: follow the system, 한국어 or English. Server messages, the extension
-  and the desktop app's start page follow it; answers and translations default to the interface language when no
-  language is set. Failed lookups stored in the library are kept as message keys, so they read in either language
-  (ones stored by older versions stay as written).
-- Settings move to the system's place for app settings (macOS `~/Library/Application Support/Snowlit`, Windows
-  `%APPDATA%\Snowlit`; Linux stays `~/.config/snowlit`), copied once from `~/.config/snowlit`, which is left as
-  it was. API keys, the server token and the ChatGPT sign-in go to the system's secret store (Keychain, Credential
-  Manager, Secret Service), or to a `secrets.json` readable only by you where there is none; `config.json` keeps
-  only a reference. An older Snowlit on the same machine no longer sees the keys.
 - Windows: custom CLI commands keep the backslashes of their paths; a CLI started through a `.cmd` file (as
   npm installs `claude`) is ended with everything it started; text files are read as UTF-8 on Korean Windows.
 

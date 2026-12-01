@@ -3,7 +3,7 @@
 # Built by desktop/scripts/build_sidecar.py.
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 
 def stable_abi_dlls():
@@ -34,7 +34,7 @@ stable_abi = stable_abi_dlls()
 a = Analysis(
     ["snowlit_server.py"],
     binaries=stable_abi,
-    datas=collect_data_files("snowlit"),  # web/ (built UI), locales/, templates/
+    datas=collect_data_files("snowlit") + copy_metadata("snowlit"),  # web/, locales/, templates/; the version
     # uvicorn picks loops/protocols by name at run time; keyring finds its OS backends through entry points
     hiddenimports=collect_submodules("uvicorn") + collect_submodules("keyring.backends"),
     excludes=[
