@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
 import "./styles.css";
 import { api, conn } from "./api";
-import { t } from "./i18n";
+import { applyLanguageSetting, t } from "./i18n";
 import { applyTheme } from "./theme";
 
 applyTheme();
@@ -68,6 +68,9 @@ function App() {
   const hash = useHash();
   const [showSettings, setShowSettings] = useState(false);
   const [needToken, setNeedToken] = useState(false);
+  // The language setting lives on the server (per machine); the last one seen is remembered for the first paint,
+  // so this reloads only when it changed elsewhere.
+  useEffect(() => { api.settings().then((s) => { if (applyLanguageSetting(s.ui_language)) location.reload(); }).catch(() => {}); }, []);
   // 401 = wrong/missing token, 403 = remote access without a server token: both need the token gate.
   useEffect(() => { api.health().catch((e) => { if (e.status === 401 || e.status === 403) setNeedToken(true); }); }, []);
   const [path, query] = hash.replace(/^#/, "").split("?");

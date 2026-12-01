@@ -11,7 +11,7 @@ const VENUES: [string, Key, Key][] = [
 ];
 const AUTHORS: [string, Key][] = [["first_last", "settings.bibAuthorsFirstLast"], ["last_first", "settings.bibAuthorsLastFirst"]];
 const ARXIV: [string, Key][] = [["none", "settings.bibArxivNone"], ["eprint", "settings.bibArxivEprint"], ["note", "settings.bibArxivNoteField"]];
-import { t, type Key } from "./i18n";
+import { applyLanguageSetting, t, type Key } from "./i18n";
 import { getTheme, setTheme, type Theme } from "./theme";
 import { CHECK_NOW, inDesktopApp, updates } from "./desktop";
 
@@ -20,6 +20,7 @@ const BIB_FIELDS: [string, Key][] = [["pages", "settings.field.pages"], ["volume
 
 const TERMS: [string, Key][] = [["natural", "settings.terms.natural"], ["english", "settings.terms.english"]];
 const THEMES: [Theme, Key][] = [["system", "settings.theme.system"], ["light", "settings.theme.light"], ["dark", "settings.theme.dark"]];
+const LANGS: [string, Key][] = [["auto", "settings.language.auto"], ["ko", "settings.language.ko"], ["en", "settings.language.en"]];
 
 export default function Settings({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<any>(null);
@@ -64,7 +65,9 @@ export default function Settings({ onClose }: { onClose: () => void }) {
     if (changedConn) { location.reload(); return; }
     const newTok: string = s.server?.token || "";
     try {
-      setS(await api.saveSettings(s));
+      const saved = await api.saveSettings(s);
+      setS(saved);
+      if (applyLanguageSetting(saved.ui_language)) { location.reload(); return; }  // redraw everything in the new language
       if (newTok && !newTok.startsWith("••••") && newTok !== conn.token) { conn.token = newTok; setToken(newTok); }
       setMsg(t("settings.saved"));
     } catch (e: any) { setErr(e.message); }
@@ -80,6 +83,12 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         {err && <div className="notice warn">{err}</div>}
         {s && <>
           <AISettings s={s} setS={setS} />
+
+          <h3>{t("settings.language")}</h3>
+          <div className="seg">
+            {LANGS.map(([v, l]) => <button key={v} className={(s.ui_language || "auto") === v ? "on" : ""}
+              onClick={() => set(["ui_language"], v)}>{t(l)}</button>)}
+          </div>
 
           <h3>{t("settings.theme")}</h3>
           <div className="seg">
@@ -101,8 +110,8 @@ export default function Settings({ onClose }: { onClose: () => void }) {
           <label>{t("settings.libraryDir")} <small>{t("settings.libraryDirHint")}</small>
             <input value={s.library_dir} onChange={(e) => set(["library_dir"], e.target.value)} /></label>
           <div className="grid2">
-            <label>{t("settings.translateTo")}<input value={s.translate_to} onChange={(e) => set(["translate_to"], e.target.value)} /></label>
-            <label>{t("settings.answerLanguage")}<input value={s.answer_language} onChange={(e) => set(["answer_language"], e.target.value)} /></label>
+            <label>{t("settings.translateTo")}<input value={s.translate_to} placeholder={t("settings.sameAsUi")} onChange={(e) => set(["translate_to"], e.target.value)} /></label>
+            <label>{t("settings.answerLanguage")}<input value={s.answer_language} placeholder={t("settings.sameAsUi")} onChange={(e) => set(["answer_language"], e.target.value)} /></label>
           </div>
           <div className="bibfields"><small className="muted">{t("settings.termsTitle")} <span>{t("settings.termsHint")}</span></small>
             <div className="seg">

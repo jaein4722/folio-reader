@@ -6,7 +6,7 @@ export async function getConf() {
 }
 
 async function call(conf, method, path, body) {
-  const headers = {};
+  const headers = { "x-snowlit-lang": chrome.i18n.getUILanguage() };  // server messages in the browser's language
   if (conf.token) headers["x-snowlit-token"] = conf.token;
   let b = body;
   if (body && !(body instanceof FormData)) { headers["content-type"] = "application/json"; b = JSON.stringify(body); }

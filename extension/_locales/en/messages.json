@@ -1,0 +1,120 @@
+{
+  "extName": {
+    "message": "Snowlit — import papers",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Imports the paper you're looking at (arXiv, DOI, PDF) into your Snowlit library and opens it.",
+    "description": "Store description"
+  },
+  "actionTitle": {
+    "message": "Import into Snowlit",
+    "description": "Toolbar button tooltip and link context menu"
+  },
+  "commandImport": {
+    "message": "Import the current page into Snowlit",
+    "description": "Keyboard shortcut description"
+  },
+  "menuPage": {
+    "message": "Import this page into Snowlit",
+    "description": "Page context menu"
+  },
+  "errorTitle": {
+    "message": "Snowlit error: $ERROR$",
+    "description": "Toolbar tooltip after a failed import",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupNoFolder": {
+    "message": "(no folder)",
+    "description": "Folder picker: no folder"
+  },
+  "popupImport": {
+    "message": "Import and open",
+    "description": "Import button"
+  },
+  "popupLibrary": {
+    "message": "Open the library",
+    "description": "Open library button"
+  },
+  "popupSettings": {
+    "message": "Server settings",
+    "description": "Link to options"
+  },
+  "popupNoServer": {
+    "message": "Can't connect to the server ($SERVER$): $ERROR$",
+    "description": "Server unreachable",
+    "placeholders": {
+      "server": {
+        "content": "$1"
+      },
+      "error": {
+        "content": "$2"
+      }
+    }
+  },
+  "popupImporting": {
+    "message": "Importing… (checking the bibliographic data takes a few seconds)",
+    "description": "Import in progress"
+  },
+  "popupDuplicate": {
+    "message": "Already in the library. Opening…",
+    "description": "Paper already in library"
+  },
+  "popupDone": {
+    "message": "Done. Opening…",
+    "description": "Import finished"
+  },
+  "notPdf": {
+    "message": "This page is not a PDF. Run it on a PDF link, or in a tab that shows the PDF.",
+    "description": "Fetched page is not a PDF"
+  },
+  "optionsTitle": {
+    "message": "Snowlit settings",
+    "description": "Options page title"
+  },
+  "optionsHeading": {
+    "message": "Snowlit extension settings",
+    "description": "Options page heading"
+  },
+  "optionsServer": {
+    "message": "Server address",
+    "description": "Server address label"
+  },
+  "optionsServerHint": {
+    "message": "http://localhost:8765 on this computer, or your home server's address",
+    "description": "Server address hint"
+  },
+  "optionsToken": {
+    "message": "Access token",
+    "description": "Token label"
+  },
+  "optionsTokenHint": {
+    "message": "The same value, if the server is protected by a token",
+    "description": "Token hint"
+  },
+  "optionsSave": {
+    "message": "Save",
+    "description": "Save button"
+  },
+  "optionsSavedOk": {
+    "message": "Saved · connection checked",
+    "description": "Saved and server reachable"
+  },
+  "optionsSavedFail": {
+    "message": "Saved · connection failed ($STATUS$)",
+    "description": "Saved, server answered with an error",
+    "placeholders": {
+      "status": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSavedOffline": {
+    "message": "Saved · can't reach the server",
+    "description": "Saved, server unreachable"
+  }
+}
