@@ -8,18 +8,20 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 
 import httpx
 
 from .ai import jev
 from .bib import bib_store
 from .bib.bib_store import (apply_paste, apply_resolved, bib_style, rename_key, render_entry_full,  # noqa: F401
-                            rerender, rerender_all, set_identifiers, unique_key, validate_entry, UserPaste)
+                            rerender, rerender_all, set_identifiers, unique_key, validate_entry, UserPaste,
+                            UserEdit, apply_edit, keep_version)
 from .bib.bibtex import make_key, norm_title, parse_entry, set_key
 from .bib.dblp import SourceUnavailable
 from .bib.render import render, render_full
-from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi
-from .pdftext import sniff
+from .bib.resolver import UA, Resolved, Resolver, find_arxiv_id, find_doi, title_match
+from .pdftext import first_page_text, sniff
 from .netfetch import fetch_pdf
 from .storage import Library
 from .i18n import t as tr
@@ -38,6 +40,32 @@ def make_resolver(cfg: dict, client: httpx.AsyncClient) -> Resolver:
     return Resolver(client, verify=verify, verify_threshold=float(j.get("accept_threshold", 0.9)))
 
 
+_DIFF_FIELDS = ("year", "pages", "volume", "number")
+
+
+async def _crossref_diff(res: Resolved, client=None) -> list[dict] | None:
+    """Roadmap 8: for an entry from dblp with a DOI, what Crossref (the DOI's registration) says differently
+    about year / pages / volume / number. Shown to the user; never written into the entry (code, not AI).
+    Venue names are left out: the two always word them differently. None when Crossref couldn't be asked."""
+    rec = res.record
+    if res.status != "dblp" or not rec.get("doi") or rec["doi"].lower().startswith("10.48550/"):
+        return []  # arXiv's DOIs are registered with DataCite, not Crossref: nothing to compare
+    own = client is None
+    c = client or _client()
+    try:
+        other = await Resolver(c).crossref_record(rec["doi"])
+    except LookupError:  # the DOI isn't in Crossref: nothing to compare
+        return []
+    except SourceUnavailable:
+        return None
+    finally:
+        if own:
+            await c.aclose()
+    norm = lambda f, v: re.sub(r"\s*[-–—]+\s*", "-", str(v or "")).strip().lower() if f == "pages" else str(v or "").strip().lower()
+    return [{"field": f, "dblp": rec.get(f, ""), "crossref": other.get(f, "")} for f in _DIFF_FIELDS
+            if rec.get(f) and other.get(f) and norm(f, rec[f]) != norm(f, other[f])]
+
+
 def _trust(status: str, preprint: bool) -> int:
     """How much a source's record is trusted (higher wins)."""
     if status == "dblp":
@@ -45,7 +73,7 @@ def _trust(status: str, preprint: bool) -> int:
     return {"doi": 2, "arxiv": 1}.get(status, 0)
 
 
-STYLE_KEYS = ("bib_preset", "bib_fields", "bib_unicode", "protect_title")
+STYLE_KEYS = ("bib_preset", "bib_fields", "bib_unicode", "protect_title", "bib_venue", "bib_authors", "bib_arxiv")
 
 
 def render_entry(cfg: dict, meta: dict, preset: str | None = None) -> str:
@@ -74,6 +102,7 @@ async def resolve_bib(lib: Library, cfg: dict, pid: str, client: httpx.AsyncClie
     if res:
         try:
             apply_resolved(lib, cfg, meta, res, r.notes)
+            meta["bib"]["source_diff"] = await _crossref_diff(res, None if own else client)  # ours is closed
         except ValueError as e:  # incomplete record (e.g. no authors): keep what we had, say why
             old.update({"checked_at": time.time(), "lookup_error": tr("bib.incomplete", error=e)})
             meta["bib"] = old
@@ -159,7 +188,15 @@ async def import_query(lib: Library, cfg: dict, query: str, folder: str | None =
             return await import_pdf(lib, cfg, pdf, folder, url=final_url, client=client)
         else:
             raise ValueError(tr("import.badQuery"))
-        return await resolve_bib(lib, cfg, meta["id"], client)
+        meta = await resolve_bib(lib, cfg, meta["id"], client)
+        meta = _merge_same_work(lib, meta, folder) or meta
+        if arx and (meta.get("bib") or {}).get("record") and not meta["bib"].get("is_preprint"):
+            # published: the arXiv record fetched above stays next to it (roadmap 7), no extra request
+            arec = await r.arxiv_record(arx, m)
+            keep_version(lib, meta, Resolved(arec, "arxiv", f"https://arxiv.org/abs/{arx}", True))
+            rerender(lib, cfg, lib.get(meta["id"]))  # the arXiv option, if on, now has the arXiv category
+            meta = lib.get(meta["id"]) | {k: v for k, v in meta.items() if k == "duplicate"}
+        return meta
     finally:
         if own:
             await client.aclose()
@@ -171,6 +208,8 @@ async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = N
         raise ValueError(tr("import.notPdf"))
     meta = lib.create_paper({"url": url, "folders": [folder] if folder else []}, pdf)
     s = sniff(lib.pdf_path(meta["id"]))
+    if s.get("doi"):  # before anything uses it: a DOI on page 1 may belong to a cited or related work
+        s["doi"] = await _own_doi(s["doi"], s.get("title", ""), first_page_text(lib.pdf_path(meta["id"])), client)
     dup = lib.find_duplicate(arxiv_id=s["arxiv_id"], doi=s["doi"], norm=norm_title(s["title"]))
     if dup and dup["id"] != meta["id"]:
         lib.delete_paper(meta["id"], permanent=True)  # the copy we just made, not the user's paper
@@ -182,9 +221,56 @@ async def import_pdf(lib: Library, cfg: dict, pdf: bytes, folder: str | None = N
     if s.get("arxiv_id") or s.get("doi"):  # identifiers found by code in the PDF
         set_identifiers(lib, meta, arxiv_id=s.get("arxiv_id") or None, doi=s.get("doi") or None)
     try:
-        return await resolve_bib(lib, cfg, meta["id"], client)
+        meta = await resolve_bib(lib, cfg, meta["id"], client)
     except Exception:
         return meta
+    return _merge_same_work(lib, meta, folder) or meta
+
+
+async def _own_doi(doi: str, title: str, page1: str, client=None) -> str:
+    """The DOI found on page 1, kept only if its record's title is this paper's: printed on page 1, or close to
+    the title read from the PDF. A DOI that can't be checked (source down) or doesn't exist is not used; the
+    paper is then looked up by its title."""
+    own = client is None
+    c = client or _client()
+    try:
+        rec = await Resolver(c).crossref_record(doi)
+    except (SourceUnavailable, LookupError):
+        return ""
+    finally:
+        if own:
+            await c.aclose()
+    squash = lambda s: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKC", s or "").lower())
+    t = squash(rec.get("title"))
+    if len(t) >= 12 and (t[:80] in squash(page1) or (title and title_match(title, rec.get("title", "")) >= 0.9)):
+        return doi
+    return ""
+
+
+def _same_work(a: dict, b: dict) -> bool:
+    """Same published record: the resolved DOI or dblp record agree (code, identifiers only)."""
+    ba, bb = a.get("bib") or {}, b.get("bib") or {}
+    dois = lambda m, bib: {d.lower() for d in (m.get("doi"), (bib.get("record") or {}).get("doi")) if d}
+    if dois(a, ba) & dois(b, bb):
+        return True
+    src = ba.get("source_url") or ""
+    return ba.get("status") == "dblp" and not ba.get("is_preprint") and src == bb.get("source_url")
+
+
+def _merge_same_work(lib: Library, meta: dict, folder: str | None) -> dict | None:
+    """A new import that resolved to a paper already in the library (e.g. its arXiv id after its DOI):
+    keep the existing paper, give it what the new copy brought (arXiv id, PDF), and drop the new copy."""
+    if (meta.get("bib") or {}).get("status") not in ("dblp", "doi"):
+        return None
+    dup = next((p for p in lib.papers() if p["id"] != meta["id"] and _same_work(p, meta)), None)
+    if not dup:
+        return None
+    if meta.get("arxiv_id") and not dup.get("arxiv_id"):
+        dup = set_identifiers(lib, dup, arxiv_id=meta["arxiv_id"])
+    if meta.get("has_pdf") and not dup.get("has_pdf"):
+        lib.attach_pdf(dup["id"], lib.pdf_path(meta["id"]).read_bytes())
+    lib.delete_paper(meta["id"], permanent=True)  # the copy this import just made, not the user's paper
+    return _file_into(lib, lib.get(dup["id"]), folder) | {"duplicate": True}
 
 
 def _file_into(lib: Library, meta: dict, folder: str | None) -> dict:

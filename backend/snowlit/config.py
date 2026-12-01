@@ -22,9 +22,15 @@ DEFAULT: dict[str, Any] = {
     "bib_preset": "standard",
     "bib_fields": ["pages", "volume", "doi", "series"],
     "bib_unicode": "latex",
+    # house style: venue "dblp" | "full" | "short"; authors "first_last" | "last_first" (only names a source split)
+    "bib_venue": "dblp",
+    "bib_authors": "first_last",
+    "bib_arxiv": "none",            # a published paper's arXiv id: "none" | "eprint" | "note"
     # bib.json / identity.json written read-only (a bonus guard; turn off if a sync client cannot update them)
     "bib_readonly_files": True,
     "translate_to": "한국어",
+    "translate_terms": "natural",   # "natural": translate, English in parentheses once; "english": keep terms in English
+    "translate_glossary": [],       # lines: "term" (keep as is) or "term = rendering"
     "answer_language": "한국어",
     "providers": {
         # ChatGPT sign-in (OAuth); tokens live in auth_dir(), not in this file

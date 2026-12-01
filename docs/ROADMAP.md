@@ -38,24 +38,46 @@ Basic UX only, enough for someone new to use it without help; everything else wa
 - Install from a clean clone following the README (macOS).
 - Version 0.1.0 notes.
 
-## Next — P1: bibliography hardening
+## 0.2.0 — next release
 
-1. Decision API as a pluggable verifier, default off: Jev (OpenRouter or TypeSafe direct), OpenAI
+One release, no 0.1.x in between. The packaged app brings more users, and changing the library's stored
+data after that means migrations for everyone. So the rule for bibliography work: what changes stored data
+or the BibTeX output goes into 0.2.0; what only adds behaviour can wait.
+
+- Done since 0.1.0: rename to Snowlit, the new reader and library design (themes, zoom), paragraph
+  translation and the translated PDF.
+- Every feature that ships is run live before the release, not only under mocked tests
+  (docs/LIVE_CHECKS.md). The 2026-12-01 pass covered Jev, the AI connections, the bibliography path, the
+  reader, the library, server access and MCP; still open: the Anthropic/OpenAI API connections, ChatGPT
+  sign-out, the extension, clipboard outside the built-in browser, Windows/Linux, the packaged app.
+- Platform: 24 (config and secrets), 25 (packaged app), 26 (Windows and Linux), 27 (English UI; turning
+  stored messages into key + values gets bigger the later it is done).
+- Bibliography: 3, 4, 8 (small, independent checks), 6, 7 (change the stored data), 9a (changes the
+  BibTeX output itself, so settle it before more people use it).
+- If there is time: 30 (per-feature model and effort), 31 (MCP `get_current_paper`).
+
+Later (0.3.0 or after): 1, 2 (more Decision API providers besides Jev and a pluggable verifier; the Jev
+verifier and router that already ship were checked live for 0.2.0), 5 (needs its own status scheme), 28, 29
+(features, not platform work).
+
+## P1: bibliography hardening
+
+1. (0.3.0) Decision API as a pluggable verifier, default off: Jev (OpenRouter or TypeSafe direct), OpenAI
    Decisions (`POST /v1/decisions`), Gemini Decision 1. On provider failure fall back to manual review;
    never switch to another paid provider automatically.
-2. Verifier is accept/veto only: identifier mismatch or failed code checks always win; verifier output is
+2. (0.3.0) Verifier is accept/veto only: identifier mismatch or failed code checks always win; verifier output is
    never written into bib data.
-3. Code checks: BibTeX syntax, identifier agreement (record DOI vs paper DOI).
-4. DOI sniffed from the PDF is accepted only if its record's title matches the paper (avoid reference DOIs).
-5. Published-version detection beyond DBLP: arXiv author-supplied DOI / `journal_ref`, Crossref
+3. (0.2.0, done) Code checks: BibTeX syntax, identifier agreement (record DOI vs paper DOI).
+4. (0.2.0, done) DOI sniffed from the PDF is accepted only if its record's title matches the paper (avoid reference DOIs).
+5. (0.3.0) Published-version detection beyond DBLP: arXiv author-supplied DOI / `journal_ref`, Crossref
    `has-preprint` / `is-preprint-of` relations (incomplete — supporting evidence only). Statuses:
    confirmed / candidate (relation unclear) / not found in queried sources / lookup failed; store sources
    and dates. Distinguish accepted manuscript from version of record.
-6. User-override layer: fields the user corrected are stored separately and survive re-fetch.
-7. Keep linked versions: published record + original arXiv id/record side by side.
-8. When DBLP and Crossref disagree on year/pages/venue, show the diff (code, not AI).
+6. (0.2.0, done) User-override layer: fields the user corrected are stored separately and survive re-fetch.
+7. (0.2.0, done) Keep linked versions: published record + original arXiv id/record side by side.
+8. (0.2.0, done; venue names not compared) When DBLP and Crossref disagree on year/pages/venue, show the diff (code, not AI).
 
-9a. BibTeX house style (owner to decide; today dblp-like): venue names (dblp full proceedings title vs
+9a. (0.2.0, styles done; default still dblp until the owner picks) BibTeX house style (owner to decide; today dblp-like): venue names (dblp full proceedings title vs
     "Full Name (ABBR)" vs abbreviation, via a curated venue table) and author format ("First Last" vs
     "Last, First"); LaTeX-escape non-ASCII names for classic BibTeX or keep UTF-8 (biblatex).
 
@@ -95,12 +117,12 @@ Basic UX only, enough for someone new to use it without help; everything else wa
 ## P3
 
 21. ~~Smart citations~~ (done); next: "why is this cited" from the citing passages, collect cards → `.bib`.
-22. ~~Cross-reference preview~~ (done); next: paragraph-aligned / layout-preserving translation, AI outline
-    for PDFs without one.
+22. ~~Cross-reference preview~~ and ~~paragraph / layout-preserving translation~~ (done); next: AI outline for
+    PDFs without one.
 23. Matching evaluation set (same version, renamed published version, similar-but-different papers):
     measure false-accept and abstain rates per verifier.
 
-## Platform (from the principles in AGENTS.md)
+## Platform (from the principles in AGENTS.md; all in 0.2.0)
 
 24. Config and secrets in OS-conventional places: config dir per OS (macOS Application Support, Windows
     %APPDATA%, Linux XDG), secrets (API keys, ChatGPT tokens) in the OS secret store (Keychain, Credential
@@ -111,21 +133,25 @@ Basic UX only, enough for someone new to use it without help; everything else wa
     shells for CLI providers. Only macOS has been run so far.
 27. Languages: a UI language setting and `en.json` for frontend, backend and extension; messages already
     stored in the library (`lookup_error`, `upgrade_error`, `render_warnings`) become key + values.
-28. Equations: exact LaTeX from the paper's arXiv source when there is one (match detected displays to the
-    source by number and text, expand the authors' macros so the preview renders), AI recognition only as
-    the fallback and only on request. Fetch the source once per paper, same arXiv version as the PDF, keep
-    only the `.tex`. Check arXiv's terms for source downloads first. Also gives a ground truth to compare
-    equation-recognition models.
-29. Overleaf companion (docs/OVERLEAF_COMPANION.md), after the citation-check groundwork.
+## Smaller features (0.2.0 if there is time)
+
 30. Per-feature AI settings: model and effort per feature (equation, translation, summary…) on top of the
     connection, so small jobs can use a light model without a separate connection. Today a dedicated
     connection does it (`codex-light`: the lightest current ChatGPT model, effort low, used for equations).
 31. MCP `get_current_paper`: the paper open in the reader (id, title, page, current selection if any), so an
     agent can work on "this paper". The UI reports it to the server; kept in memory only, never written.
 
+## Features after 0.2.0
+
+28. Equations: exact LaTeX from the paper's arXiv source when there is one (match detected displays to the
+    source by number and text, expand the authors' macros so the preview renders), AI recognition only as
+    the fallback and only on request. Fetch the source once per paper, same arXiv version as the PDF, keep
+    only the `.tex`. Check arXiv's terms for source downloads first. Also gives a ground truth to compare
+    equation-recognition models.
+29. Overleaf companion (docs/OVERLEAF_COMPANION.md), after the citation-check groundwork.
+
 ## Decisions pending
 
-- Name: candidates Seoan (서안) or Hanji (한지); PyPI `snowlit` is taken (package is `snowlit`).
 - License: **AGPL-3.0** when the project goes public (decided 2026-12-01: it matches PyMuPDF's license and
   keeps modified hosted versions open). Until then the repository stays private.
 - Code marked "Adapted from a colleague's private project (used with permission)": the owner has the

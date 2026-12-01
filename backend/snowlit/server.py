@@ -300,6 +300,22 @@ class KeyIn(BaseModel):
     key: str
 
 
+class FieldIn(BaseModel):
+    field: str
+    value: str | list[str] | None = None  # None takes the correction back
+
+
+@app.put("/api/papers/{pid}/bib/field")
+def bib_field(pid: str, body: FieldIn):
+    """The user corrects one field of a fetched entry (kept apart from the record, survives re-lookups)."""
+    L = lib()
+    try:
+        meta = service.apply_edit(L, cfg(), L.get(pid), service.UserEdit(body.field, body.value))
+        return L.save_meta(meta)
+    except Exception as e:
+        _err(e)
+
+
 @app.put("/api/papers/{pid}/bib")
 def bib_put(pid: str, body: BibIn):
     L = lib()

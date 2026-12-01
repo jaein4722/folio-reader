@@ -43,8 +43,42 @@ This document is the product owner's design draft, and its body is left as writt
 - 11 findings from an independent code review fixed: LaTeX conversion corrupting display names and citation keys (García → garca, author mismatch on re-lookup), author comparison failing on repeated family names (Kim, Lee), the order of double accents, decomposed characters and below-accents, warnings for unconvertible characters, acronym protection for accented capitals, LNCS volume/series pairing, Compact's identifier and `@book` publisher, broken braces, settings migration. Each has a regression test.
 - Snowlit rule added: below-accents (`\d`, `\c`, `\b`, `\k`) go outermost (`{\d{\u{a}}}`) — in the reverse order pdfLaTeX detaches the upper accent. Characters with no Classic BibTeX notation (`Đ`, CJK, etc.) are left as they are, with a warning in the 서지 (bibliography) tab.
 
+**House style options (2026-12-01, owner: implement several styles, choose one default)**
+- Venue (`bib_venue`): **dblp** (as dblp gives it: the proceedings title with place and date; journals in ISO 4
+  form; the 0.1 output and still the default), **full** (the venue's name with its acronym, as dblp names the
+  venue series: `IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)`, journals by full name),
+  **short** (dblp's own label for the paper's venue: `CVPR`, `CVPR Workshops`, `NIPS`, `Medical Image Anal.`).
+  No venue table is kept: dblp's series data (`publishedInStream`: title, former titles, ISO 4) is the
+  source, fetched with each record and stored in `record.venue_series`.
+  - The series name is used only when the paper's own venue label matches the series acronym or a former one
+    (`NIPS` matches the former "Conference on Neural Information Processing Systems (NIPS)", so 2017 papers get
+    that year's name). dblp files workshop and Findings papers under the main conference's series; their label
+    ("CVPR Workshops", "ACL (Findings)") doesn't match, so they keep the proceedings title in "full".
+  - dblp keeps former names only for some venues: "full" writes CVPR 2016 as "IEEE/CVF Conference …", the
+    current name. "Proceedings of the …" is never added (it would be a synthesized name, §7.5).
+  - Records from Crossref or arXiv, and dblp records fetched before 0.2.0, have no series data and keep their venue
+    in every style (a re-lookup fetches it). A user's correction of the venue is written as typed.
+- Authors (`bib_authors`): **first_last** (default, as the sources give them) or **last_first**, applied only to
+  names the source split (Crossref `given`/`family`); dblp and arXiv names are one string each and stay as they are
+  (BibTeX splits "First von Last" itself, so rewriting them would add no information and risk errors).
+- A published paper's arXiv id (`bib_arxiv`): **none** (default), **eprint** (`eprint`/`archivePrefix`/
+  `primaryClass`, printed by biblatex, ignored by classic styles), **note** (`note = {arXiv:ID}`, printed by all).
+- The key never changes with the style; pasted entries are never re-rendered.
+
+**Corrections and versions (bib.json version 2)**
+- `overrides`: fields the user corrected in the bibliography panel (title, authors, venue, year, pages, volume,
+  number, publisher, series, note; never identifiers), each with the value it replaced. Rendered on top of the
+  record, which stays as fetched. On a re-lookup a correction stays; it is dropped when the source now gives the
+  same value, and flagged (`source_changed`) when the source changed the value the user had corrected.
+- `versions`: other versions of the same work, today the arXiv record of a published paper (kept on upgrade, and
+  on an arXiv import that resolves to the published version).
+- Checks: a title match whose DOI or arXiv id contradicts the paper's own is not taken (left as a candidate, the
+  paper's own DOI record is used); a DOI read from page 1 is used only if its record's title is on page 1;
+  for a dblp entry, Crossref's year/pages/volume/number are compared and differences shown (`source_diff`, not
+  written into the entry; venue names are not compared, the two always word them differently).
+
 **Remaining work (corresponds to §11 of this document)**
-- Venue Registry (official name per venue; for now dblp's proceedings title), author "Last, First" policy (dblp names are not split), filling fields within the same published version (DOI → Crossref), marking retracted papers, `.bst` compile tests, regression corpus and threshold calibration, review of TheRightBibTeX (after checking its license).
+- Filling fields within the same published version (DOI → Crossref), marking retracted papers, `.bst` compile tests (CVPR `ieee_fullname`, ACL, ICML), regression corpus and threshold calibration (Jev scores vary by about ±0.07 between calls), review of TheRightBibTeX (after checking its license).
 
 ## 0. Key summary
 
@@ -328,6 +362,12 @@ In Classic BibTeX, support for `eid`/article-number varies by `.bst`, so it must
 | Thesis | `@phdthesis` / `@mastersthesis` |
 | Book / chapter | `@book` / `@incollection` |
 | Website / software, etc. | `@misc` (later scope) |
+
+Theses (Snowlit rule, 2026-12-01): a Crossref `dissertation` becomes `@phdthesis` or `@mastersthesis` from its
+stated degree, with `school` from its institution and `year` from its approval date when the issue date is empty
+(Crossref often leaves it empty for theses). The DOI registrant (often a library agency) is not written as the
+publisher. When the record states no degree, Snowlit does not guess PhD or master's: the entry is `@misc` with
+`howpublished = {Thesis, <school>}`.
 
 Required fields per type also apply. For example, `@inproceedings` needs author/title/booktitle/year, `@article` author/title/journal/year, `@techreport` institution, a thesis school, and so on. Even though classic BibTeX has no required fields for `@misc`, Snowlit requires title/author/year/verifiable identifying evidence for paper citations. If any is missing, show a warning or an unconfirmed state.
 

@@ -10,7 +10,7 @@ from snowlit import service
 from snowlit.bib.bibtex import parse_entry
 from snowlit.bib.dblp import SourceUnavailable
 from snowlit.bib.render import render
-from snowlit.bib.resolver import Resolver
+from snowlit.bib.resolver import Resolved, Resolver
 from snowlit.storage import Library
 from tests.dblp_fake import FakeDblp, client, replay
 
@@ -381,3 +381,105 @@ def test_iclr_under_a_corr_key_is_published():
     res = run(Resolver(client(FakeDblp({"journals/corr/BahdanauCB14": rec}))).resolve(
         title=rec["title"], authors=rec["authors"]))
     assert res.status == "dblp" and not res.is_preprint and res.record["booktitle"].startswith("3rd International")
+
+
+def test_theses_from_crossref():
+    """Crossref records for two theses, recorded live on 2026-12-01 (reference lists trimmed)."""
+    from snowlit.bib.resolver import _thesis_type
+
+    async def go(doi):
+        async with replay("crossref_theses.json") as c:
+            return await Resolver(c).crossref_record(doi)
+    phd = run(go("10.70675/42b047f5ze4c0z4685zb43az56bb33196d6b"))   # degree "PhD", empty "issued", date in "approved"
+    assert phd["type"] == "phdthesis" and phd["school"] == "Sorbonne université" and phd["year"] == "2023"
+    assert "publisher" not in phd  # the DOI registrant (ABES) is not the school
+    out = render(phd, "dupont2023deep")
+    assert out.startswith("@phdthesis{dupont2023deep,") and "school = {Sorbonne universit{\\'e}}" in out
+    bib_store.validate_entry(parse_entry(out))
+    unknown = run(go("10.32657/10356/155046"))  # no degree given: say "thesis", don't guess PhD or master's
+    assert unknown["type"] == "misc" and unknown["year"] == "2022"
+    assert unknown["howpublished"] == "Thesis, Nanyang Technological University"
+    assert "howpublished = {Thesis, Nanyang Technological University}" in render(unknown, "mei2022geometry")
+    assert [_thesis_type(d) for d in (["MSc"], "Master of Science", ["M.S."], "Dr. rer. nat.", None, ["Habilitation"])] == \
+        ["mastersthesis", "mastersthesis", "mastersthesis", "phdthesis", "misc", "misc"]
+
+
+UNET = {"type": "inproceedings", "title": "U-Net: Convolutional Networks for Biomedical Image Segmentation",
+        "authors": ["Olaf Ronneberger", "Philipp Fischer", "Thomas Brox"], "year": "2015",
+        "booktitle": "MICCAI 2015", "pages": "234--241", "doi": "10.1007/978-3-319-24574-4_28", "source": "dblp"}
+UNET_ATOM = """<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>U-Net: Convolutional Networks for Biomedical
+Image Segmentation</title><summary>s</summary><published>2015-05-18T00:00:00Z</published>
+<author><name>Olaf Ronneberger</name></author></entry></feed>"""
+
+
+def test_arxiv_import_of_a_paper_already_imported_by_doi_is_merged(tmp_path, monkeypatch):
+    """Seen live: U-Net imported by DOI, then by arXiv id, became two papers (the second keyed ...unetb)."""
+    from tests.test_core import make_pdf
+    lib = Library(tmp_path)
+    old = lib.create_paper({"title": UNET["title"], "doi": UNET["doi"]}, None)
+    bib_store.apply_resolved(lib, CFG, old, service.Resolved(UNET, "dblp", "https://dblp.org/rec/conf/miccai/RonnebergerFB15"))
+
+    async def fake_resolve(lib, cfg, pid, client=None):  # what dblp answered live for the arXiv id
+        bib_store.apply_resolved(lib, cfg, lib.get(pid), service.Resolved(UNET, "dblp", "https://dblp.org/rec/conf/miccai/RonnebergerFB15"))
+        return lib.get(pid)
+    monkeypatch.setattr(service, "resolve_bib", fake_resolve)
+    pdf = make_pdf("U-Net")
+    c = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200, text=UNET_ATOM)
+                                                        if "export.arxiv.org" in str(req.url) else httpx.Response(200, content=pdf)))
+    r = run(service.import_query(lib, CFG, "1505.04597", client=c))
+    assert r["duplicate"] and r["id"] == old["id"] and [p["id"] for p in lib.papers()] == [old["id"]]
+    kept = lib.get(old["id"])
+    assert kept["arxiv_id"] == "1505.04597" and kept["has_pdf"] and kept["bib"]["key"] == old["bib"]["key"]
+    assert [v["status"] for v in kept["bib"]["versions"]] == ["arxiv"]        # the arXiv record is kept with it
+
+
+def test_crossref_title_search_failure_is_reported():
+    """A Crossref outage during the title search used to end as a plain "not found"."""
+    res, r = resolve(title="A title that dblp does not have at all for this test")  # no recording: dblp answers 599
+    assert res is None and r.notes
+    async def go():
+        over = {"api.crossref.org/works?": httpx.Response(503, text="busy"), "sparql": httpx.Response(
+            200, json={"head": {"vars": []}, "results": {"bindings": []}}, headers={"content-type": "application/sparql-results+json"})}
+        async with replay(overrides=over) as c:
+            rr = Resolver(c)
+            return await rr.resolve(title="A title that dblp does not have at all for this test"), rr
+    res, r = run(go())
+    assert res is None and any("Crossref" in n and "503" in n for n in r.notes), r.notes
+
+
+def test_title_match_with_another_doi_is_not_taken():
+    """Roadmap 3: the paper's DOI is the journal version; a title search finds the conference version."""
+    conf = {"title": "Segment Anything", "type": "Inproceedings", "year": "2023", "venue": "ICCV",
+            "authors": ["Alexander Kirillov"], "doi": "10.1109/ICCV.2023.1", "procTitle": "ICCV 2023"}
+    journal = {"message": {"type": "journal-article", "title": ["Segment Anything"], "DOI": "10.1109/TPAMI.2025.9",
+                           "container-title": ["TPAMI"], "author": [{"given": "Alexander", "family": "Kirillov"}],
+                           "issued": {"date-parts": [[2025]]}}}
+    async def go():
+        from tests.dblp_fake import client as dc
+        r = Resolver(dc(FakeDblp({"conf/iccv/K23": conf}), {"api.crossref.org/works/10.1109/TPAMI.2025.9": journal}))
+        return await r.resolve(title="Segment Anything", doi="10.1109/TPAMI.2025.9"), r
+    res, r = run(go())
+    assert res.status == "doi" and res.record["doi"] == "10.1109/TPAMI.2025.9"   # the paper's own DOI record
+    assert r.candidate["reason"] == "id_mismatch" and any("10.1109/ICCV.2023.1" in n for n in r.notes)
+
+
+def test_dblp_and_crossref_disagreement_is_shown_not_written(tmp_path):
+    """Roadmap 8: dblp and the DOI registration disagree on pages; the user sees both, the entry stays dblp's."""
+    rec = {"title": "Deep Residual Learning for Image Recognition", "type": "Inproceedings", "year": "2016", "venue": "CVPR",
+           "authors": ["Kaiming He"], "doi": "10.1109/CVPR.2016.90", "pages": "770-778", "procTitle": "CVPR 2016"}
+    xref = {"message": {"type": "proceedings-article", "title": ["Deep Residual Learning for Image Recognition"],
+                        "DOI": "10.1109/CVPR.2016.90", "page": "770-779", "container-title": ["CVPR"],
+                        "author": [{"given": "Kaiming", "family": "He"}], "issued": {"date-parts": [[2016]]}}}
+    from tests.dblp_fake import client as dc
+    lib = Library(tmp_path)
+    meta = lib.create_paper({"title": rec["title"], "doi": rec["doi"]}, None)
+    c = dc(FakeDblp({"conf/cvpr/HeZRS16": rec}), {"api.crossref.org/works/10.1109/CVPR.2016.90": xref})
+    m = run(service.resolve_bib(lib, CFG, meta["id"], c))
+    assert m["bib"]["status"] == "dblp" and "770--778" in m["bib"]["raw"]
+    assert m["bib"]["source_diff"] == [{"field": "pages", "dblp": "770-778", "crossref": "770-779"}]
+    down = dc(FakeDblp({"conf/cvpr/HeZRS16": rec}), {"api.crossref.org/works/": (503, "busy")})
+    assert run(service.resolve_bib(lib, CFG, meta["id"], down))["bib"]["source_diff"] is None   # couldn't ask
+    gone = dc(FakeDblp({"conf/cvpr/HeZRS16": rec}), {"api.crossref.org/works/": (404, {"status": "not found"})})
+    assert run(service.resolve_bib(lib, CFG, meta["id"], gone))["bib"]["source_diff"] == []    # not in Crossref
+    arx = Resolved({**rec, "doi": "10.48550/arXiv.1409.1556"}, "dblp", "x")
+    assert run(service._crossref_diff(arx, down)) == []                       # arXiv DOIs: DataCite, not Crossref

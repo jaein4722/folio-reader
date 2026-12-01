@@ -164,7 +164,7 @@ class Dblp:
         editors_q = self.query(
             f"SELECT ?ord ?name WHERE {{ {iri} dblp:publishedAsPartOf ?proc . ?proc dblp:hasSignature ?s . "
             f"?s dblp:signatureOrdinal ?ord ; dblp:signatureDblpName ?name }}")
-        rows, arows, erows = await asyncio.gather(fields_q, authors_q, editors_q)
+        rows, arows, erows, series = await asyncio.gather(fields_q, authors_q, editors_q, self.series_of(key))
         if not rows:
             raise LookupError(tr("dblp.noRecord", key=key))
         first = lambda k: next((_val(b, k) for b in rows if _val(b, k)), "")
@@ -200,4 +200,31 @@ class Dblp:
             m = re.search(r"abs/([\w.\-/]+)", rec["volume"])
             if m:
                 rec["eprint"] = m.group(1)
+        if series:
+            rec["venue_series"] = series
         return rec
+
+    async def series_of(self, key: str) -> dict | None:
+        """The venue series (dblp "stream") a record belongs to, as dblp names it: id, current title (with the
+        acronym in parentheses), former titles and, for journals, the ISO 4 abbreviation. Used only to render
+        the venue in another style; when it can't be fetched the record simply has none (rendered as before)."""
+        try:
+            rows = await self.query(
+                f"SELECT ?st ?title ?former ?iso WHERE {{ VALUES ?publ {{ <{REC}{check_key(key)}> }} "
+                f"?publ dblp:publishedInStream ?st . OPTIONAL {{ ?st dblp:primaryStreamTitle ?title }} "
+                f"OPTIONAL {{ ?st dblp:formerStreamTitle ?former }} OPTIONAL {{ ?st dblp:iso4 ?iso }} }}")
+        except SourceUnavailable:
+            return None
+        by: dict[str, dict] = {}
+        for b in rows:
+            sid = _val(b, "st").removeprefix("https://dblp.org/streams/")
+            if not sid:
+                continue
+            s = by.setdefault(sid, {"id": sid, "title": "", "former": [], "iso4": ""})
+            s["title"] = s["title"] or _val(b, "title")
+            s["iso4"] = s["iso4"] or _val(b, "iso")
+            if _val(b, "former") and _val(b, "former") not in s["former"]:
+                s["former"].append(_val(b, "former"))
+        # a paper in LNCS belongs to its conference and to the book series: the venue is the conference
+        picks = sorted(by.values(), key=lambda s: (s["id"].startswith("series/"), s["id"]))
+        return picks[0] if picks and picks[0]["title"] else None

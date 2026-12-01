@@ -10,6 +10,42 @@
   light and dark themes (follow the system or pin one in Settings), a reader with side rails, a summary and
   chat panel that names the connection answering each part, and a selection menu with shortcut keys
   (E explain, T translate, H highlight, Enter ask).
+- Translation reworked: selection translations are kept as notes (underlined in the text), a paragraph
+  translation mode shows each paragraph's translation on hover, and "Translate all" writes the whole paper
+  to `translation.md` in the paper's folder. Paragraphs follow the text (a paragraph that runs on into the
+  next column, or a wrapped title, is one paragraph). The explain/translate card can be dragged and resized.
+- Translation in place: a translated PDF built locally, with the translation set into each page as real text
+  (inline formulas, figures, display equations and links kept). Choose it from the toolbar's 번역 menu.
+- Translation term choice and glossary in Settings; Chinese and Japanese translations get their own faces and
+  line breaking.
+- Settings close with Esc; the app no longer shows a stale page after an update; the extension popup follows
+  the new theme.
+- The PDF zooms on its own (pinch, Ctrl/Cmd + wheel, Ctrl/Cmd + +/-/0), keeping the point under the cursor.
+- A text selection no longer disappears when the menu opens, and scrolling no longer redraws pages that are
+  already drawn.
+- Two-column papers: the text given to the AI no longer runs the two columns together, so summaries, answers
+  and highlights read the paper as written (highlights that were dropped are now kept). Text is extracted
+  again on first use.
+- Theses from Crossref become `@phdthesis` / `@mastersthesis` with the school and year.
+- Importing a paper that is already in the library under another identifier (its DOI, then its arXiv id)
+  no longer makes a second copy; the existing paper gets the arXiv id and the PDF.
+- Citation cards find references written with full given names (ICML style) and accented surnames.
+- Jev (optional): says when it could not be asked instead of silently treating it as a "no", and uses the
+  OpenRouter connection's key when it has none of its own.
+- A Crossref failure during a title lookup is reported instead of ending as "not found"; a connection test
+  that gets an empty answer fails instead of showing "OK".
+- BibTeX house style in Settings: how venues are written (as dblp gives them, full name with acronym, or
+  acronym, from dblp's venue series data), "Last, First" for names a source split, and a published paper's
+  arXiv id as `eprint` fields or a note. Defaults keep 0.1's output.
+- Correct fields of a fetched entry in the bibliography panel; corrections are kept apart from the source
+  record, survive re-lookups, can be taken back, and are flagged when the source later changes.
+- A published paper keeps its arXiv record next to it. A title match whose DOI or arXiv id contradicts the
+  paper's is not taken; a DOI printed on page 1 is used only if it is the paper's own; where dblp and Crossref
+  disagree on year, pages, volume or number, the panel says so.
+- `bib.json` is now version 2 (corrections and versions). Update Snowlit on every device that opens the
+  library: an older one would drop them when it rewrites the file.
+- The library list no longer shows the wrong papers after deleting one and switching views quickly; a
+  `/?token=` link logs the browser in and leaves the address bar.
 
 ## 0.1.0 - 2026-12-01
 

@@ -30,7 +30,8 @@ _lock = threading.RLock()
 # bib/bib_store.py owns these files and fields (it imports this module, so the names are repeated here)
 BIB_FILE, ID_FILE = "bib.json", "identity.json"
 BIB_CORE = ("raw", "status", "source_url", "is_preprint", "key", "record", "generated", "history", "key_history",
-            "render_warnings")
+            "render_warnings",
+            "overrides", "versions")
 BIB_IDENTIFIERS = ("arxiv_id", "doi")
 RESERVED_BLOBS = {"bib", "identity", "meta", "trashed"}
 TRASH_DAYS = 30  # deleted papers stay restorable this long (the folder syncs: a delete reaches every device)

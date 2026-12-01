@@ -33,6 +33,16 @@ OLD_ARXIV_RE = re.compile(r"(?:arxiv[:/\s]*|abs/|pdf/)([a-z\-]+(?:\.[A-Z]{2})?/\
 DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)", re.I)
 
 
+def _thesis_type(degree) -> str:
+    """Crossref's free-text degree -> @phdthesis / @mastersthesis; "misc" when it doesn't say."""
+    d = " ".join(degree or []).lower() if isinstance(degree, list) else str(degree or "").lower()
+    if re.search(r"\b(ph\.? ?d|d\.? ?phil|doctor|doctorat|dr\.)", d):
+        return "phdthesis"
+    if re.search(r"\b(master|m\.? ?sc|m\.? ?phil|m\.?s|m\.?a)(?![a-z])", d):
+        return "mastersthesis"
+    return "misc"
+
+
 @dataclass
 class Resolved:
     record: dict
@@ -222,6 +232,26 @@ class Resolver:
             hits += [h for h in await self.dblp.search(title, loose=True) if h["key"] not in seen]
         return hits
 
+    def _agrees(self, res: Resolved, doi: str, arxiv_id: str) -> bool:
+        """Roadmap 3: a record found by title must not contradict the paper's own identifiers. A different DOI
+        (the paper is another version or another work) or a CoRR record of another arXiv id is not taken; it
+        is left as a candidate for the user, and the paper's own DOI record is used when there is one."""
+        rec_doi = (res.record.get("doi") or "").lower()
+        base = lambda a: re.sub(r"v\d+$", "", (a or "").strip().lower())
+        bad = None
+        if doi and rec_doi and rec_doi != doi.lower() and not _is_arxiv_doi(rec_doi):
+            bad = tr("bib.doiMismatch", ours=doi, theirs=res.record["doi"])
+        elif arxiv_id and res.record.get("eprint") and base(res.record["eprint"]) != base(arxiv_id):
+            bad = tr("bib.arxivMismatch", ours=arxiv_id, theirs=res.record["eprint"])
+        if bad is None:
+            return True
+        self.notes.append(bad)
+        if self.candidate is None:
+            r = res.record
+            self.candidate = {"key": r.get("dblp_key", ""), "title": r.get("title", ""), "year": r.get("year", ""),
+                              "venue": r.get("venue_short", ""), "type": r.get("type", ""), "reason": "id_mismatch"}
+        return False
+
     async def _dblp_resolved(self, key: str, pre: bool, alternates=()) -> Resolved:
         rec = await self.dblp.record(key)
         pre = bool(rec.get("informal"))  # the record's own classification wins over the caller's guess
@@ -240,27 +270,48 @@ class Resolver:
             raise SourceUnavailable(tr("source.badStatus", source="Crossref", status=r.status_code))
         m = r.json().get("message", {})
         strip = lambda s: re.sub(r"<[^>]+>", "", re.sub(r"\s+", " ", s or "")).strip()
-        date = (m.get("published-print") or m.get("published-online") or m.get("issued") or {}).get("date-parts") or [[""]]
-        authors = [" ".join(x for x in (a.get("given"), a.get("family")) if x) or a.get("name", "")
-                   for a in m.get("author") or []]
+        # theses carry their date as "approved" and often an empty "issued" ([[None]])
+        year = next((str(d["date-parts"][0][0]) for d in (m.get(k) or {} for k in
+                     ("published-print", "published-online", "issued", "approved"))
+                     if (d.get("date-parts") or [[None]])[0][0]), "")
+        people = m.get("author") or []
+        authors = [" ".join(x for x in (a.get("given"), a.get("family")) if x) or a.get("name", "") for a in people]
         ctype = {"proceedings-article": "inproceedings", "journal-article": "article",
-                 "book-chapter": "incollection", "book": "book", "posted-content": "misc"}.get(m.get("type", ""), "misc")
+                 "book-chapter": "incollection", "book": "book", "posted-content": "misc",
+                 "dissertation": _thesis_type(m.get("degree"))}.get(m.get("type", ""), "misc")
         container = strip((m.get("container-title") or [""])[0])
         rec = {"type": ctype, "title": strip((m.get("title") or [""])[0]), "authors": [a for a in authors if a],
-               "year": str(date[0][0] or ""), "pages": m.get("page", ""), "volume": m.get("volume", ""),
+               "year": year, "pages": m.get("page", ""), "volume": m.get("volume", ""),
                "number": m.get("issue", ""), "publisher": m.get("publisher", ""), "doi": m.get("DOI", doi),
                "url": f"https://doi.org/{m.get('DOI', doi)}", "source": "crossref"}
+        if people and all(a.get("family") for a in people):  # Crossref splits names: kept for "Last, First"
+            rec["authors_split"] = [{"given": a.get("given", ""), "family": a["family"]} for a in people]
         if ctype in ("inproceedings", "incollection"):
             rec["booktitle"] = container
         elif ctype == "article":
             rec["journal"] = container
+        if m.get("type") == "dissertation":
+            school = strip(((m.get("institution") or [{}])[0]).get("name", ""))
+            rec.pop("publisher")  # a thesis names its school; the DOI registrant (a library agency) is not it
+            if ctype == "misc":  # degree not stated: say "thesis" without guessing PhD or master's
+                rec["howpublished"] = ", ".join(x for x in ("Thesis", school) if x)
+            else:
+                rec["school"] = school
         return rec
 
     async def crossref_title_doi(self, title: str) -> str | None:
-        r = await self.c.get("https://api.crossref.org/works",
-                             params={"query.bibliographic": strip_latex(title), "rows": 3})
-        r.raise_for_status()
-        for it in r.json().get("message", {}).get("items", []):
+        try:
+            r = await self.c.get("https://api.crossref.org/works",
+                                 params={"query.bibliographic": strip_latex(title), "rows": 3})
+        except httpx.HTTPError as e:
+            raise SourceUnavailable(tr("source.connectFailed", source="Crossref", error=type(e).__name__))
+        if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
+            raise SourceUnavailable(tr("source.badStatus", source="Crossref", status=r.status_code))
+        try:
+            items = r.json().get("message", {}).get("items", [])
+        except ValueError:
+            raise SourceUnavailable(tr("source.unparsable", source="Crossref"))
+        for it in items:
             t = (it.get("title") or [""])[0]
             if title_match(title, t) >= 0.95:
                 return it.get("DOI")
@@ -320,7 +371,10 @@ class Resolver:
             if title:
                 pick = await self._pick(title, await self._search(title))
                 if pick and not pick[1]:
-                    return await self._dblp_resolved(pick[0]["key"], False, pick[2])
+                    res = await self._dblp_resolved(pick[0]["key"], False, pick[2])
+                    if self._agrees(res, pub_doi, arxiv_id):
+                        return res
+                    pick = None
         except (SourceUnavailable, LookupError) as e:
             self.notes.append(str(e))
         if pub_doi:

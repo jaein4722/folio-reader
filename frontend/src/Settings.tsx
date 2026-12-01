@@ -2,12 +2,22 @@ import { useEffect, useState } from "react";
 import AISettings, { typeLabel } from "./AISettings";
 import { api, conn } from "./api";
 import { PRESETS } from "./BibPanel";
+
+// House style (docs/CITATION_ENGINE.md): how the venue and the authors are written. [value, label, example]
+const VENUES: [string, Key, Key][] = [
+  ["dblp", "settings.bibVenueDblp", "settings.bibVenueDblpEx"],
+  ["full", "settings.bibVenueFull", "settings.bibVenueFullEx"],
+  ["short", "settings.bibVenueShort", "settings.bibVenueShortEx"],
+];
+const AUTHORS: [string, Key][] = [["first_last", "settings.bibAuthorsFirstLast"], ["last_first", "settings.bibAuthorsLastFirst"]];
+const ARXIV: [string, Key][] = [["none", "settings.bibArxivNone"], ["eprint", "settings.bibArxivEprint"], ["note", "settings.bibArxivNoteField"]];
 import { t, type Key } from "./i18n";
 import { getTheme, setTheme, type Theme } from "./theme";
 
 const BIB_FIELDS: [string, Key][] = [["pages", "settings.field.pages"], ["volume", "settings.field.volume"], ["doi", "settings.field.doi"], ["url", "settings.field.url"],
   ["series", "settings.field.series"], ["publisher", "settings.field.publisher"], ["editor", "settings.field.editor"], ["isbn", "settings.field.isbn"]];
 
+const TERMS: [string, Key][] = [["natural", "settings.terms.natural"], ["english", "settings.terms.english"]];
 const THEMES: [Theme, Key][] = [["system", "settings.theme.system"], ["light", "settings.theme.light"], ["dark", "settings.theme.dark"]];
 
 export default function Settings({ onClose }: { onClose: () => void }) {
@@ -87,6 +97,21 @@ export default function Settings({ onClose }: { onClose: () => void }) {
                 onChange={(e) => set(["bib_fields"], e.target.checked ? [...(s.bib_fields ?? []), k] : (s.bib_fields ?? []).filter((x: string) => x !== k))} /> {t(l)}</label>)}
             </div>}
             <label className="check"><input type="checkbox" checked={(s.bib_unicode || "latex") === "latex"} onChange={(e) => set(["bib_unicode"], e.target.checked ? "latex" : "utf8")} /> {t("settings.bibUnicode")}</label>
+            <small className="muted">{t("settings.bibVenue")}</small>
+            <div className="seg">
+              {VENUES.map(([k, l]) => <button key={k} className={(s.bib_venue || "dblp") === k ? "on" : ""} onClick={() => set(["bib_venue"], k)}>{t(l)}</button>)}
+            </div>
+            <small className="muted">{t(VENUES.find(([k]) => k === (s.bib_venue || "dblp"))![2])} {t("settings.bibVenueNote")}</small>
+            <small className="muted">{t("settings.bibAuthors")}</small>
+            <div className="seg">
+              {AUTHORS.map(([k, l]) => <button key={k} className={(s.bib_authors || "first_last") === k ? "on" : ""} onClick={() => set(["bib_authors"], k)}>{t(l)}</button>)}
+            </div>
+            <small className="muted">{t("settings.bibAuthorsNote")}</small>
+            <small className="muted">{t("settings.bibArxiv")}</small>
+            <div className="seg">
+              {ARXIV.map(([k, l]) => <button key={k} className={(s.bib_arxiv || "none") === k ? "on" : ""} onClick={() => set(["bib_arxiv"], k)}>{t(l)}</button>)}
+            </div>
+            <small className="muted">{t("settings.bibArxivNote")}</small>
           </div>
         </>}
 

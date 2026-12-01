@@ -52,6 +52,13 @@ class FakeDblp:
                     rows.append({"publ": f"https://dblp.org/rec/{k}", "title": r["title"] + ".",
                                  "type": BT + r.get("type", "Inproceedings"), "year": r.get("year", ""),
                                  "venue": r.get("venue", ""), "informal": self._informal(k)})
+        elif "publishedInStream" in q:  # the record's venue series
+            k = re.search(r"<https://dblp.org/rec/([^>]+)>", q).group(1)
+            st = self.records.get(k, {}).get("series")
+            if st:
+                for f in st.get("former") or [""]:
+                    rows.append({"st": "https://dblp.org/streams/" + st["id"], "title": st.get("title"),
+                                 "former": f, "iso": st.get("iso4")})
         elif "VALUES ?publ" in q and "hasSignature" in q:  # authors of several records
             for k in re.findall(r"<https://dblp.org/rec/([^>]+)>", q):
                 for i, n in enumerate(self.records.get(k, {}).get("authors", [])):

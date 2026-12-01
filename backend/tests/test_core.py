@@ -226,6 +226,7 @@ def test_import_arxiv_upgrades_to_dblp_and_exports(tmp_path):
     assert m2["bib"]["upgrade"]["key"] == "conf/iccv/KirillovMRMRGXW23"
     m3 = run(service.apply_dblp_key(L, CFG, meta["id"], "conf/iccv/KirillovMRMRGXW23", client=dclient(fake)))
     assert not m3["bib"]["is_preprint"] and m3["venue"].startswith("IEEE/CVF International Conference")
+    assert [v["record"].get("eprint") for v in m3["bib"]["versions"]] == ["2304.02643"]   # roadmap 7
     out = service.export_bib(L, f["id"])
     e = parse_entry(out)
     assert e.key == "kirillov2023segment" and e.fields["doi"] == "10.1109/ICCV51070.2023.00371"
@@ -249,6 +250,31 @@ def test_upload_pdf_sniffs_arxiv(tmp_path):
     m = run(service.import_pdf(L, CFG, make_pdf(), None, client=c))
     assert m["arxiv_id"] == "2304.02643" and m["title"] == "Segment Anything"
     assert m["bib"]["status"] == "arxiv"
+
+
+def test_doi_on_page_one_is_used_only_if_it_is_this_papers(tmp_path):
+    """Roadmap 4: a DOI printed on page 1 may be a cited work's (a footnote, "extends [12]")."""
+    def pdf(title, doi_line):
+        doc = pymupdf.open()
+        p = doc.new_page()
+        p.insert_text((72, 90), title, fontsize=20)
+        p.insert_text((72, 140), "Jane Roe, John Doe", fontsize=10)
+        p.insert_text((72, 760), doi_line, fontsize=7)
+        return doc.tobytes()
+    other = {"message": {"type": "journal-article", "title": ["A Completely Different Paper on Graphs"], "DOI": "10.1000/other",
+                         "author": [{"given": "A", "family": "B"}], "issued": {"date-parts": [[2020]]}}}
+    mine = {"message": {"type": "journal-article", "title": ["Robust Widgets for Everyone"], "DOI": "10.1000/mine",
+                        "author": [{"given": "Jane", "family": "Roe"}], "issued": {"date-parts": [[2021]]}}}
+    routes = {"api.crossref.org/works/10.1000/other": other, "api.crossref.org/works/10.1000/mine": mine,
+              "api.crossref.org/works/10.1000/gone": (404, {"status": "not found"})}
+    for doi_line, kept in [("Code builds on doi:10.1000/other", ""), ("doi:10.1000/mine", "10.1000/mine"),
+                           ("doi:10.1000/gone", "")]:
+        L = Library(tmp_path / doi_line.split("/")[-1])
+        c = dclient(FakeDblp({}), routes)
+        m = run(service.import_pdf(L, CFG, pdf("Robust Widgets for Everyone", doi_line), None, client=c))
+        assert m.get("doi", "") == kept, doi_line
+        if not kept:
+            assert m["title"] == "Robust Widgets for Everyone"   # looked up by its title instead
 
 
 # ---------------- AI features (echo provider) ----------------

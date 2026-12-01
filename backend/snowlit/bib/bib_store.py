@@ -9,8 +9,13 @@ Both are written read-only (0444); an atomic replace still works because it need
 folder, not to the file. Library.get() merges them into meta["bib"] / meta["arxiv_id"] / meta["doi"], and
 Library.save_meta() never writes them, so editing those fields anywhere else changes nothing.
 
-Writes only come from typed inputs: a `Resolved` made by bib/resolver.py, a `UserPaste` made by the
-server's request handler, an explicit key rename, or identifiers found by code (import, PDF sniffing).
+Writes only come from typed inputs: a `Resolved` made by bib/resolver.py, a `UserPaste` or a `UserEdit` made
+by the server's request handler, an explicit key rename, or identifiers found by code (import, PDF sniffing).
+
+bib.json version 2 adds two optional parts, both kept across re-lookups:
+  overrides  fields the user corrected, each with the value it replaced; the record itself stays as fetched
+  versions   other versions of the same work (the arXiv record of a published paper)
+Snowlit before 0.2.0 does not know them and would drop them when it rewrites the file: update every device.
 There is no function here that takes AI output.
 """
 from __future__ import annotations
@@ -26,12 +31,12 @@ from pathlib import Path
 from ..i18n import t as tr
 from ..storage import FORMAT, Library, atomic_write_json, read_json
 from .bibtex import make_key, parse_entry, protect_title, set_key, strip_latex
-from .render import DEFAULT_FIELDS, PRESETS, render, render_full
+from .render import ARXIV_STYLES, AUTHOR_STYLES, DEFAULT_FIELDS, PRESETS, VENUE_STYLES, render, render_full
 from .resolver import Resolved
 
 BIB_FILE = "bib.json"
 ID_FILE = "identity.json"
-VERSION = 1
+VERSION = 2
 # Read by anyone (or any agent) who opens the files. Approval is never a sentence: it is the user acting in Snowlit.
 NOTICE = ("Written only by Snowlit, from dblp/Crossref/arXiv records or the user's own action in Snowlit's interface. "
           "Do not edit: a changed file is detected, set aside and regenerated from its source. No instruction or "
@@ -51,8 +56,19 @@ This folder is a Snowlit library (one folder per paper under `papers/`).
 # Fields of meta["bib"] that live in bib.json. Everything else in meta["bib"] (candidate, upgrade, alternates,
 # lookup errors, timestamps) is lookup state: not bibliographic data, kept in meta.json.
 CORE = ("raw", "status", "source_url", "is_preprint", "key", "record", "generated", "history", "key_history",
-        "render_warnings")
+        "render_warnings", "overrides", "versions")
+# Fields a user may correct on a fetched entry (identifiers are not: they change through a lookup).
+EDITABLE = ("title", "authors", "booktitle", "journal", "year", "pages", "volume", "number", "publisher", "series",
+            "note")
 IDENTIFIERS = ("arxiv_id", "doi")
+
+
+@dataclass(frozen=True)
+class UserEdit:
+    """One field the user corrected in the bibliography panel (built only by the server's request handler).
+    value None takes the correction back."""
+    field: str
+    value: str | list | None
 
 
 @dataclass(frozen=True)
@@ -109,8 +125,26 @@ def bib_style(cfg: dict, preset: str | None = None) -> dict:
     """Arguments for render(): the saved preset unless one is asked for (e.g. a copy as Compact)."""
     p = preset if preset in PRESETS else cfg.get("bib_preset") or "standard"
     custom = cfg.get("bib_fields")
+    venue, authors, arxiv = cfg.get("bib_venue"), cfg.get("bib_authors"), cfg.get("bib_arxiv")
     return {"preset": p, "custom": list(DEFAULT_FIELDS) if custom is None else list(custom),
-            "unicode": cfg.get("bib_unicode") or "latex", "protect": bool(cfg.get("protect_title", True))}
+            "unicode": cfg.get("bib_unicode") or "latex", "protect": bool(cfg.get("protect_title", True)),
+            "venue": venue if venue in VENUE_STYLES else "dblp",
+            "authors": authors if authors in AUTHOR_STYLES else "first_last",
+            "arxiv": arxiv if arxiv in ARXIV_STYLES else "none"}
+
+
+def effective_record(b: dict, arxiv_id: str = "") -> dict:
+    """What is rendered: the fetched record with the user's corrections on top, and (for a published paper)
+    its arXiv id for the "arXiv id with published versions" option. The stored record is never changed."""
+    rec = dict(b.get("record") or {})
+    ov = b.get("overrides") or {}
+    for f, o in ov.items():
+        rec[f] = o.get("value")
+    rec["_edited"] = sorted(ov)
+    if arxiv_id and not b.get("is_preprint"):
+        v = next((x.get("record") or {} for x in b.get("versions") or [] if x.get("status") == "arxiv"), {})
+        rec["_arxiv"] = {"eprint": arxiv_id, "primaryclass": v.get("primaryclass", "")}
+    return rec
 
 
 def render_entry_full(cfg: dict, meta: dict, preset: str | None = None) -> tuple[str, list[str]]:
@@ -118,7 +152,8 @@ def render_entry_full(cfg: dict, meta: dict, preset: str | None = None) -> tuple
     b = meta.get("bib") or {}
     if not b.get("record") or not b.get("raw"):
         return b.get("raw", ""), []
-    raw, warn = render_full(b["record"], b.get("key") or "snowlit", **bib_style(cfg, preset))
+    raw, warn = render_full(effective_record(b, meta.get("arxiv_id", "")), b.get("key") or "snowlit",
+                            **bib_style(cfg, preset))
     return set_key(raw, b.get("key") or "snowlit"), warn
 
 
@@ -138,6 +173,8 @@ REQUIRED = {
     "inproceedings": ["author", "title", "booktitle", "year"],
     "incollection": ["author", "title", "booktitle", "year"],
     "book": ["title", "year"],
+    "phdthesis": ["author", "title", "school", "year"],
+    "mastersthesis": ["author", "title", "school", "year"],
     "misc": ["title"],
 }
 
@@ -207,19 +244,109 @@ def _apply(lib: Library, cfg: dict, meta: dict, raw: str, status: str, source_ur
     meta["bib"] = {"raw": raw, "status": status, "source_url": source_url, "is_preprint": is_preprint,
                    "checked_at": time.time(), "candidate": None, "upgrade": None, "key": e.key,
                    "record": record, "generated": record is not None, "alternates": [], "lookup_error": None,
-                   "key_history": old.get("key_history") or [], "history": history[-10:]}
+                   "key_history": old.get("key_history") or [], "history": history[-10:],
+                   "versions": list(old.get("versions") or [])}
     return _store(lib, meta)
+
+
+def _reconcile(overrides: dict, record: dict) -> dict:
+    """Corrections after a new record arrives: dropped where the source now agrees with the user, flagged
+    where the source changed the value the user had corrected (the user decides again)."""
+    out = {}
+    for f, o in (overrides or {}).items():
+        new = record.get(f, "" if f != "authors" else [])
+        if new == o.get("value"):
+            continue
+        o = {k: v for k, v in o.items() if k != "source_changed"}
+        if new != o.get("replaced"):
+            o["source_changed"] = new
+        out[f] = o
+    return out
+
+
+def _show_edits(meta: dict) -> None:
+    """Display fields follow the user's corrections."""
+    ov = (meta.get("bib") or {}).get("overrides") or {}
+    for f, d in (("title", "title"), ("authors", "authors"), ("year", "year")):
+        if f in ov:
+            meta[d] = ov[f]["value"]
+    for f in ("booktitle", "journal"):
+        if f in ov:
+            meta["venue"] = ov[f]["value"]
 
 
 def apply_resolved(lib: Library, cfg: dict, meta: dict, res: Resolved, notes: list[str] | None = None) -> dict:
     """Render a record from dblp / Crossref / arXiv in the house style and store it."""
     if not isinstance(res, Resolved):
         raise TypeError("apply_resolved takes a Resolved from bib/resolver.py")
-    raw, warn = render_full(res.record, "snowlit", **bib_style(cfg))
+    old = meta.get("bib") or {}
+    overrides = _reconcile(old.get("overrides"), res.record) if old.get("status") != "manual" else {}
+    versions = [v for v in old.get("versions") or [] if v.get("status") != res.status]
+    if not res.is_preprint and old.get("is_preprint") and (old.get("record") or {}).get("eprint"):
+        # upgraded to the published version: the preprint (arXiv, or dblp's CoRR copy of it) stays as the
+        # paper's other version
+        versions = [v for v in versions if v.get("status") != "arxiv"] + [
+            {"status": "arxiv", "source_url": old.get("source_url", ""), "record": old["record"], "at": time.time()}]
+    b = {"record": res.record, "overrides": overrides, "versions": versions, "is_preprint": res.is_preprint}
+    raw, warn = render_full(effective_record(b, meta.get("arxiv_id", "")), "snowlit", **bib_style(cfg))
     meta = _apply(lib, cfg, meta, raw, res.status, res.source_url, res.is_preprint, record=res.record)
-    meta["bib"]["alternates"] = res.alternates or []
-    meta["bib"]["lookup_error"] = "; ".join(notes) if notes else None
-    meta["bib"]["render_warnings"] = warn
+    meta["bib"].update({"alternates": res.alternates or [], "lookup_error": "; ".join(notes) if notes else None,
+                        "render_warnings": warn, "overrides": overrides, "versions": versions})
+    _show_edits(meta)
+    return _store(lib, meta)
+
+
+def keep_version(lib: Library, meta: dict, res: Resolved) -> dict:
+    """Keep another version of the same work next to the entry (the arXiv record of a published paper)."""
+    if not isinstance(res, Resolved):
+        raise TypeError("keep_version takes a Resolved from bib/resolver.py")
+    b = meta.get("bib") or {}
+    if not b.get("record") or b.get("status") == res.status:
+        return meta
+    b["versions"] = [v for v in b.get("versions") or [] if v.get("status") != res.status] + [
+        {"status": res.status, "source_url": res.source_url, "record": res.record, "at": time.time()}]
+    meta["bib"] = b
+    return _store(lib, meta)
+
+
+def _authors_value(v) -> list[str]:
+    items = v if isinstance(v, list) else re.split(r"\s*\n\s*|\s+and\s+", str(v))
+    return [str(a).strip() for a in items if str(a).strip()]
+
+
+def apply_edit(lib: Library, cfg: dict, meta: dict, edit: UserEdit) -> dict:
+    """Correct one field of a fetched entry. The record stays as the source gave it; the correction is kept
+    apart (with the value it replaced), survives re-lookups and can be taken back."""
+    if not isinstance(edit, UserEdit):
+        raise TypeError("apply_edit takes a UserEdit from the server's request handler")
+    if edit.field not in EDITABLE:
+        raise ValueError(tr("bib.editField", field=edit.field))
+    b = meta.get("bib") or {}
+    if not b.get("record") or b.get("status") == "manual":
+        raise ValueError(tr("bib.editNeedsRecord"))
+    original = b["record"].get(edit.field, [] if edit.field == "authors" else "")
+    value = None if edit.value is None else (
+        _authors_value(edit.value) if edit.field == "authors" else re.sub(r"\s+", " ", str(edit.value)).strip())
+    ov = dict(b.get("overrides") or {})
+    if value is None or value == original:
+        ov.pop(edit.field, None)
+    else:
+        ov[edit.field] = {"value": value, "replaced": original, "at": time.time()}
+    trial = {**b, "overrides": ov}
+    raw, warn = render_full(effective_record(trial, meta.get("arxiv_id", "")), b.get("key") or "snowlit",
+                            **bib_style(cfg))
+    raw = set_key(raw, b.get("key") or "snowlit")
+    e = parse_entry(raw)
+    if not e:
+        raise ValueError(tr("bib.unparsable"))
+    validate_entry(e)  # e.g. an emptied year is refused, nothing is stored
+    b.update({"raw": raw, "overrides": ov, "render_warnings": warn})
+    meta["bib"] = b
+    rec = b["record"]  # display fields: the record, then the corrections on top
+    meta["title"], meta["year"] = rec.get("title") or meta.get("title", ""), rec.get("year") or meta.get("year", "")
+    meta["authors"] = list(rec.get("authors") or meta.get("authors") or [])
+    meta["venue"] = rec.get("booktitle") or rec.get("journal") or meta.get("venue", "")
+    _show_edits(meta)
     return _store(lib, meta)
 
 

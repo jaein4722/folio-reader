@@ -29,9 +29,21 @@ export type Paper = Omit<PaperSummary, "bib_status" | "bib_key" | "is_preprint" 
          generated?: boolean; record?: Record<string, any> | null; alternates?: DblpHit[];
          lookup_error?: string | null; upgrade_error?: string | null; render_warnings?: string[];
          history?: { raw: string; status: string; source_url: string; replaced_at: number }[];
-         key_history?: { from: string; to: string; at: number }[] };
+         key_history?: { from: string; to: string; at: number }[];
+         // the user's corrections (kept apart from the fetched record) and other versions of the work
+         overrides?: Record<string, { value: string | string[]; replaced: string | string[]; at: number; source_changed?: string | string[] }>;
+         versions?: { status: string; source_url: string; record: Record<string, any>; at: number }[];
+         // what the DOI's registration (Crossref) says differently from dblp; null when Crossref couldn't be asked
+         source_diff?: { field: string; dblp: string; crossref: string }[] | null };
 };
 export type AIText = { text: string; provider: string; at?: number };
+/** A selection translation kept on the paper: shown as an underline in the text and in the translation panel. */
+export type TranslationNote = AIText & { id: string; source: string; page: number | null };
+/** One page's paragraphs (found by code) and, once translated, each paragraph's translation by block id. */
+/** rect: the first box; rects: every box (a paragraph that runs on into the next column has two). */
+export type ParaBlock = { id: string; text: string; rect: number[]; rects?: number[][]; fs?: number };
+export type PageBlocks = { page: number; blocks: ParaBlock[]; items?: Record<string, string>; provider?: string; at?: number };
+export type TranslationStatus = { total: number; done: number[]; file: string | null };
 /** A display equation found from the PDF's fonts: rect = [x, y, w, h] as page fractions. */
 export type EqRegion = { rect: number[]; number: string | null; text: string };
 export type Highlight = { id: string; text: string; category: string; page: number; color?: string; note?: string; mine?: boolean };

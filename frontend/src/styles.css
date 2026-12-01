@@ -238,6 +238,7 @@ button.chatgpt { background: #0d0d0d; color: #fff; border-color: #0d0d0d; border
 .hit { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
 .hit-t { font-weight: 600; } .hit-m { color: var(--ink2); font-size: 12px; margin: 2px 0 6px; }
 .metaedit { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; } .metaedit label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+.metaedit label .row { flex-wrap: nowrap; } .metaedit label .row input { flex: 1; min-width: 0; }
 .folderpick { display: flex; flex-direction: column; gap: 4px; }
 
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: 40px 12px; overflow: auto; }

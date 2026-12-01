@@ -102,10 +102,13 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
       {b.lookup_error && <div className="notice warn">{t("bib.lookupError", { error: b.lookup_error })}</div>}
       {!!b.render_warnings?.length && <div className="notice soft">{t("bib.renderWarnings", { chars: b.render_warnings.join(" ") })}</div>}
       {b.upgrade_error && <div className="notice warn">{t("bib.upgradeError", { error: b.upgrade_error })}</div>}
+      {!!b.source_diff?.length && <div className="notice soft">{t("bib.sourceDiff")}
+        {b.source_diff.map((d) => <div key={d.field}><code>{d.field}</code> {t("bib.sourceDiffLine", { dblp: d.dblp, crossref: d.crossref })}</div>)}</div>}
       {b.upgrade && <><h4>{t("bib.upgradeFound")}</h4>
         <HitCard hit={b.upgrade} action={t("bib.replaceWithThis")} busy={!!busy} onAccept={() => run(t("bib.replacing"), () => api.acceptDblp(paper.id, b.upgrade!.key))} /></>}
       {b.candidate && <><h4>{t("bib.candidateTitle")}</h4>
         {(b.candidate as any).reason === "author_mismatch" && <p className="hint">{t("bib.authorMismatch")}</p>}
+        {(b.candidate as any).reason === "id_mismatch" && <p className="hint">{t("bib.idMismatch")}</p>}
         <HitCard hit={b.candidate} action={t("bib.samePaper")} busy={!!busy} onAccept={() => run(t("bib.applying"), () => api.acceptDblp(paper.id, b.candidate!.key))} /></>}
 
       {!!b.alternates?.length && <><h4>{t("bib.alternates")}</h4>
@@ -148,9 +151,53 @@ export default function BibPanel({ paper, onChange }: { paper: Paper; onChange: 
         </div>}
       </>}
 
+      {b.record && b.status !== "manual" && <FieldEditor paper={paper} onChange={onChange} />}
       <MetaEditor paper={paper} onChange={onChange} />
     </div>
   );
+}
+
+// Fields a user may correct (the server's bib_store.EDITABLE); identifiers change only through a lookup.
+const FIELDS: [string, Key][] = [["title", "bib.f.title"], ["authors", "bib.f.authors"], ["booktitle", "bib.f.booktitle"],
+  ["journal", "bib.f.journal"], ["year", "bib.f.year"], ["pages", "bib.f.pages"], ["volume", "bib.f.volume"],
+  ["number", "bib.f.number"], ["publisher", "bib.f.publisher"], ["series", "bib.f.series"], ["note", "bib.f.note"]];
+const asText = (v: any) => Array.isArray(v) ? v.join(" and ") : (v ?? "");
+
+function FieldEditor({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
+  const b = paper.bib, ov = b.overrides || {}, rec = b.record || {};
+  const [open, setOpen] = useState(false);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [err, setErr] = useState("");
+  const edited = Object.keys(ov);
+  const changed = edited.filter((f) => ov[f].source_changed !== undefined);
+  const save = async (f: string, v: string | null) => {
+    setErr("");
+    try { onChange(await api.putBibField(paper.id, f, v)); setVals((o) => { const c = { ...o }; delete c[f]; return c; }); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const shown = FIELDS.filter(([f]) => f in ov || asText(rec[f]) !== "" || (f === "booktitle" && rec.type === "inproceedings") || (f === "journal" && rec.type === "article"));
+  return <>
+    {!!edited.length && <div className="notice soft">{t("bib.editedFields", { fields: edited.join(", ") })}</div>}
+    {!!changed.length && <div className="notice warn">{t("bib.sourceChanged", { fields: changed.join(", ") })}</div>}
+    {!open ? <button className="link" onClick={() => setOpen(true)}>{t("bib.editFields")}</button> : <div className="metaedit">
+      <p className="hint">{t("bib.editFieldsHint")}</p>
+      {shown.map(([f, label]) => {
+        const cur = f in vals ? vals[f] : asText(f in ov ? ov[f].value : rec[f]);
+        return <label key={f}>{t(label)}
+          <div className="row">
+            <input value={cur} onChange={(e) => setVals({ ...vals, [f]: e.target.value })}
+              onKeyDown={(e) => { if (e.key === "Enter" && f in vals) save(f, vals[f]); }} />
+            {f in vals && <button onClick={() => save(f, vals[f])}>{t("common.save")}</button>}
+            {f in ov && !(f in vals) && <button className="ghost" onClick={() => save(f, null)}>{t("bib.revertField")}</button>}
+          </div>
+          {f in ov && <small className="muted">{t("bib.fieldWas", { value: asText(ov[f].replaced) || "-" })}</small>}
+          {ov[f]?.source_changed !== undefined && <small className="err">{t("bib.fieldSourceNow", { value: asText(ov[f].source_changed) || "-" })}</small>}
+        </label>;
+      })}
+      {err && <div className="notice warn">{err}</div>}
+      <button className="ghost" onClick={() => { setOpen(false); setVals({}); }}>{t("common.close")}</button>
+    </div>}
+  </>;
 }
 
 function MetaEditor({ paper, onChange }: { paper: Paper; onChange: (p: Paper) => void }) {
